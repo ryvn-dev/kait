@@ -129,6 +129,7 @@ class McpRepeatAfterUnknownTest {
         val next = agent(FakeModel.ofSteps(book, FakeStep.reply("done")), durable = false).invoke("Do it again", Unit, "chat")
 
         assertEquals(listOf("${same.runId}:0:0", "${same.runId}:1:0", "${next.runId}:0:0").map(::sentKey), sent)
+        assertEquals(3, sent.toSet().size, "$sent")
         assertEquals(listOf(TOLD_UNKNOWN, "booked"), read(model))
         assertEquals(listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Completed), same.toolCalls.map { it.outcome })
     }
@@ -140,6 +141,7 @@ class McpRepeatAfterUnknownTest {
         assertIs<Turn.Completed>(turn("r2").first.getOrThrow())
 
         assertEquals(listOf("r1:0:0", "r2:0:0").map(::sentKey), sent)
+        assertEquals(2, sent.toSet().size, "$sent")
         assertEquals(listOf(TOLD_UNKNOWN, TOLD_NOT_SENT_AGAIN), told)
         assertEquals(listOf("r1:0:0"), store.openWrites().map { it.unknown.key })
     }
@@ -155,6 +157,7 @@ class McpRepeatAfterUnknownTest {
             assertIs<Turn.Completed>(turn("second-$landed").first.getOrThrow())
 
             assertEquals(listOf("first-$landed:0:0", "second-$landed:0:0").map(::sentKey), sent)
+            assertEquals(2, sent.toSet().size, "$sent")
         }
     }
 
@@ -186,6 +189,12 @@ class McpRepeatAfterUnknownTest {
         agent(FakeModel.ofSteps(book, book, FakeStep.reply("done")), durable = false).invoke("Book h1", Unit, "chat")
 
         assertEquals(List(2) { sentKey("booking:h1") }, sent)
+    }
+
+    @Test
+    fun `the key a server gets is the SHA-256 of the UTF-8 text of the write's key`() {
+        assertEquals("sha256:fd69a1db30bbd6a0ddec377ee3f9f2c457e397bf6a62f1aaa9422f9794c28508", sentKey("booking:h1"))
+        assertEquals("sha256:80603127d648ed953f3640423edd984a173ecc19e6a5aee3383c315a640700f6", sentKey("booking:hôtel"))
     }
 
     @Test

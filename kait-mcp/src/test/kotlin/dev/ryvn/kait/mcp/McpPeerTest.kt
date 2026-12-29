@@ -435,6 +435,34 @@ class McpPeerTest {
         assertEquals(null, read?.get("dev.ryvn.kait/idempotencyKey"), read.toString())
     }
 
+    private val cityKey: Map<String, (JsonObject, Unit) -> String> =
+        mapOf("book" to { arguments, _ -> "booking:${arguments.getValue("city").jsonPrimitive.content}" })
+
+    /** The key the peer gets for one booking in Taipei by the imported tool. */
+    private suspend fun ScriptedPeer.keyOfABooking(imported: List<Tool>): String? {
+        createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("book", buildJsonObject { put("city", "Taipei") }), FakeStep.reply("done"))
+            tools { addAll(imported) }
+        }.invoke("go")
+        return sentCallMeta().single()?.get("dev.ryvn.kait/idempotencyKey")?.jsonPrimitive?.content
+    }
+
+    @Test
+    fun `a key function given to mcpTools makes the key that the server gets`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"), idempotencyKeys = cityKey) { _, _, _ -> ToolDecision.Allow }
+
+        assertEquals("sha256:aec166b084d0c0e4699c535ab30140bd7ff4114b172f3480080026d785696261", peer.keyOfABooking(imported))
+    }
+
+    @Test
+    fun `a key function given to pinnedMcpTools makes the key that the server gets`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = pinnedMcpTools<Unit>(connected(peer), mapOf("book" to pinOf("Tool book")), idempotencyKeys = cityKey) { _, _, _ -> ToolDecision.Allow }
+
+        assertEquals("sha256:aec166b084d0c0e4699c535ab30140bd7ff4114b172f3480080026d785696261", peer.keyOfABooking(imported))
+    }
+
     @Test
     fun `approved write tool reaches the peer exactly once`() = runTest {
         var calls = 0
