@@ -276,7 +276,8 @@ internal class WriteSearch<A>(
         plan.effectsOnly && !ownDatabase && !wrapsCalls ->
             "there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached an actBlocking(...). One of " +
                 "the two is enough. If it writes to its own database, hand it that through stopping: ${plan.code.appOnDatabase}. " +
-                "If its write leaves the database, such as a payment or a mail, wrap that one call: ${plan.code.wrappedCall}."
+                "If its write leaves the database, such as a payment or a mail, wrap that one call: ${plan.code.wrappedCall}. " +
+                "Where a framework opens the connections, name ${StoppingDriver::class.java.name} as its JDBC driver in the configuration of the test."
         clean.stopsAtCommits && !ownDatabase && !plan.effectsOnly ->
             "the application committed nothing through the database of stopping(...), so there is no commit to stop at. Give the result of " +
                 "stopping(...) to all of the application that uses the database, and let a call change something."

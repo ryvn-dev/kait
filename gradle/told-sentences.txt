@@ -443,6 +443,13 @@ test/SqlWork.rowChanges agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWo
 test/SqlWork.rowsOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 4c56c8e30d0a not measured
 test/SqlWork.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 45e6456c0333 not measured
 test/StoppedCall.endWait agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppedCall.kt 9c3b36b1968f not measured
+test/StoppingDriver.FROM_BEFORE agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt a4630d4e24be not measured
+test/StoppingDriver.connection agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt b82122422eda not measured
+test/StoppingDriver.driverFor agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt fc5d30176f32 not measured
+test/StoppingDriver.getConnection agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 8e552b8d4cd7 not measured
+test/StoppingDriver.getParentLogger agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 9d9cc70e4ff3 not measured
+test/StoppingDriver.refuse agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 08f2996bb36e not measured
+test/StoppingDriver.unwrap agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt ad31a6d78602 not measured
 test/StoredSteps.notRead agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoredSteps.kt d51b9a9d8fbf not measured
 test/StoredSteps.storedEnd agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoredSteps.kt a580723245a3 not measured
 test/StoredSteps.storedStep agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoredSteps.kt 3c0bff4b9713 not measured
@@ -538,6 +545,7 @@ test/WriteHistory.notStartedAgain agent kait-test/src/main/kotlin/dev/ryvn/kait/
 test/WriteHistory.otherCallHint agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 231c8aa05c03 not measured
 test/WriteHistory.outcomeOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt e77b55be2473 not measured
 test/WriteHistory.outsideCall agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt caff5957926b not measured
+test/WriteHistory.play agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 1394dd1bf480 not measured
 test/WriteHistory.readConfigurations agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 1be8d7928cbf not measured
 test/WriteHistory.recoverDid agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 773d9d09d108 not measured
 test/WriteHistory.refused agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 50320b883633 not measured
@@ -545,7 +553,6 @@ test/WriteHistory.repeat agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Writ
 test/WriteHistory.replyTo agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 82c66e7de95d not measured
 test/WriteHistory.restart agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 029e8c5f2a73 not measured
 test/WriteHistory.rowTakesEffect agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 75920fdd7bc5 not measured
-test/WriteHistory.run agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 1394dd1bf480 not measured
 test/WriteHistory.sayHowToAccept agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 4d517b11cece not measured
 test/WriteHistory.sayRefused agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 192d95266e1c not measured
 test/WriteHistory.sayWait agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 56bc40703d5a not measured
@@ -559,7 +566,7 @@ test/WriteHistory.thisProcess agent kait-test/src/main/kotlin/dev/ryvn/kait/test
 test/WriteHistory.thrown agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 6164cfcedddb not measured
 test/WriteHistory.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 177ba3700f4d not measured
 test/WriteHistory.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt a7a5ba88dcdc not measured
-test/WriteHistory.usesWhatStopped agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt baf777ddb5a0 not measured
+test/WriteHistory.usesWhatStopped agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt e2570c34d625 not measured
 test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt be62e35c401a not measured
 test/WriteHistory.withoutIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 879bf0ef91c0 not measured
 test/WriteKeys.WriteRequest agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 22f013d986c4 not measured
@@ -591,7 +598,7 @@ test/WriteSearch.sideBySide agent kait-test/src/main/kotlin/dev/ryvn/kait/test/W
 test/WriteSearch.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 2a1b7fb2a006 not measured
 test/WriteSearch.unusable agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 92402d609e97 not measured
 test/WriteSearch.unusableResult agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 35a06c6130b1 not measured
-test/WriteSearch.unusableScenario agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 20fd061bd3e2 not measured
+test/WriteSearch.unusableScenario agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt e0197a1c572f not measured
 test/WriteSearch.waitedFor agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 7b3776b6e9e6 not measured
 test/WriteSearch.whose agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 15078f724c5c not measured
 test/WriteSearch.without agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 77d2d9129bce not measured

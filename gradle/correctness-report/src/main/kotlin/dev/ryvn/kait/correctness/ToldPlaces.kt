@@ -67,8 +67,8 @@ internal val toldPlaces: List<ToldPlace> = listOf(
 
     listOf(
         "CheckPromises", "CountedDatabase", "CountingSystem", "CrashTest", "HostProcess", "KeptHistories", "MoveSearch", "PromiseDirection",
-        "Promises", "SameWork", "SearchMoves", "SqlWork", "StoppedCall", "StoredSteps", "TestCode", "ThisTest", "VerifyWrites", "WhereThrown", "WriteBaseline",
-        "WriteFaults", "WriteHistory", "WriteKeys", "WriteSearch",
+        "Promises", "SameWork", "SearchMoves", "SqlWork", "StoppedCall", "StoppingDriver", "StoredSteps", "TestCode", "ThisTest", "VerifyWrites",
+        "WhereThrown", "WriteBaseline", "WriteFaults", "WriteHistory", "WriteKeys", "WriteSearch",
     ).map { ToldPlace(ToldReader.Agent, "$TEST/$it.kt") },
     listOf(ToldPlace(ToldReader.Agent, "$CORE/NotEstablished.kt")),
 ).flatten()

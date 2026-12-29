@@ -91,7 +91,7 @@ internal class WriteHistory<A>(
     private val virtualTime: Boolean,
     private val unsteady: Set<String> = emptySet(),
     private val earlierApp: Any? = null,
-) : StoreWatch, OutsideWatch, CommitWatch {
+) : StoreWatch, OutsideWatch, CommitWatch, RunningSearch.Told {
     private class Over : Exception()
 
     /** A commit of the application's database: its number, its database when it has a name, and what it did. */
@@ -257,7 +257,17 @@ internal class WriteHistory<A>(
     private var recoveries = 0
     private var busyRecoveries = 0
 
-    suspend fun run(): HistoryResult {
+    suspend fun run(): HistoryResult = try {
+        play()
+    } finally {
+        RunningSearch.over(this)
+    }
+
+    override fun cannotGoOn(why: String) {
+        misuse = misuse ?: why
+    }
+
+    private suspend fun play(): HistoryResult {
         storage = plan.createStore?.invoke(clock)
         system.watch = this
         try {
@@ -344,6 +354,7 @@ internal class WriteHistory<A>(
             life = store?.life ?: ProcessLife { where -> "$where: $VERIFY_EFFECTS plays a stop here, and what still uses this process gets this error." }
             stoppedBefore = life
             process = processOn(store, system)
+            RunningSearch.runs(this, process)
             stopSaid = false
             begin(START_UP)
             when (val outcome = outcomeOf { (plan.restart?.takeIf { hasComeUp } ?: plan.app).invoke(process) }) {
@@ -362,7 +373,7 @@ internal class WriteHistory<A>(
                     stopSaid = true
                 } else if (!life.stopped) {
                     if (clean == null) {
-                        misuse = "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
+                        misuse = misuse ?: "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
                         misuseCause = outcome.error
                     } else if (!usesWhatStopped(outcome)) {
                         breaks(
@@ -539,7 +550,8 @@ internal class WriteHistory<A>(
         if (!stopsAtCommits || life.stopped || !oldProcessUsed && generateSequence(thrown) { it.cause }.take(10).none { it is ProcessStopped }) return false
         misuse = misuse ?: "after a stop the application still uses the database of the process that stopped" +
             (oldUse?.let { ", at $it" }.orEmpty()) + ". Build it again for each process: call " +
-            "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database."
+            "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database." +
+            (if (RunningSearch.opened) " With StoppingDriver there is no stopping(...) to call: a pool outlived the stop. Turn it off in the test, or start the framework again in that block." else "")
         return true
     }
 
