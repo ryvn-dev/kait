@@ -85,6 +85,13 @@ class StoppingDriverTest {
     }
 
     @Test
+    fun `a connection of the driver breaks at a commit while the service goes on`() {
+        val database = configured()
+        val report = found({ kept { fill(database) }; BlamingDesk(database) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(report.lines().first(), "lost@commit#1")
+    }
+
+    @Test
     fun `a desk that is right passes and what kept commits is no point to stop at`() {
         val database = configured()
         val report = search({ kept { fill(database) }; BookingDesk(database) }) { call("cancel") { it.cancel("b1") } }
