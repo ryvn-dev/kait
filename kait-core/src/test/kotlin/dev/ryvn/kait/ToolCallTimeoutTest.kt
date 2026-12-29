@@ -189,6 +189,30 @@ class ToolCallTimeoutTest {
         assertEquals("answered after 19ms", inside.text)
     }
 
+    @Test
+    fun `timerRace - an answer at the very end of the limit is over it, ends the call once and leads to one next attempt at most`() = runTest {
+        for (blocks in listOf(true, false)) for (retries in listOf(false, true)) {
+            val name = "blocks: $blocks, retries: $retries"
+            val clock = TestTimeSource()
+            var attempts = 0
+            val policy = if (retries) ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 10.milliseconds) else ToolRetryPolicy.Never
+            val agent = reads(retry = policy) { attempt ->
+                attempts = attempt
+                val takes = if (attempt == 1) 20.milliseconds else 19.milliseconds
+                if (blocks) clock += takes else delay(takes)
+                "answer $attempt"
+            }
+
+            val events = withContext(ToolAttemptClock(if (blocks) clock else testScheduler.timeSource)) { agent.stream("go").toList() }
+
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+            assertEquals(1, events.count { it is AgentEvent.Completed }, name)
+            assertEquals(if (retries) 2 else 1, attempts, name)
+            if (retries) assertEquals("answer 2", finished.result, name) else assertTrue("KAIT-E113" in finished.result, "$name: ${finished.result}")
+            assertEquals(if (retries) ToolCallOutcome.Completed else ToolCallOutcome.Failed, finished.outcome, name)
+        }
+    }
+
     private class Payments {
         val keys = mutableListOf<String>()
     }
@@ -394,6 +418,49 @@ class ToolCallTimeoutTest {
         assertEquals(TOLD_UNKNOWN, output.text)
         val said = reported.single()!!
         assertTrue("lease" in said && "unknown" in said && "toolCallTimeout" !in said, said)
+    }
+
+    /** When each attempt of one read began, and what the model read of it, called by [call]: over the limit, then broken, then answered. */
+    private suspend fun TestScope.attemptsOf(retry: ToolRetryPolicy, call: suspend (SimpleAgent) -> AgentResult): Pair<List<Long>, Message.ToolOutput> {
+        val began = mutableListOf<Long>()
+        val agent = createAgent {
+            model = calling("lookup")
+            toolCallTimeout = 20.milliseconds
+            maxRetries = 5
+            executionStore = InMemoryExecutionStore()
+            tools {
+                readTool<TimedLookup>("lookup", "Lookup", retry = retry) {
+                    began += testScheduler.currentTime
+                    when (began.size) {
+                        1 -> delay(1.seconds)
+                        2 -> throw IOException("reset")
+                    }
+                    "found on attempt ${began.size}"
+                }
+            }
+        }
+        val output = onTestClock { call(agent) }.toolOutput()
+        return began to output
+    }
+
+    @Test
+    fun `invoke and a turn retry a tool by the same policy, and neither maxRetries nor the limit retries one without a policy`() = runTest {
+        val calls = mapOf<String, suspend (SimpleAgent) -> AgentResult>(
+            "invoke" to { agent -> agent.invoke("go") },
+            "start" to { agent -> assertIs<Turn.Completed>(agent.start("go", "retried", owner = null)).result },
+        )
+        for ((name, call) in calls) {
+            val (began, output) = attemptsOf(ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 100.milliseconds), call)
+            assertEquals(3, began.size, name)
+            assertTrue(began[1] - began[0] in 70L..120L, "$name: 20 ms limit and a 50 to 100 ms wait, but $began")
+            assertTrue(began[2] - began[1] in 100L..200L, "$name: a 100 to 200 ms wait, but $began")
+            assertEquals("found on attempt 3", output.text, name)
+            assertFalse(output.isError, name)
+
+            val (single, refused) = attemptsOf(ToolRetryPolicy.Never, call)
+            assertEquals(1, single.size, name)
+            assertTrue(refused.isError && "KAIT-E113" in refused.text, "$name: ${refused.text}")
+        }
     }
 
     @Test
