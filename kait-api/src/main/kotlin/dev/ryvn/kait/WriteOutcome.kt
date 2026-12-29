@@ -63,10 +63,14 @@ public sealed interface WriteOutcome<out T> {
     }
 
     /**
-     * The write began, and nobody can say yet whether it took effect. `recordedWrite` and `transactionStep` do not make it a
-     * second time under the same ids, and a resume does not run its step again. A new call of a write tool does run: Kait does
-     * not look for an earlier unknown one. Do not make the write under other ids: ask the other system by [key], and record
-     * what it says.
+     * The write began, and nobody can say yet whether it took effect. Do not make it again, under this key or another one:
+     * ask the other system by [key], and record what it says.
+     *
+     * What Kait itself refuses until then depends on who made the write. `recordedWrite` and `transactionStep` do not make it
+     * again under the same ids, and a resume does not run its step again. A turn of `start` does not send it when its model
+     * makes the same call at a later step, or when it is open in another run under the same key of the tool's own key
+     * function; one that a person approved is sent. A write of `invoke` or `stream` is kept nowhere, so the model can have it
+     * made again.
      */
     @ExperimentalKaitApi
     public class Unknown(
