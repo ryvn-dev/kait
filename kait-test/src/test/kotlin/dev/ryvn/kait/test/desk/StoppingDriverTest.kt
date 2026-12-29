@@ -163,4 +163,12 @@ class StoppingDriverTest {
         assertContains(refused.message.orEmpty(), "no driver on the class path takes it")
         assertFalse("secret" in refused.message.orEmpty())
     }
+
+    @Test
+    fun `it offers the properties of the driver that takes the URL`() {
+        val own = DriverManager.getDriver(url).getPropertyInfo(url, Properties()).map { it.name }
+        assertTrue("journal_mode" in own, "$own")
+        assertEquals(own, StoppingDriver().getPropertyInfo(url, Properties()).map { it.name })
+        assertEquals(emptyList(), StoppingDriver().getPropertyInfo("postgresql://localhost/desk", null).toList())
+    }
 }

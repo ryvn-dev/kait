@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
@@ -34,9 +35,9 @@ class CounterexampleFileTest {
         return root.resolve(output).createDirectories()
     }
 
-    private suspend fun search(right: Boolean) = verifyEffectsIn(
+    private suspend fun search(right: Boolean, ci: Boolean = false) = verifyEffectsIn(
         app = { stopping(kept { newDatabase() }).let { if (right) BookingDesk(it)::cancel else DeletingDesk(it)::cancel } },
-        print = {}, replayVariable = null, keeping = Keeping(ci = false, reason = null),
+        print = {}, replayVariable = null, keeping = Keeping(ci, reason = null),
     ) { call("cancel") { cancel -> cancel("b1") } }
 
     // ---- What is thrown ----
@@ -57,6 +58,7 @@ class CounterexampleFileTest {
     @Test
     fun `the report of a search is in the build folder under the name of the test`() = runTest {
         val file = Path.of("build/kait/counterexamples").toAbsolutePath().resolve(ThisTest.here().fileName + ".txt")
+        assertEquals("CounterexampleFileTest.the-report-of-a-search-is-in-the-build-folder-under-the-name-of-the-test.txt", "${file.fileName}")
         val report = assertFailsWith<AssertionError> { search(right = false) }.message.orEmpty()
         assertEquals("Broken rule: A stop changes nothing that a caller is told\n\n$report\n", file.readText())
 
@@ -92,6 +94,14 @@ class CounterexampleFileTest {
         val output = project()
         assertEquals("the report", CounterexampleFile(test(), ci = true).error("a rule", "the report").message)
         assertEquals(emptyList(), output.listDirectoryEntries())
+    }
+
+    @Test
+    fun `a search that finds a counterexample where CI is set writes no file`() = runTest {
+        val file = Path.of("build/kait/counterexamples").toAbsolutePath().resolve(ThisTest.here().fileName + ".txt")
+        file.deleteIfExists()
+        assertFailsWith<RuleBrokenByCounterexampleError> { search(right = false, ci = true) }
+        assertFalse(file.exists())
     }
 
     @Test
