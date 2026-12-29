@@ -49,6 +49,7 @@ include(":examples:pdf-chat")
 include(":examples:ktor-two-tenant")
 include(":examples:approval-ktor-postgres")
 include(":examples:code-chart")
+include(":examples:meeting-notes")
 
 include(":proofs:koog-bridge")
 include(":proofs:koog-host")
