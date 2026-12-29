@@ -63,6 +63,9 @@ internal class WriteSearch<A>(
     private var more: HistoryResult? = null
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
+
+    /** The kept histories that were played and broke no rule, each with what its callers were told at last. */
+    private val keptThatHold = mutableListOf<String>()
     private var cleanConfigurations: Configurations? = null
 
     /** Whether commits in the application's own database are among the events. */
@@ -123,6 +126,7 @@ internal class WriteSearch<A>(
             if (faults.first() !in result.fired) return unusable(cannotBegin(one, faults, clean))
             if (result.broken.isNotEmpty()) return counterexample(listOf(result), "It was played first, as every kept history is; nothing else was searched.")
             replayed += result
+            keptThatHold += "${one.file.fileName} (${one.replay})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
             faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
         }
         for ((faults, text) in planned.zip(replay)) {
@@ -428,6 +432,7 @@ internal class WriteSearch<A>(
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
             appendLine(noRowChanged(clean, plan)?.let { "$it " }.orEmpty() + played(clean, singles))
+            if (nothing == null) commitsNamed(clean)?.let { appendLine(it) }
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
                 val count = kept.size + replay.size
@@ -443,6 +448,10 @@ internal class WriteSearch<A>(
                 appendLine("  $pairs of $allPairs with two faults, seed $seed")
                 appendLine("Faults in them:")
                 kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
+            }
+            if (keptThatHold.isNotEmpty()) {
+                val one = keptThatHold.size == 1
+                appendLine("The kept ${if (one) "history was" else "histories were"} played first and ${if (one) "breaks" else "break"} no rule any more: ${keptThatHold.joinToString("; ")}.")
             }
             differentAnswers?.let { appendLine(it) }
             rowsNotCompared(clean)?.let { appendLine(it) }
@@ -499,6 +508,18 @@ internal class WriteSearch<A>(
             cut = endedEarly,
         )
         return SearchReport(false, text, histories, covered)
+    }
+
+    /**
+     * What each commit did in [clean], the history without a fault, so that a reader sees when a search stopped only at commits that
+     * changed nothing. Null when the application made no commit through `stopping`.
+     */
+    private fun commitsNamed(clean: HistoryResult): String? {
+        if (clean.commits.isEmpty()) return null
+        val left = clean.commitWork.drop(SHOWN)
+        val idle = left.count { !it.work.changedRows }
+        return "Without a fault the commits were: ${clean.commits.values.take(SHOWN).joinToString()}" +
+            (if (left.isEmpty()) "." else ", and ${left.size} more that are not named here, of which $idle changed no row.")
     }
 
     /** The first line of a pass: what was played, and which search answers the question it leaves open. */
@@ -639,6 +660,7 @@ internal class WriteSearch<A>(
         const val OTHER_ORDERS = "Other orders of calls: searchMoves."
         const val COMMIT_NOT_PLAYED = "a commit that the database refuses"
         const val SHOWN = 8
+        const val LONGEST_TOLD = 300
         val answered = Regex(", which (returns|throws) .*")
         val stops = setOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StopAfterAnswer, FaultKind.StopInFlight)
     }

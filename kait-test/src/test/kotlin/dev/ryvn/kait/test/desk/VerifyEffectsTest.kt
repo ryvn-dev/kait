@@ -341,6 +341,8 @@ class VerifyEffectsTest {
 
         val pass = search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario)
         assertContains(pass, ", 1 kept in $dir")
+        val file = dir.resolve("histories").listDirectoryEntries().single().fileName
+        assertContains(pass, "\nThe kept history was played first and breaks no rule any more: $file (stop-after@act#1): \"refund\" was told \"")
         val promises = dir.resolve("promises.txt").readText()
         assertContains(promises, "fault  lost  searched")
         assertContains(promises, "rule  \"$refusedRule\"  searched")
@@ -382,6 +384,39 @@ class VerifyEffectsTest {
         assertContains(refund, "Stopped before and after each commit (1) and each wrapped call (1), and after each answer (1), then started again")
         assertContains(refund, "Lost the answer of each commit (1) and each wrapped call (1), and each commit (1) before it arrived. Not played: ")
         assertContains(refund, "; a wrapped call that never arrives or takes effect late; ")
+    }
+
+    @Test
+    fun `a pass names what each commit did so that one that only read is seen`() = runTest {
+        val changed = search({ BookingDesk(database()) }) { call("cancel") { it.cancel("b1") }; call("again") { it.cancel("b1") } }
+        assertEquals("Without a fault the commits were: commit#1 (UPDATE bookings), commit#2 (only reads).", changed.lines()[1])
+        val many = search({ BookingDesk(database()) }, budget = 1) { repeat(10) { n -> call("cancel $n") { it.cancel("b1") } } }.lines()[1]
+        assertContains(many, "commit#1 (UPDATE bookings), commit#2 (only reads), ")
+        assertTrue(many.endsWith("commit#8 (only reads), and 2 more that are not named here, of which 2 changed no row."), many)
+        val none = search({ Payments { order, cents, key -> system.actBlocking(key) { "$cents of $order" } } }, 24.hours) { call("pay") { it.refund("o1", 5, "o1") } }
+        assertFalse("the commits were" in none, none)
+    }
+
+    @Test
+    fun `what to store is said for what the commit did and a deleted row only where one was deleted`() = runTest {
+        class NotingDesk(private val database: DataSource) {
+            fun note(id: String): String {
+                check(id !in database.requests()) { "$id is there" }
+                database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", id) }
+                return "noted"
+            }
+        }
+        val record = "the repeat does not know that it was done. The row it wrote is the record: look for it before writing again, by an id that each repeat sends"
+        val deleted = "such as a status in place of a deleted row"
+        val inserts = found({ NotingDesk(database()) }) { call("note") { it.note("r1") } }
+        assertContains(inserts, "What to do: What the call did was committed before its answer got out, and $record")
+        assertFalse(deleted in inserts, inserts)
+        val updates = found({ FrankDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(updates, record)
+        assertFalse(deleted in updates, updates)
+        val deletes = found({ DeletingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(deletes, deleted)
+        assertFalse("The row it wrote" in deletes, deletes)
     }
 
     @Test

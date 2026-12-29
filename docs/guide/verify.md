@@ -164,7 +164,14 @@ verifyWrites(
 
 A history that breaks a rule is then written to a file of its own, and the report names it. Every run plays the kept files
 first and searches after them. So the test fails until the application is repaired, and fails again when the fault
-comes back:
+comes back. Once it is repaired, the pass names each kept file that was played, with what the callers were told at last:
+
+```text
+The kept history was played first and breaks no rule any more: 43e76b14.txt (stop-after@commit#1): "cancel" was told
+"cancelled".
+```
+
+The file of a kept history:
 
 ```text
 # A history that broke a rule, kept by verifyWrites. Commit this file: the test plays it first in every run, before it
@@ -608,7 +615,7 @@ The history, stop-after@commit#1:
 
 | Committed | The repeat | What to do |
 |---|---|---|
-| all that the call does | does not know that it was done | Store what was done where the repeat finds it, in the same transaction, and answer from there. |
+| all that the call does | does not know that it was done | Look for the row that the call wrote before writing again, and answer from it. When the call deletes, store what was done, such as a status, in the same transaction. |
 | only a part, such as a mark that the work has begun | is turned away, and the work is never done | Commit both in one transaction, or let the start of the application or a time limit take the mark back. |
 | nothing | went another way all the same | Look for what outlived the stop: a static field, a file, another system. |
 
@@ -633,7 +640,12 @@ answer (2), then started again; callers without an answer asked again. Lost the 
 commit (1) before it arrived. Not played: a commit that the database refuses; a write outside the database, which
 actBlocking(...) would wrap; a caller who has an answer and asks again; two callers at once. Not rebuilt by app { }:
 static fields, files, threads and other systems.
+Without a fault the commits were: commit#1 (UPDATE bookings).
 ```
+
+The second line names what each commit did, for the first eight, and says how many more there were. Read it. When a commit
+that should change a row `(only reads)` or says `: 0 rows`, no stop came between a change and its answer, and the pass says
+little. Most often the row was already changed when the history began.
 
 An answer that is another one in each run, such as one with a time in it, is not compared. That line names the call, and a line
 of its own shows the two answers: see that it is an id or a time, and not a desk that found its work done.

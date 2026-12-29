@@ -120,6 +120,7 @@ class KeptHistoriesTest {
 
         val repaired = search()
         assertContains(repaired, "  1 without a fault, 1 kept in ${folder.resolve("histories")}\n")
+        assertContains(repaired, "\nThe kept history was played first and breaks no rule any more: ${file.name} (late@act#1): \"request\" was told ")
         assertContains(repaired, "The promises of this application were written to $promises. Commit the file")
         assertContains(promises.readText(), "\nhistory  ${file.name.removeSuffix(".txt")}  kept\n")
         assertEquals(listOf(file), histories())
@@ -138,7 +139,10 @@ class KeptHistoriesTest {
         assertEquals(2, histories(two).size)
         histories(two).forEach { file -> assertFalse(directory.toString() in file.readText(), file.readText()) }
 
-        assertContains(search(dir = two), ", 2 kept in ")
+        val both = search(dir = two)
+        assertContains(both, ", 2 kept in ")
+        val line = both.lines().single { it.startsWith("The kept histories were played first and break no rule any more: ") }
+        histories(two).forEach { assertContains(line, "${it.name} (") }
     }
 
     @Test

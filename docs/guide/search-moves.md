@@ -173,7 +173,8 @@ searchMoves(
 
 It does here what [`keep` does for `verifyWrites`](verify.md#keep-a-found-history-as-a-test):
 
-- **A found sequence** is written to a file in `histories`. Every run plays these files first, and searches after them.
+- **A found sequence** is written to a file in `histories`. Every run plays these files first, and searches after them. A
+  pass names each file that was played.
 - **`promises.txt`** has the [settings of the agent](verify.md#keep-what-was-searched-as-a-file), your rules and the events
   that were tried. The test fails when one of them changes, and a rule that is `without` one more event is a looser
   promise. `KAIT_VERIFY_ACCEPT` accepts a change, for a looser one with the reason.

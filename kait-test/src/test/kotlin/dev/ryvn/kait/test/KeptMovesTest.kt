@@ -108,7 +108,7 @@ class KeptMovesTest {
         val repaired = search()
         assertFalse(repaired.failed, repaired.text)
         assertTrue(repaired.played > 10, repaired.text)
-        assertContains(repaired.text, "Played first, from ${folder.resolve("histories")}: 1 kept sequence, and none breaks a rule.\nThe promises of this application were written to $promises.")
+        assertContains(repaired.text, "Played first, from ${folder.resolve("histories")}: 1 kept sequence, and none breaks a rule any more: ${file.fileName} ($TWICE).\nThe promises of this application were written to $promises.")
         assertEquals(listOf(file), histories())
         assertContains(search().text, "The promises in $promises hold: none changed.")
         assertContains(search(keeping = here(ci = true)).text, "The promises in $promises hold: none changed.")
@@ -162,7 +162,7 @@ class KeptMovesTest {
         val replayed = search(replay = listOf("refund(order=o1, amount=75)"))
 
         assertFalse(replayed.failed, replayed.text)
-        assertContains(replayed.text, "Played first, from ${folder.resolve("histories")}: 1 kept sequence, and none breaks a rule.")
+        assertContains(replayed.text, "Played first, from ${folder.resolve("histories")}: 1 kept sequence, and none breaks a rule any more: ${histories().single().fileName} ($TWICE).")
         assertContains(replayed.text, "The promises in $promises were not compared, because nothing was searched (only the sequences of replay were played).")
         assertFalse(promises.exists())
     }
