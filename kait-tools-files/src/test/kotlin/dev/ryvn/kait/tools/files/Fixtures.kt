@@ -3,11 +3,14 @@
 package dev.ryvn.kait.tools.files
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.IOException
@@ -20,9 +23,10 @@ import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeText
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 /** The kit's tools as an adapter calls them: a failed call throws what the agent would turn into an error result. */
-internal class Kit<C>(private val context: C, register: ToolsBuilder<C>.() -> Unit) {
+internal class Kit<C>(private val context: C, val register: ToolsBuilder<C>.() -> Unit) {
     private val tools = ToolsBuilder<C>().apply(register).buildManaged()
 
     val names: List<String> = tools.map { it.name }
@@ -53,6 +57,35 @@ internal class Kit<C>(private val context: C, register: ToolsBuilder<C>.() -> Un
         put("pattern", pattern)
         put("path", path)
         if (glob != null) put("glob", glob)
+    }
+
+    suspend fun write(path: String, content: String, overwrite: Boolean = false): String =
+        call("file_write", writing(path, content, overwrite))
+
+    suspend fun writeRefusal(path: String, content: String, overwrite: Boolean = false): String =
+        refusal("file_write", writing(path, content, overwrite))
+
+    suspend fun edit(path: String, oldText: String, newText: String): String = call("file_edit", editing(path, oldText, newText))
+
+    suspend fun editRefusal(path: String, oldText: String, newText: String): String =
+        refusal("file_edit", editing(path, oldText, newText))
+
+    /** The idempotency key that a call declares. */
+    suspend fun declaredKey(tool: String, arguments: String): String {
+        val call = ToolsBuilder<C>().apply(register).build().single { it.name == tool }
+        return assertIs<ToolAdmission.Admitted>(call.admit(Json.parseToJsonElement(arguments).jsonObject, context)).declaredIdempotencyKey.orEmpty()
+    }
+
+    private fun writing(path: String, content: String, overwrite: Boolean): JsonObjectBuilder.() -> Unit = {
+        put("path", path)
+        put("content", content)
+        if (overwrite) put("overwrite", true)
+    }
+
+    private fun editing(path: String, oldText: String, newText: String): JsonObjectBuilder.() -> Unit = {
+        put("path", path)
+        put("oldText", oldText)
+        put("newText", newText)
     }
 }
 

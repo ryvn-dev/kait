@@ -5,12 +5,14 @@ package dev.ryvn.kait.tools.files
 import dev.ryvn.kait.Description
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.IOException
+import java.nio.file.AccessDeniedException
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -18,15 +20,27 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Experimental: gives the model three read tools over the folder that [root] returns for the run's context: `file_list`,
- * `file_read`, which returns numbered lines, and `file_search`, which finds the lines that a regular expression matches.
+ * Experimental: gives the model tools over the text files of the folder that [root] returns for the run's context. A write
+ * whose outcome is unknown (KAIT-E123) may have taken effect: [fileWriteLanded] looks into the file.
+ * `verifyWrites` in kait-test searches an agent that writes under stops, lost replies and repeats.
  *
  * ```
  * createAgent<Clerk> { tools { fileTools { clerk -> clerk.folder } } }
  * ```
  *
- * **Scope.** [root] is called for every tool call, the next page included. The model cannot name a folder, but it can read
- * every file in the one it gets. Throw a [ToolException] from it to tell the model why there is none.
+ * `file_list`, `file_read` and `file_search` change nothing. With [allowWrite] there are `file_write`, for the whole text
+ * of a file, and `file_edit`, which replaces a text that is in the file once. [allowWrite] is asked before every write
+ * and gets the change as it will be made; without it the two are not registered.
+ *
+ * **Scope.** The model cannot name a folder, but it can read every file in the one it gets. [root] is called for every tool
+ * call, the next page included, and more than once for a write. It has to be quick and to return the same folder for the
+ * same context, since a write's idempotency key names the folder. Throw a [ToolException] from it to tell the model why
+ * there is none.
+ *
+ * **Limits.** One answer has at most [maxLines] lines or [maxEntries] entries, in about [maxCharacters] characters, and
+ * says when more follow. A line over [maxLineCharacters] is cut and marked. A file over [maxReadBytes] is not read, nor a
+ * text over [maxWriteBytes] written. A list, a read and a search end within [timeout], and a write waits no longer for
+ * another one to the same file.
  *
  * Throws [KaitConfigurationException] KAIT-E216 when a limit is out of its range, and KAIT-E213 when [namePrefix] makes a
  * name no provider takes. Register the kit twice with two prefixes to offer two folders.
@@ -38,8 +52,10 @@ public fun <C> ToolsBuilder<C>.fileTools(
     maxLineCharacters: Int = 2_000,
     maxEntries: Int = 200,
     maxReadBytes: Long = 16_777_216,
+    maxWriteBytes: Long = 1_000_000,
     timeout: Duration = 10.seconds,
     namePrefix: String = "file_",
+    allowWrite: (suspend (FileChange, C) -> ToolDecision)? = null,
     root: (C) -> Path,
 ) {
     requireSetting(maxLines in 1..10_000) { "maxLines must be 1 to 10,000, but was $maxLines" }
@@ -47,9 +63,10 @@ public fun <C> ToolsBuilder<C>.fileTools(
     requireSetting(maxLineCharacters in 100..1_000_000) { "maxLineCharacters must be 100 to 1,000,000, but was $maxLineCharacters" }
     requireSetting(maxEntries in 1..10_000) { "maxEntries must be 1 to 10,000, but was $maxEntries" }
     requireSetting(maxReadBytes in 1..MAX_BYTES) { "maxReadBytes must be 1 to 1,000,000,000, but was $maxReadBytes" }
+    requireSetting(maxWriteBytes in 1..MAX_WRITE_BYTES) { "maxWriteBytes must be 1 to 4,000,000, but was $maxWriteBytes" }
     requireSetting(timeout in 1.milliseconds..24.hours) { "timeout must be 1 millisecond to 24 hours, but was $timeout" }
 
-    val limits = Limits(maxLines, maxCharacters, maxLineCharacters, maxEntries, maxReadBytes, 1, timeout)
+    val limits = Limits(maxLines, maxCharacters, maxLineCharacters, maxEntries, maxReadBytes, maxWriteBytes, timeout)
     val list = "${namePrefix}list"
     val read = "${namePrefix}read"
     val search = "${namePrefix}search"
@@ -81,9 +98,13 @@ public fun <C> ToolsBuilder<C>.fileTools(
             search(names, input.pattern, input.glob, input.ignoreCase, fromOne("fromMatch", input.fromMatch))
         }
     }
+    if (allowWrite != null) registerWrites(namePrefix, limits, allowWrite, root)
 }
 
-private const val MAX_BYTES = 1_000_000_000L
+internal const val MAX_BYTES = 1_000_000_000L
+
+/** More than one call can bring: Kait takes 1,048,576 characters of arguments, of up to 3 bytes each. */
+private const val MAX_WRITE_BYTES = 4_000_000L
 
 private inline fun requireSetting(valid: Boolean, problem: () -> String) {
     if (!valid) throw KaitConfigurationException("KAIT-E216", "fileTools: ${problem()}. No file tool was registered.")
@@ -137,10 +158,12 @@ private fun fromOne(name: String, from: Long): Long =
     if (from < 1) throw RefusedCall("$name counts from 1, but was $from.") else from
 
 /** Runs [block]: a call it refuses becomes a [ToolException], which begins with what did not happen. */
-private inline fun refusing(tool: String, nothing: String, block: () -> String): String = try {
+internal inline fun refusing(tool: String, nothing: String, block: () -> String): String = try {
     block()
 } catch (e: RefusedCall) {
     throw ToolException(tool, "$nothing: ${e.message}", e)
+} catch (e: AccessDeniedException) {
+    throw ToolException(tool, "$nothing: the file system does not let these tools do that. Tell the user which file it is about.", e)
 } catch (e: IOException) {
     throw ToolException(tool, "$nothing: the file system failed. Try once more; if it fails again, tell the user that the files cannot be reached.", e)
 }

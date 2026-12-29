@@ -1,5 +1,34 @@
+public final class dev/ryvn/kait/tools/files/FileChange {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()I
+	public final fun getKind ()Ldev/ryvn/kait/tools/files/FileChange$Kind;
+	public final fun getNewText ()Ljava/lang/String;
+	public final fun getOldText ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/tools/files/FileChange$Kind : java/lang/Enum {
+	public static final field Create Ldev/ryvn/kait/tools/files/FileChange$Kind;
+	public static final field Edit Ldev/ryvn/kait/tools/files/FileChange$Kind;
+	public static final field Replace Ldev/ryvn/kait/tools/files/FileChange$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/tools/files/FileChange$Kind;
+	public static fun values ()[Ldev/ryvn/kait/tools/files/FileChange$Kind;
+}
+
+public final class dev/ryvn/kait/tools/files/FileToolsContractKt {
+	public static final fun fileToolsContract (Ljava/lang/String;Z)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun fileToolsContract$default (Ljava/lang/String;ZILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+}
+
 public final class dev/ryvn/kait/tools/files/FileToolsKt {
-	public static final fun fileTools-zIkEtRU (Ldev/ryvn/kait/ToolsBuilder;IIIIJJLjava/lang/String;Lkotlin/jvm/functions/Function1;)V
-	public static synthetic fun fileTools-zIkEtRU$default (Ldev/ryvn/kait/ToolsBuilder;IIIIJJLjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun fileTools-PTSDy14 (Ldev/ryvn/kait/ToolsBuilder;IIIIJJJLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun fileTools-PTSDy14$default (Ldev/ryvn/kait/ToolsBuilder;IIIIJJJLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class dev/ryvn/kait/tools/files/WriteLandedKt {
+	public static final fun fileWriteLanded (Ljava/nio/file/Path;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

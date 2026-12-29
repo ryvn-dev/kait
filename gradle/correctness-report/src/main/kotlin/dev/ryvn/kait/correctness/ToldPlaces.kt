@@ -61,7 +61,7 @@ internal val toldPlaces: List<ToldPlace> = listOf(
     model("$RAG/Sources.kt"),
     model("$PDF/PagesWithoutText.kt"),
     model("$CODE/Texts.kt"),
-    listOf("FileTools", "Folder", "Page", "Reads", "Text", "Walk").flatMap { model("$FILES/$it.kt") },
+    listOf("Edit", "FileTools", "Folder", "Page", "Reads", "Text", "Walk", "WriteTools", "Writes").flatMap { model("$FILES/$it.kt") },
     listOf("Budget", "Cells", "CsvFile", "Page", "SheetSource", "SheetTools", "Workbook", "Xml").flatMap { model("$SHEETS/$it.kt") },
     modelReadsException("$SHEETS/Budget.kt", "overLimit", "unreadable"),
     model("$SQL/Page.kt"),
@@ -87,6 +87,8 @@ internal val notTold: List<ToldPlace> = listOf(
     model("$MCP/McpTools.kt", "listTools"),
     modelPhrases("$MIDDLEWARE/SummarizationMiddleware.kt", "beforeModel", "for run", "The model passed"),
     modelPhrases("$SQL/SqlTools.kt", "read", "The query was stopped with its run"),
+    // The cause of an unknown outcome, for the application.
+    model("$FILES/Writes.kt", "MoveFailed"),
     // Compared or sent elsewhere, never told.
     modelPhrases("$API/Structured.kt", "cleanDecoderMessage", "JSON input"),
     modelPhrases("$CORE/RunLoop.kt", "repairMessage", "no JSON object"),

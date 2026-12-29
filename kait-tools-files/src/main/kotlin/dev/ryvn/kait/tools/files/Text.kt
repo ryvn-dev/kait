@@ -12,7 +12,7 @@ import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.READ
 
-private const val CHUNK = 65_536
+internal const val CHUNK = 65_536
 
 /** The bytes of the file at [path], or null when there are more than [limit]; [step] is called at each piece. */
 internal fun bytesOf(path: Path, limit: Long, step: () -> Unit = {}): ByteArray? {

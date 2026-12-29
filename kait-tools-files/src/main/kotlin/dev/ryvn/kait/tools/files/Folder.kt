@@ -8,6 +8,8 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
+import java.text.Normalizer
+import java.util.Locale
 
 /** A call that cannot be answered as it was made; [message] is written for the model and holds no path of the host. */
 internal class RefusedCall(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -72,8 +74,16 @@ internal class Folder private constructor(private val real: Path) {
         }
         val there = deepest.toRealPath()
         if (!there.startsWith(real)) throw throughLink(names)
-        return if (deepest == at) there else at
+        // The application's check saw the name as the model wrote it, so no other name of the file will do.
+        if (there != deepest) {
+            throw RefusedCall("the file system has ${quoted(nameOf(deepest))} under the name ${quoted(nameOf(there))}. Use that one.")
+        }
+        return at
     }
+
+    /** One text for every spelling of [names] that some file system takes for the same file. */
+    fun spelledAnyWay(names: List<String>): String =
+        Normalizer.normalize("$real/${names.joinToString("/")}", Normalizer.Form.NFC).lowercase(Locale.ROOT)
 
     /** [path], which is in this folder, as a model names it. */
     fun nameOf(path: Path): String = real.relativize(path).joinToString("/")

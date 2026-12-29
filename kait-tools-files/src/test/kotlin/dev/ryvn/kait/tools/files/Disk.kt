@@ -21,9 +21,13 @@ import java.nio.file.spi.FileSystemProvider
 
 /**
  * The real disk with [before] called ahead of each operation on it, so that a test can count the operations, hold one up,
- * change the folder between two of them, or refuse one. [on] gives a path of this file system.
+ * change the folder between two of them, or refuse one. [moving] carries out each move. [on] gives a path of this file
+ * system.
  */
-internal class Disk(private val before: (operation: String, path: Path) -> Unit) : FileSystemProvider() {
+internal class Disk(
+    private val moving: (move: () -> Unit) -> Unit = { it() },
+    private val before: (operation: String, path: Path) -> Unit = { _, _ -> },
+) : FileSystemProvider() {
     private val real = FileSystems.getDefault()
     private val disk = real.provider()
 
@@ -89,7 +93,8 @@ internal class Disk(private val before: (operation: String, path: Path) -> Unit)
     override fun createDirectory(dir: Path, vararg attrs: FileAttribute<*>) = disk.createDirectory(told("make folder", dir), *attrs)
     override fun delete(path: Path) = disk.delete(told("delete", path))
     override fun copy(source: Path, target: Path, vararg options: CopyOption) = disk.copy(told("copy", source), under(target), *options)
-    override fun move(source: Path, target: Path, vararg options: CopyOption) = disk.move(told("move", source), under(target), *options)
+    override fun move(source: Path, target: Path, vararg options: CopyOption) =
+        told("move", source).let { from -> moving { disk.move(from, under(target), *options) } }
     override fun isSameFile(path: Path, path2: Path): Boolean = disk.isSameFile(under(path), under(path2))
     override fun isHidden(path: Path): Boolean = disk.isHidden(under(path))
     override fun getFileStore(path: Path): FileStore = disk.getFileStore(under(path))
