@@ -24,6 +24,9 @@ fun main(args: Array<String>) {
         "disabled-tests" -> checkDisabledTests(root)
         "stored-formats" -> checkStoredFormats(root)
         "write-advice" -> checkWriteAdvice(root)
+        "told-sentences" -> checkToldSentences(root)
+        "update-told-sentences" -> updateToldSentences(root)
+        "print-told-sentences" -> printToldSentences(root)
         else -> throw IllegalArgumentException("unknown docs check '${args[0]}'")
     }
     if (outcome.problems.isEmpty()) {

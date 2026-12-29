@@ -249,6 +249,14 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   and the manifest version stand on several pages. Change one in the code
   and `./gradlew checkStoredFormats` names the pages to change; a page
   that words one anew needs its phrase in `StoredFormats.kt`.
+- `gradle/told-sentences.txt` has a line for each text whose reader acts on
+  it: what a model reads from a tool, a limit or a refusal, and what a test
+  of `kait-test` prints. After changing such a text run
+  `./gradlew updateToldSentences` and commit its line with it: the line
+  becomes `not measured`. Write `measured` by hand, and only when a test
+  here plays recorded answers to exactly that text; it does not say that
+  the text is good. A text that reaches a model or a report from a new
+  place needs that place in `ToldPlaces.kt` (`./gradlew checkToldSentences`).
 - A test marked `@Ignore` needs its entry under "Disabled tests" in
   docs/coverage-ledger.md: its file, its name and what is missing.
   Remove the entry with the annotation (`./gradlew checkDisabledTests`).

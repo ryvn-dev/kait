@@ -3,6 +3,9 @@ package dev.ryvn.kait.correctness
 /** A KDoc comment of a source file: where it stands and its text without the comment signs. */
 internal class KDoc(val start: Int, val end: Int, val text: String)
 
+/** A string of a source file: where it stands and its [words], with `{}` in place of each value and escapes taken out. */
+internal class KotlinString(val start: Int, val end: Int, val words: String)
+
 /**
  * A Kotlin file with its comments blanked out ([text]) and with its string and character contents blanked out as well
  * ([code]), both as long as the file, so an offset means the same place in each.
@@ -12,10 +15,14 @@ internal class KotlinSource(source: String) {
     val code: String
     val kdocs: List<KDoc>
 
+    /** The strings that stand in the code itself; the words of one inside a template are part of the string around it. */
+    val strings: List<KotlinString>
+
     init {
         val uncommented = StringBuilder(source)
         val bare = StringBuilder(source)
         val found = mutableListOf<KDoc>()
+        val read = mutableListOf<KotlinString>()
 
         fun blank(target: StringBuilder, from: Int, to: Int) {
             for (at in from until to) if (source[at] != '\n') target[at] = ' '
@@ -41,23 +48,28 @@ internal class KotlinSource(source: String) {
             return at
         }
 
-        fun string(from: Int): Int {
+        fun string(from: Int, words: StringBuilder): Int {
             val quote = if (source.startsWith("\"\"\"", from)) "\"\"\"" else source[from].toString()
             var at = from + quote.length
             while (at < source.length) {
                 when {
-                    source[at] == '\\' && quote.length == 1 -> at += 2
+                    source[at] == '\\' && quote.length == 1 -> {
+                        words.append(if (source[at + 1] in "ntr") ' ' else source[at + 1])
+                        at += 2
+                    }
                     source.startsWith("\${", at) && quote != "'" -> {
                         var depth = 1
                         at += 2
+                        words.append('{')
                         while (depth > 0 && at < source.length) {
                             when (source[at]) {
                                 '{' -> { depth++; at++ }
                                 '}' -> { depth--; at++ }
-                                '"', '\'' -> at = string(at)
+                                '"', '\'' -> at = string(at, words)
                                 else -> at++
                             }
                         }
+                        words.append('}')
                     }
                     source.startsWith(quote, at) -> {
                         at += quote.length
@@ -65,7 +77,12 @@ internal class KotlinSource(source: String) {
                         blank(bare, from + 1, at - 1)
                         return at
                     }
-                    else -> at++
+                    source[at] == '$' && quote != "'" && source.getOrElse(at + 1) { ' ' }.let { it.isLetter() || it == '_' } -> {
+                        at++
+                        while (at < source.length && (source[at].isLetterOrDigit() || source[at] == '_')) at++
+                        words.append("{}")
+                    }
+                    else -> words.append(source[at++])
                 }
             }
             throw IllegalArgumentException("unterminated string at offset $from")
@@ -75,7 +92,8 @@ internal class KotlinSource(source: String) {
         while (at < source.length) {
             at = when {
                 source.startsWith("//", at) || source.startsWith("/*", at) -> comment(at)
-                source[at] == '"' || source[at] == '\'' -> string(at)
+                source[at] == '"' -> StringBuilder().let { words -> string(at, words).also { read += KotlinString(at, it, words.toString()) } }
+                source[at] == '\'' -> string(at, StringBuilder())
                 source[at] == '`' -> source.indexOf('`', at + 1) + 1
                 else -> at + 1
             }
@@ -83,6 +101,7 @@ internal class KotlinSource(source: String) {
         text = uncommented.toString()
         code = bare.toString()
         kdocs = found
+        strings = read
     }
 
     /** The offset after the bracket that closes the one at [open]. */

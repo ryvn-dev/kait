@@ -239,8 +239,27 @@ registerDocsCheck(
     "write-advice",
     "Checks that the first three KDoc lines of writeTool, durableStep, start and resume name the unknown outcome and its code, and that those of every function that declares a write, and four pages, name verifyWrites.",
 )
+registerDocsCheck(
+    "checkToldSentences",
+    "told-sentences",
+    "Checks that gradle/told-sentences.txt has a line for each text that a model or the reader of a test report acts on, with the hash of its words.",
+)
+registerDocsCheck(
+    "updateToldSentences",
+    "update-told-sentences",
+    "Writes gradle/told-sentences.txt anew; a text that is new or changed becomes not measured.",
+) {
+    group = "documentation"
+}
+registerDocsCheck(
+    "printToldSentences",
+    "print-told-sentences",
+    "Prints each line of gradle/told-sentences.txt with the words of its text, {} in place of a value.",
+) {
+    group = "help"
+}
 
-val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen", "checkDisabledTests", "checkStoredFormats", "checkWriteAdvice")
+val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen", "checkDisabledTests", "checkStoredFormats", "checkWriteAdvice", "checkToldSentences")
 project(":correctness-report").tasks.matching { it.name == "check" }.configureEach {
     dependsOn(staticDocsChecks.map { ":$it" })
 }
