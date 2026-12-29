@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Experimental: gives the model tools over the text files of the folder that [root] returns for the run's context. A write
  * whose outcome is unknown (KAIT-E123) may have taken effect: [fileWriteLanded] looks into the file.
- * `verifyWrites` in kait-test searches an agent that writes under stops, lost replies and repeats.
+ * `CrashTest` in kait-test stops an agent that writes at every change of its run, and starts it again.
  *
  * ```
  * createAgent<Clerk> { tools { fileTools { clerk -> clerk.folder } } }

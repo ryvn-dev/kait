@@ -35,12 +35,12 @@ internal class Kit<C>(private val context: C, val register: ToolsBuilder<C>.() -
 
     fun description(tool: String): String = tools.single { it.name == tool }.description
 
-    suspend fun call(tool: String, arguments: JsonObjectBuilder.() -> Unit = {}): String =
+    suspend fun call(tool: String, context: C = this.context, arguments: JsonObjectBuilder.() -> Unit = {}): String =
         tools.single { it.name == tool }.call(buildJsonObject(arguments), context)
 
     /** What a refused call says, without the code in front of it. */
     suspend fun refusal(tool: String, arguments: JsonObjectBuilder.() -> Unit = {}): String =
-        assertFailsWith<ToolException> { call(tool, arguments) }.message.orEmpty().removePrefix("KAIT-E104: ")
+        assertFailsWith<ToolException> { call(tool, arguments = arguments) }.message.orEmpty().removePrefix("KAIT-E104: ")
 
     suspend fun list(path: String = "", glob: String? = null, depth: Int? = null): String = call("file_list") {
         put("path", path)
@@ -60,12 +60,13 @@ internal class Kit<C>(private val context: C, val register: ToolsBuilder<C>.() -
     }
 
     suspend fun write(path: String, content: String, overwrite: Boolean = false): String =
-        call("file_write", writing(path, content, overwrite))
+        call("file_write", arguments = writing(path, content, overwrite))
 
     suspend fun writeRefusal(path: String, content: String, overwrite: Boolean = false): String =
         refusal("file_write", writing(path, content, overwrite))
 
-    suspend fun edit(path: String, oldText: String, newText: String): String = call("file_edit", editing(path, oldText, newText))
+    suspend fun edit(path: String, oldText: String, newText: String): String =
+        call("file_edit", arguments = editing(path, oldText, newText))
 
     suspend fun editRefusal(path: String, oldText: String, newText: String): String =
         refusal("file_edit", editing(path, oldText, newText))

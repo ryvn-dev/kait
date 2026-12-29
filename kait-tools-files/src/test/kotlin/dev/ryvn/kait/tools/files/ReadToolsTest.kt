@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.io.TempDir
@@ -232,9 +233,11 @@ class ReadToolsTest {
             val disk = Disk { asked, _ -> if (asked == operation) answers.await() }
             val kit = Kit(Unit) { fileTools(timeout = 100.milliseconds) { disk.on(folder) } }
             try {
-                val refusal = kit.refusal(tool) {
-                    if (tool != "file_list") put("path", "a.txt")
-                    if (tool == "file_search") put("pattern", "x")
+                val refusal = withTimeout(30.seconds) {
+                    kit.refusal(tool) {
+                        if (tool != "file_list") put("path", "a.txt")
+                        if (tool == "file_search") put("pattern", "x")
+                    }
                 }
                 assertContains(refusal, "the call was stopped after 100ms.")
                 assertEquals(1, answers.count, "the disk had not answered")

@@ -33,7 +33,7 @@ private val OF_THE_WRITES = listOf(
     "A file has its old text or its new one, wherever the process stops. A file system that cannot replace a file in one step is refused.",
     "A write that the file shows already writes nothing, so an edit asked again is made once, also one that puts in a line and keeps the lines around it.",
     "Two calls of these tools for one file, in one process, do not lose each other's change.",
-    "An error that begins with \"Nothing was written\" is true. A move that fails leaves the outcome unknown (KAIT-E123), and fileWriteLanded says whether the file shows the write.",
+    "An error that says \"Nothing was written\" is true. A move that fails leaves the outcome unknown (KAIT-E123), and fileWriteLanded says whether the file shows the write.",
 )
 
 private val NOT_OF_ANY_TOOL = listOf(

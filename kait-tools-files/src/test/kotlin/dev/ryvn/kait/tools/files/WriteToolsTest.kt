@@ -170,18 +170,23 @@ class WriteToolsTest {
     }
 
     @Test
-    fun `every edit of small files is recognised when it is asked again`() {
+    fun `every edit of small files is found done when it is asked again, unless its old text is left elsewhere`() {
         val texts = (0..4).flatMap { length -> strings("ab", length) }
-        var applied = 0
+        var done = 0
         for (file in (0..6).flatMap { strings("ab", it) }) for (old in texts.filter { it.isNotEmpty() }) for (new in texts) {
             if (old == new) continue
-            val bytes = file.toByteArray()
-            val at = editIn(bytes, Print.of(old.toByteArray()), Print.of(new.toByteArray())) as? Edit.At ?: continue
+            fun String.edited() = editIn(toByteArray(), Print.of(old.toByteArray()), Print.of(new.toByteArray()))
+            val at = file.edited() as? Edit.At ?: continue
             assertEquals(1, file.windowed(old.length).count { it == old }, "\"$old\" is once in \"$file\"")
             assertEquals(file.indexOf(old), at.start)
-            applied++
+
+            val after = file.replaceRange(at.start, at.start + old.length, new)
+            val covered = after.indices.filter { after.startsWith(new, it) }.map { it..it + new.length - old.length }
+            val leftElsewhere = after.indices.any { place -> after.startsWith(old, place) && covered.none { place in it } }
+            assertEquals(!leftElsewhere, after.edited() == Edit.Done, "\"$old\" to \"$new\" in \"$file\"")
+            if (!leftElsewhere) done++
         }
-        assertTrue(applied > 1_000, "$applied edits")
+        assertTrue(done > 1_000, "$done edits")
     }
 
     private fun strings(letters: String, length: Int): List<String> =
@@ -499,7 +504,7 @@ class WriteToolsTest {
         folder.link("link", directory)
         folder.resolve("sub").createDirectory()
         val root = directory.toRealPath().toString()
-        val kits = listOf(writer(), writer(folder.resolve("none")), writer(folder.resolve("a.txt")))
+        val kits = listOf(writer(), writer(folder.resolve("gone")), writer(folder.resolve("a.txt")))
         val said = kits.flatMap { kit ->
             listOf("a.txt", "b/c.txt", "link", "sub", "none", "../a", "/a", "x".repeat(300)).flatMap { path ->
                 val asJson = buildJsonObject { put("path", path) }.toString().removeSuffix("}")

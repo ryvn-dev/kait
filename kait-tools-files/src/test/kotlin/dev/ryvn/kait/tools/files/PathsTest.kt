@@ -3,8 +3,10 @@
 package dev.ryvn.kait.tools.files
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.FileSystems
@@ -12,6 +14,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createDirectory
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -146,13 +149,29 @@ class PathsTest {
     @Test
     fun `each run context reaches its own folder and no argument names one`() = runBlocking {
         val folders = listOf("ann", "bob").associateWith { user -> directory.resolve(user).createDirectory().also { it.text("own.txt", "of $user") } }
-        val kits = folders.keys.associateWith { user -> Kit(user) { fileTools { folders.getValue(it) } } }
-        for ((user, kit) in kits) {
-            assertEquals("1 line, all there is.\n1\tof $user", kit.read("own.txt"))
-            assertEquals("1 matching line, all there is.\n[\"own.txt\",1,\"of $user\"]", kit.search("of "))
+        val kit = Kit("ann") { fileTools(allowWrite = { _, _ -> ToolDecision.Allow }) { folders.getValue(it) } }
+        for (user in folders.keys) {
+            assertEquals("1 entry, all there is.\n[\"own.txt\",\"file\",6]", kit.call("file_list", user))
+            assertEquals("1 line, all there is.\n1\tof $user", kit.call("file_read", user) { put("path", "own.txt") })
+            assertEquals("1 matching line, all there is.\n[\"own.txt\",1,\"of $user\"]", kit.call("file_search", user) { put("pattern", "of ") })
         }
-        val arguments = kits.getValue("ann").schemas.flatMap { (it.getValue("properties") as kotlinx.serialization.json.JsonObject).keys }.toSet()
-        assertEquals(setOf("path", "glob", "depth", "fromEntry", "fromLine", "pattern", "ignoreCase", "fromMatch"), arguments)
+        for ((user, folder) in folders) {
+            kit.call("file_write", user) {
+                put("path", "new.txt")
+                put("content", "by $user")
+            }
+            kit.call("file_edit", user) {
+                put("path", "own.txt")
+                put("oldText", "of")
+                put("newText", "from")
+            }
+            assertEquals(listOf("by $user", "from $user"), listOf("new.txt", "own.txt").map { folder.resolve(it).readText() })
+        }
+        val arguments = kit.schemas.flatMap { (it.getValue("properties") as JsonObject).keys }.toSet()
+        assertEquals(
+            setOf("path", "glob", "depth", "fromEntry", "fromLine", "pattern", "ignoreCase", "fromMatch", "content", "overwrite", "oldText", "newText"),
+            arguments,
+        )
     }
 
     @Test
