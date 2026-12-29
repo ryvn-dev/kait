@@ -154,6 +154,37 @@ class RetryVetoTest {
     }
 
     @Test
+    fun `a JVM error in a tool attempt reaches the caller as it is after one attempt and no wait`() = runTest {
+        val policy = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.seconds)
+        for (error in listOf<Error>(OutOfMemoryError("test heap"), NoClassDefFoundError("dev/ryvn/Missing"))) for (tool in listOf("lookup", "pay")) {
+            var attempts = 0
+            val model = FakeModel.ofSteps(FakeStep.toolCall(tool, buildJsonObject { put("item", "a") }), FakeStep.reply("done"))
+            val agent = createAgent {
+                this.model = model
+                maxRetries = 3
+                tools {
+                    readTool<VetoLookup>("lookup", "Lookup", retry = policy) { attempts++; throw error }
+                    writeTool<VetoLookup>(
+                        "pay", "Pay",
+                        allow = { _, _ -> ToolDecision.Allow },
+                        idempotencyKey = { input, _ -> "pay:${input.item}" },
+                        retry = policy,
+                    ) { _, _, _ -> attempts++; throw error }
+                }
+            }
+            val started = testScheduler.currentTime
+
+            val thrown = assertFailsWith<Error>("$tool, $error") { agent.invoke("go") }
+
+            assertEquals(error::class, thrown::class, tool)
+            assertTrue(generateSequence<Throwable>(thrown) { it.cause }.any { it === error }, "$tool: $thrown")
+            assertEquals(1, attempts, "$tool, $error")
+            assertEquals(0L, testScheduler.currentTime - started, "$tool, $error")
+            assertEquals(1, model.requests.size, "$tool, $error")
+        }
+    }
+
+    @Test
     fun `a vetoed write failure is not retried and keeps the outcome its exception means`() = runTest {
         var attempts = 0
         val agent = createAgent {
