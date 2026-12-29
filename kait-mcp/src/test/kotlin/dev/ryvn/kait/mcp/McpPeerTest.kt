@@ -55,7 +55,7 @@ import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.seconds
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
-private class ScriptedPeer : Transport {
+internal class ScriptedPeer : Transport {
     var tools: List<McpTool> = listOf(tool("search"), tool("book"))
     var nextCursor: String? = null
     var page: (cursor: String) -> ListToolsResult = { ListToolsResult(tools = emptyList(), nextCursor = null) }

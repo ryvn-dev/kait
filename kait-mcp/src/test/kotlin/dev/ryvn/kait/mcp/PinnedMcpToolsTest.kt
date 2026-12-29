@@ -57,7 +57,7 @@ private fun remote(name: String, description: String?, title: String? = null): M
     title = title,
 )
 
-private fun pinOf(text: String): String =
+internal fun pinOf(text: String): String =
     "sha256:" + MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 @OptIn(ExperimentalKaitApi::class)
