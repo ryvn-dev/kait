@@ -25,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -183,6 +184,20 @@ class RunToolCallsTest {
 
         assertEquals(listOf(write("r1", "0:0", "c1", "note:alice:one")), done.toolCalls.facts)
         assertTrue(done.allWritesCompleted)
+    }
+
+    @Test
+    fun `an unknown write has the text its model read as its content, and why it is not known`() = runBlocking {
+        desk.onNote = { throw IOException("the connection dropped") }
+        val script = TurnScript(calls(note("c1", "one")))
+        val told = assertFailsWith<ExecutionConflictException> { start(desk.agent(script.model(), store)) }.toolCalls.single()
+        val unknown = assertNotNull(told.unknown)
+        assertEquals("note:alice:one" to UnknownWhy.NoCheck, unknown.key to unknown.why)
+        assertEquals("Error: ${unknown.forTheModel}", told.content?.text)
+
+        val plain = answered(calls(note("c1", "one"))).toolCalls.single()
+        assertEquals(WriteOutcome.Unknown("note:alice:one", UnknownWhy.NoCheck, since = null, leaseUntil = null), plain.unknown)
+        assertEquals("Error: ${unknown.forTheModel}", plain.content?.text)
     }
 
     @Test
