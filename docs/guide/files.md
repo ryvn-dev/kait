@@ -373,7 +373,8 @@ A product that offers files for a month keeps its runs for a month, or copies th
   a message with files: each limit, a file that cannot be read or changed while it was read, a later turn with the file
   and after its deletion, a turn that waits for a person and goes on in another process, and a stop at every point at
   which such a turn is stored. `OpenAiMessageFilesTest` in kait-openai pins the request for each type in both shapes. No
-  test asks a real model about a file.
+  test asks a real model about a file; [`examples/live-test`](models.md#check-your-endpoint) does when you run it with
+  a key.
 - `ToolFileTest` and `FileLifeTest` in kait-core hold the cases of this page: the three forms of `toolFile`, each limit,
   a path that changes while it is saved, a long text with a file, a later turn after the file was deleted, the owner
   rule of `openFile`, a process that stops at every point at which a turn with files is stored, and the clean-up beside

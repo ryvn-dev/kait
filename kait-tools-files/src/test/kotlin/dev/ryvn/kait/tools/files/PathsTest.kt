@@ -106,7 +106,7 @@ class PathsTest {
     }
 
     @Test
-    fun `a list and a search show a link and go through none`() = runBlocking {
+    fun `a list shows a link, a search says how many it met, and neither goes through one`() = runBlocking {
         folder.link("a-file", outside.resolve("secret.txt"))
         folder.link("b-folder", outside)
         folder.link("c-loop", folder)
@@ -123,7 +123,24 @@ class PathsTest {
             """.trimIndent(),
             kit.list(depth = 9),
         )
-        assertEquals("1 matching line, all there is.\n[\"inside/d.txt\",1,\"no secret here\"]", kit.search("secret"))
+        val found = "[\"inside/d.txt\",1,\"no secret here\"]"
+        assertEquals("1 matching line. Not searched: 3 links.\n$found", kit.search("secret"))
+        assertEquals("1 matching line. Not searched: 3 links.\n$found", kit.search("secret", glob = "*.txt"), "a link may lead to a folder with such files")
+        assertEquals("1 matching line, all there is.\n$found", kit.search("secret", "inside"))
+    }
+
+    @Test
+    fun `a search counts a link to a file and a link to a folder, also when it finds nothing`() = runBlocking {
+        folder.text("one/a.txt", "x")
+        folder.link("one/file", folder.resolve("one/a.txt"))
+        folder.text("two/a.txt", "x")
+        folder.link("two/folder", folder.resolve("one"))
+        val kit = kit(folder)
+        for (name in listOf("one", "two")) {
+            assertEquals("1 matching line. Not searched: 1 link.\n[\"$name/a.txt\",1,\"x\"]", kit.search("x", name))
+            assertEquals("0 matching lines. Not searched: 1 link.", kit.search("y", name))
+        }
+        assertEquals("1 matching line, all there is.\n[\"one/a.txt\",1,\"x\"]", kit.search("x", "one/file"), "a link that the path names is searched")
     }
 
     @Test

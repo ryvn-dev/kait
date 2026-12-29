@@ -63,7 +63,15 @@ internal class LookingModel(vararg replies: ModelResponse) {
 internal fun ModelRequest.userParts(): List<FileContentPart> =
     messages.filterIsInstance<Message.User>().flatMap { it.parts }.filterIsInstance<FileContentPart>()
 
-/** A message with files: what the model is given, what is refused before the run, and what a conversation keeps. */
+/** A store over [kept] whose save reads 100 bytes of the content, closes it, and then does what [then] says. */
+internal fun stoppingEarly(kept: FileStore, then: suspend (String, FileContentPart, () -> InputStream) -> Unit): FileStore = object : FileStore by kept {
+    override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream) {
+        content().use { it.readNBytes(100) }
+        then(runId, file, content)
+    }
+}
+
+/** A message with files: what the model is given,what is refused before the run, and what a conversation keeps. */
 class InputFileTest {
     private val files = InMemoryFileStore()
 
@@ -220,6 +228,40 @@ class InputFileTest {
         }
         assertEquals("KAIT-E150", refused.code)
         assertEquals(emptySet(), ids())
+        assertEquals(0, looking.requests.size)
+    }
+
+    @Test
+    fun `a store that stopped reading early and has the whole file is believed`() = runBlocking {
+        val stores = mapOf<String, FileStore>(
+            "reads again from the start" to stoppingEarly(files) { runId, file, content -> files.save(runId, file, content) },
+            "finds the file there meanwhile" to stoppingEarly(files) { runId, file, _ -> files.save(runId, file) { ByteArrayInputStream(receiptPng) } },
+            "goes back to a mark" to object : FileStore by files {
+                override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream) = files.save(runId, file) {
+                    content().also {
+                        if (it.markSupported()) {
+                            it.mark(Int.MAX_VALUE)
+                            it.readAllBytes()
+                            it.reset()
+                        }
+                    }
+                }
+            },
+        )
+        for ((what, store) in stores) {
+            val looking = LookingModel()
+            agent(looking) { fileStore = store }.invoke(UserInput("", listOf(InputFile.of(receiptPng))))
+            assertContentEquals(receiptPng, looking.looked.single().single(), what)
+        }
+    }
+
+    @Test
+    fun `a store that read a part of a file and does not have it - its own failure, not a file that changed`() = runBlocking<Unit> {
+        val looking = LookingModel()
+        val failed = assertFailsWith<IllegalStateException> {
+            agent(looking) { fileStore = stoppingEarly(files) { _, _, _ -> } }.invoke(UserInput("", listOf(InputFile.of(receiptPng))))
+        }
+        assertTrue("does not have its bytes" in failed.message!!, failed.message)
         assertEquals(0, looking.requests.size)
     }
 

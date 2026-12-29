@@ -18,9 +18,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.DigestInputStream
 import java.security.MessageDigest
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
@@ -111,25 +109,24 @@ internal class ToolFileKeeper(
             Files.newInputStream(path).use { Hashed.of(it, limits.maxFileBytes) { _, _ -> } }
         } ?: throw tooLarge(withContext(Dispatchers.IO) { runCatching { Files.size(path).toString() }.getOrDefault("more than ${limits.maxFileBytes}") })
         // What the store reads is hashed again: a path can change between the first read and the save.
-        val opened = CopyOnWriteArrayList<DigestInputStream>()
-        fun changed(): Boolean = opened.any { hex(it.messageDigest.digest()) != read.id }
+        val again = SecondReading { Files.newInputStream(path) }
         val whileSaved = ToolException(
             toolName,
             "The file at '${path.fileName}' changed while it was saved, so it was not kept. Hand over a file that nothing writes to any more, or its bytes.",
         )
         val part = try {
-            save(read.id, read.bytes, read.head, name ?: path.fileName?.toString(), mediaType) {
-                DigestInputStream(Files.newInputStream(path), MessageDigest.getInstance("SHA-256")).also { opened += it }
-            }
+            save(read.id, read.bytes, read.head, name ?: path.fileName?.toString(), mediaType, again::open)
         } catch (e: IllegalArgumentException) {
-            if (opened.isEmpty()) throw e
+            if (!again.changedFrom(read.id, read.bytes)) throw e
             throw whileSaved.apply { addSuppressed(e) }
         }
-        if (opened.isNotEmpty() && changed()) {
-            // A store that took other bytes than the part names is not believed: its file goes again.
-            withContext(NonCancellable) { files.store().delete(runId, setOf(part.id)) }
+        val store = files.store()
+        val changed = again.changedFrom(part.id, part.bytes)
+        if (changed || !again.isIn(store, runId, part)) {
+            // A store that took other bytes than the part names, or not all of them, is not believed: its file goes again.
+            withContext(NonCancellable) { store.delete(runId, setOf(part.id)) }
             counted.release(part.id)
-            throw whileSaved
+            throw if (changed) whileSaved else notStored(store, part)
         }
         return part
     }

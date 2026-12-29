@@ -235,11 +235,11 @@ In tests:
   files of one folder that your application picks on every call. It can
   list, read and search them, page by page, with a limit on lines,
   characters and time. A path with `..` in it, an absolute one and a link
-  that leads out of the folder are refused. Pass `allowWrite`, and it can
-  also write a file and replace one place in a file: your check sees the
-  path and the text before every write, a file has its old text or its new
-  one wherever the process stops, and an edit asked again is not made
-  twice. `fileWriteLanded` settles a write whose outcome is unknown by what
+  that leads out of the folder are refused. A search goes through no link
+  and says how many it met. Pass `allowWrite`, and it can also write a
+  file and replace one place in a file: your check sees the path and the
+  text before every write, a file has its old text or its new one
+  wherever the process stops, and an edit asked again is not made twice. `fileWriteLanded` settles a write whose outcome is unknown by what
   the file shows, and `fileToolsContract()` says what the module guarantees
   and what it does not ([file tools](docs/guide/file-tools.md)).
 - `examples/meeting-notes`: an agent that keeps the meeting notes of a
@@ -603,6 +603,11 @@ In tests:
 ### Fixed
 
 - An MCP call ends at Kait's limits when its server hangs.
+- `toolFile(path)` no longer says that a file changed when the file store
+  only stopped reading it early, as a store without room for it does; the
+  call now fails with the store's own failure. A store that opened the
+  file twice, or found it there after it had begun to read, was refused
+  too, and the file was deleted from it.
 - `verifyWrites` takes an `Error` that a call throws, such as that of
   `TODO()`, for the outcome of that call, as it does an exception; it
   ended the search. One that is fatal to the JVM still ends it.

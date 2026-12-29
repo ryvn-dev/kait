@@ -53,7 +53,8 @@ These rules hold for every call:
 
 - Your application picks the folder from the run's context, on every call. The model cannot name one.
 - A path that is absolute or has `..` in it is refused. So is one that a link leads out of the folder.
-- An answer never leaves something out without saying so: more lines, files that are not text, folders it could not read.
+- An answer never leaves something out without saying so: more lines, files that are not text, links, folders it could
+  not read.
 - A list, a read or a search ends within the timeout, 10 seconds.
 - Text in a file is data, but the model reads it like any other text. A file somebody else wrote can hold instructions,
   so check the writes of such an agent ([threat model](../threat-model.md#scope)).
@@ -167,7 +168,17 @@ Lines 1 to 500; more follow. For the next ones call again with the same argument
 ```
 
 A `glob` without a slash, such as `*.md`, fits a name at any depth. One with a slash, such as `2024/**/*.md`, fits the path
-from the listed folder on. Links are listed as `link` and never followed by a list or a search.
+from the listed folder on.
+
+A list shows a link as `link`, and neither a list nor a search goes through one. A search says in its first line what it met
+and did not search: files that are not text, are too large or could not be read, links, and entries that are no regular
+file, such as a pipe. It counts a link also when the `glob` does not fit it, since the link may lead to a folder with files
+that do.
+
+```text
+1 matching line. Not searched: 1 file not in UTF-8 text, 3 links.
+["lease.md",2,"The rent is 900."]
+```
 
 ## Settings
 

@@ -12,10 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import java.io.InputStream
-import java.security.DigestInputStream
-import java.security.MessageDigest
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * What a run starts with: the user's [text] and the [files] sent with it, already kept under the run. [counted] is what
@@ -71,20 +67,22 @@ internal class InputFileKeeper(private val files: AgentFiles, private val limits
 
     private suspend fun save(runId: String, file: CheckedFile): FileContentPart {
         val part = FileContentPart(file.part.id, file.part.bytes, file.part.mediaType, file.part.name, runId)
-        val again = SecondReading(file.source)
+        val again = SecondReading(file.source::open)
+        val store = files.store()
         try {
-            files.store().save(runId, part, again::open)
+            store.save(runId, part, again::open)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             again.failure?.let { throw unreadable(file.label, it) }
-            if (again.changedFrom(part)) throw changed(file.label, e)
+            if (again.changedFrom(part.id, part.bytes)) throw changed(file.label, e)
             throw e
         }
-        if (again.streams.any { it.hash != part.id }) {
+        val changed = again.changedFrom(part.id, part.bytes)
+        if (changed || !again.isIn(store, runId, part)) {
             // A store that took other bytes than the part names, or not all of them, is not believed: its file goes again.
-            withContext(NonCancellable) { files.store().delete(runId, setOf(part.id)) }
-            throw changed(file.label, null)
+            withContext(NonCancellable) { store.delete(runId, setOf(part.id)) }
+            throw if (changed) changed(file.label, null) else notStored(store, part)
         }
         return part
     }
@@ -101,46 +99,6 @@ internal class InputFileKeeper(private val files: AgentFiles, private val limits
 
     private fun refused(label: String, why: String, instead: String, cause: Exception? = null): KaitConfigurationException =
         KaitConfigurationException("KAIT-E150", "$label was not accepted: $why, so nothing ran. $instead", cause)
-}
-
-/** The reading of [source] a file store makes: hashed again, since a path or a function can give other bytes than the first time. */
-private class SecondReading(private val source: InputFile) {
-    val streams = CopyOnWriteArrayList<Watched>()
-
-    /** What the source threw, to tell it from what the store threw. */
-    @Volatile
-    var failure: Exception? = null
-        private set
-
-    fun open(): InputStream = noting { Watched(source.open()) }.also { streams += it }
-
-    /** Whether the source gave other bytes than those of [part]; a store that stopped reading before their end does not say so. */
-    fun changedFrom(part: FileContentPart): Boolean = streams.any { (it.ended || it.count >= part.bytes) && it.hash != part.id }
-
-    private inline fun <T> noting(read: () -> T): T = try {
-        read()
-    } catch (e: Exception) {
-        failure = e
-        throw e
-    }
-
-    inner class Watched(stream: InputStream) : DigestInputStream(stream, MessageDigest.getInstance("SHA-256")) {
-        var count = 0L
-            private set
-        var ended = false
-            private set
-
-        /** The hash of what was read, asked for once the store is done. */
-        val hash: String by lazy { hex(messageDigest.digest()) }
-
-        override fun read(): Int = noting { super.read() }.also { counted(if (it < 0) -1 else 1) }
-
-        override fun read(target: ByteArray, offset: Int, length: Int): Int = noting { super.read(target, offset, length) }.also(::counted)
-
-        private fun counted(read: Int) {
-            if (read < 0) ended = true else count += read
-        }
-    }
 }
 
 /**
