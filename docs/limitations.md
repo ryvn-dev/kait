@@ -188,8 +188,18 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   a service at its commits, one caller after the other. It plays no
   commit that fails or loses its answer, no two callers at once, and no
   stop within a batch in auto-commit mode, and it does not end the JVM:
-  static fields and `finally` blocks outlive the stop. It sees JDBC
-  alone, through the data source that the test wrapped.
+  static fields outlive the stop, and `finally` and `catch` blocks still
+  run, without the database. It sees JDBC alone, through the data source
+  that the test wrapped. What a commit did is read from the text of its
+  statements: a `SELECT` that calls a function which writes is shown as
+  one that only reads.
+- When a process of `verifyEffects` stops on another thread than the one
+  of the call, the search interrupts the call after a second. A client
+  that no interrupt reaches, such as one that reads from a plain socket,
+  waits until its own time limit; the report says how long.
+- `verifyEffects` looks behind the proxies of ArC, Weld and Spring to see
+  whether a process got a new object. Of another proxy it cannot tell, and
+  the first line of a pass says so.
 - From Java, `RecordedWrites` and `TransactionSteps` block their thread
   and offer no `CompletableFuture`. The answers of `RecordedWrites` are
   strings, and it offers no retry of a step. Of the suspending functions

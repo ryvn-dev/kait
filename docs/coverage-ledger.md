@@ -634,8 +634,10 @@ scenario closure.
     - Tool-call arguments written as JSON text make the same step as the object, text that is not a JSON object fails
       while the script is built, and `remainingSteps` counts the steps left (`FakeScriptTest`).
     - What is a commit of a watched data source: a transaction, a statement and a batch in auto-commit mode, `COMMIT` in
-      SQL. A stop rolls back what is open on every connection, refuses what the stopped process still does, and gives a
-      pooled connection back as it was lent (`StoppingDataSourceTest`).
+      SQL. A stop rolls back what is open on every connection, refuses what the stopped process still does as a lost
+      connection does, and gives a pooled connection back as it was lent (`StoppingDataSourceTest`).
+    - A commit says what it did by verb and table, and no value of a statement gets into a report (`SqlWorkTest`,
+      `StoppingDataSourceTest`).
     - Three faults in a desk without an agent are found by what the guest who asks again is told: a row deleted before the
       answer, a claim committed before the work, a change kept in memory. The repaired desk passes, each history replays
       from its text, and a report has every rule that broke (`StoppedDesksTest`).
@@ -647,6 +649,15 @@ scenario closure.
       the search (`VerifyEffectsTest`).
     - A stop stays a stop behind a host that wraps what a tool throws, throws an error of its own, makes a text for the
       model of it or tries again (`WrappingHostTest`).
+    - A report tells work that was done from a mark that was committed before it, and offers no accepting line for work that
+      was not done or for the text of a database error (`StoppedDesksTest`, `CauseOfAFindingTest`).
+    - A search that cannot go on names the exception, its place and its cause, or the two answers that differ, and no
+      model of Kait in a service that has none (`CauseOfAFindingTest`).
+    - After a stop a transaction manager that cleans up only after an exception is free for the next process. A client that
+      waits for a process which stopped on another thread is interrupted, or its wait is reported (`CauseOfAFindingTest`).
+    - The same proxy with a new object behind it is a new process, and with the same object it is not
+      (`CauseOfAFindingTest`).
+    - The command of a report is one of the build that the test belongs to, with the name of the test (`ThisTestTest`).
     - A wrapped call returns what its block returns, and one that throws is no effect (`WrappedCallTest`).
 - J:
     - README and production examples compile and run verbatim, and the Kotlin blocks of the llms files equal compiled

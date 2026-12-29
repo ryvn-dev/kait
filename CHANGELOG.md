@@ -70,6 +70,21 @@ pre-release: the API may change in any 0.x version.
   works in `verifyWrites` too. When another answer is as true as the
   first one, `sameAnswer(call) { first, repeat -> ... }` accepts it, and
   the report prints that line. See `docs/guide/verify.md`.
+- The reports of `verifyEffects` and `verifyWrites` say why. A commit of
+  `stopping(...)` has what it did beside its number, by verb and table,
+  such as `commit#3 (INSERT INTO bookings)`, and
+  `stopping(source, rows, name)` names one of several databases. What to
+  do depends on whether the work was done when the process stopped. A
+  search that cannot go on shows the two answers that differ, or the
+  exception with its message, its place in your code and its cause, which
+  the `AssertionError` has as its cause too. The command that runs one
+  history again is that of your build, Gradle or Maven, with the name of
+  the test.
+- A database of `stopping(...)` whose process stopped throws an
+  `SQLException`, as after a lost connection, so that a pool and a
+  transaction manager clean up before the next process starts. A client
+  that waits for a process which stopped on another thread, such as that
+  of a server, is interrupted after a second.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
