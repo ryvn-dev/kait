@@ -26,6 +26,7 @@ import dev.ryvn.kait.strategies.readChildren
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.tools.code.codeToolsContract
+import dev.ryvn.kait.tools.files.fileTools
 import dev.ryvn.kait.tools.sheets.SheetFile
 import dev.ryvn.kait.tools.sql.ReadOnlyDatabase
 import dev.ryvn.kait.tools.sql.sqlTools
@@ -106,6 +107,19 @@ class BomConsumerTest {
         val sheets = SheetFile.open(Files.writeString(directory.resolve("sales.csv"), "region,amount\nNorth,3\n"))
 
         assertEquals(1L, sheets.importTo(directory.resolve("upload.db")).single().rows)
+    }
+
+    @Test
+    fun anAgentReadsAFileOfTheApplication() = runBlocking {
+        Files.writeString(directory.resolve("notes.md"), "Sign on Monday.\n")
+        val fake = FakeModel.ofSteps(FakeStep.toolCall("file_read", """{"path":"notes.md"}"""), FakeStep.reply("On Monday."))
+        val agent = createAgent {
+            model = fake
+            tools { fileTools { directory } }
+        }
+
+        assertEquals("On Monday.", agent.invoke("When do we sign?").text)
+        assertContains(fake.requests.last().messages.filterIsInstance<Message.ToolOutput>().single().text, "Sign on Monday.")
     }
 
     @Test

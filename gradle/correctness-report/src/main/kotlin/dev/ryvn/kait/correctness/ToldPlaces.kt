@@ -16,6 +16,7 @@ private const val MCP = "kait-mcp/src/main/kotlin/dev/ryvn/kait/mcp"
 private const val RAG = "kait-rag/src/main/kotlin/dev/ryvn/kait/rag"
 private const val PDF = "kait-rag-pdf/src/main/kotlin/dev/ryvn/kait/rag/pdf"
 private const val CODE = "kait-tools-code/src/main/kotlin/dev/ryvn/kait/tools/code"
+private const val FILES = "kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files"
 private const val SHEETS = "kait-tools-sheets/src/main/kotlin/dev/ryvn/kait/tools/sheets"
 private const val SQL = "kait-tools-sql/src/main/kotlin/dev/ryvn/kait/tools/sql"
 private const val TEST = "kait-test/src/main/kotlin/dev/ryvn/kait/test"
@@ -60,6 +61,7 @@ internal val toldPlaces: List<ToldPlace> = listOf(
     model("$RAG/Sources.kt"),
     model("$PDF/PagesWithoutText.kt"),
     model("$CODE/Texts.kt"),
+    listOf("FileTools", "Folder", "Page", "Reads", "Text", "Walk").flatMap { model("$FILES/$it.kt") },
     listOf("Budget", "Cells", "CsvFile", "Page", "SheetSource", "SheetTools", "Workbook", "Xml").flatMap { model("$SHEETS/$it.kt") },
     modelReadsException("$SHEETS/Budget.kt", "overLimit", "unreadable"),
     model("$SQL/Page.kt"),

@@ -123,6 +123,7 @@ tasks.register("checkPublishedDependencies") {
             "kait-rag-pdf" to listOf("$kaitGroup:kait-rag"),
             "kait-strategies" to emptyList(),
             "kait-tools-code" to emptyList(),
+            "kait-tools-files" to emptyList(),
             "kait-tools-sheets" to emptyList(),
             "kait-tools-sql" to emptyList(),
         )
