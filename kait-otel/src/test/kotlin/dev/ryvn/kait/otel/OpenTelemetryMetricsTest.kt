@@ -211,6 +211,19 @@ class OpenTelemetryMetricsTest {
     }
 
     @Test
+    fun `a model call that a cancellation cut off is not recorded and its run is`() = runTest {
+        val reached = CompletableDeferred<Unit>()
+        val agent = agent(FakeModel { reached.complete(Unit); awaitCancellation() })
+        val job = launch { agent.invoke("Hello") }
+        reached.await()
+        job.cancelAndJoin()
+
+        assertEquals(emptyMap(), recorder.points(MODEL_CALLS))
+        assertEquals(mapOf(run to 1L), recorder.points(RUNS))
+        assertEquals(0.0, recorder.histogram(MODEL_CALLS_PER_RUN).sum)
+    }
+
+    @Test
     fun `a tool name that is not a plain name is left off its measurement`() = runTest {
         val tool = ToolsBuilder<Unit>().apply { readTool("search", "Find hotels") { "hotel-1" } }.build().single()
         val request = ToolCallRequest(ToolCall("c1", "book for alice@example.com", buildJsonObject { }), tool)

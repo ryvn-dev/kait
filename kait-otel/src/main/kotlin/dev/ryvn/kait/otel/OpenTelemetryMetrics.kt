@@ -30,7 +30,8 @@ import kotlin.time.TimeSource
  * The names, units and bucket boundaries follow release v0.1.0 of the OpenTelemetry semantic conventions for generative
  * AI, which are still in development and may change.
  *
- * - `gen_ai.client.inference.duration`, one measurement per model call, its retries inside it.
+ * - `gen_ai.client.inference.duration`, one measurement per model call, its retries inside it; none for a call that a
+ *   cancellation of the run cut off, or that a middleware makes with [KaitRun.callModel].
  * - `gen_ai.client.inference.usage.input_tokens` and `gen_ai.client.inference.usage.output_tokens`, the tokens the
  *   provider reported; a call without them adds nothing.
  * - `gen_ai.execute_tool.duration`, one per tool call that [openTelemetryListener] has a span for, with

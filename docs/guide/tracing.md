@@ -157,5 +157,6 @@ A histogram also counts, so the number of calls and the share that failed come f
   in neither.
 - A run that [pauses for approval](../approval-in-the-loop.md) records its model and tool calls, before the pause and after
   it, and none of the three `gen_ai.invoke_agent` metrics.
-- A model call that a middleware makes itself with `KaitRun.callModel` is not recorded, and neither are its tokens.
+- A model call that a middleware makes itself with `KaitRun.callModel` is not recorded, and neither are its tokens. Nor is
+  a model call that the cancellation of its run cut off.
 - A meter that throws does not change the run.
