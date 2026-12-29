@@ -1004,6 +1004,14 @@ object for each, with the child's `runId`, the `tool` and the `step` to
 reconcile in that run, while `uncertain` names the call that delegated.
 `next` says what to do, in this order of precedence:
 
+- `done`: the run finished and `uncertain` is empty, so there is
+  nothing left to do, also while a lease of the run is still live. For a
+  turn it is said only once the run is saved finished. It is also the
+  answer when the last scope opened on the run returned and nothing
+  below applies.
+- `wait`: a live run lease or approval lease means a worker may still
+  be running the run, or a write in `uncertain`, so read the record
+  again once that lease ended.
 - `reconcile`: a write in `uncertain` may have landed, so ask the
   other system by its idempotency key and record what it says, also
   after a durable step whose block failed with an unknown outcome, as in
@@ -1013,8 +1021,6 @@ reconcile in that run, while `uncertain` names the call that delegated.
   by its key, and make the same call again under that key only once it
   says that the write did not take effect. The write leaves `uncertain`
   once such a call completed.
-- `wait`: a live run lease or approval lease means a worker may still
-  be running the run, so read the record again once that lease ended.
 - `inspect`: the record cannot tell what is safe, because the run was
   written before its store kept records or failed with a code that
   running it again repeats, so read the events and that code's row in
@@ -1028,9 +1034,12 @@ reconcile in that run, while `uncertain` names the call that delegated.
 - `resume`: nothing is uncertain and the run did not finish, so run it
   again under the same run id, and the steps it recorded do not run
   again.
-- `done`: the run finished, or the last scope opened on it returned, so
-  there is nothing left to do. For a turn it is said only once the run
-  is saved finished.
+
+More than one of the last three can apply. A run written before its
+store kept records is `inspect`. Otherwise a run whose last scope or
+turn call never ended is `resume`, then a run with a pending approval is
+`decide`, and only then does the code of the last failure choose between
+`inspect` and `resume`.
 
 `events` are in sequence order from 0, with no gap, each with the
 store's time in epoch milliseconds (`atMs`). The store records its own

@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -30,7 +29,6 @@ class NextActionOrderTest {
         store.runRecord(runId).jsonObject.getValue("summary").jsonObject.getValue("next").jsonPrimitive.content
 
     @Test
-    @Ignore("Defect of docs/durable-steps.md: it puts reconcile before wait, and the record says wait.")
     fun `of an uncertain write and a live lease the record names the one the page puts first`() = runTest {
         val next = store.withRunLease("open") {
             val version = store.saveRun("open", RunStatus.Running, state, RunSnapshot.NO_VERSION)
@@ -41,7 +39,6 @@ class NextActionOrderTest {
     }
 
     @Test
-    @Ignore("Defect of docs/durable-steps.md: it puts wait before done, and the record says done.")
     fun `of a finished run and a live lease the record names the one the page puts first`() = runTest {
         val next = store.withRunLease("over") {
             val version = store.saveRun("over", RunStatus.Running, state, RunSnapshot.NO_VERSION)

@@ -810,12 +810,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `NextActionOrderTest.kt`:
-  `of an uncertain write and a live lease the record names the one the page puts first`.
-  `docs/durable-steps.md` puts `reconcile` before `wait`, and the record says `wait`.
-- `NextActionOrderTest.kt`:
-  `of a finished run and a live lease the record names the one the page puts first`.
-  `docs/durable-steps.md` puts `wait` before `done`, and the record says `done`.
 
 ### Skipped on every machine
 
