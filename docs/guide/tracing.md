@@ -138,6 +138,7 @@ fun measuredAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> =
 | `gen_ai.execute_tool.duration` | histogram, `s` | once per tool call that has a span | `gen_ai.agent.name`, `gen_ai.tool.name`, `kait.tool.outcome`, `error.type` on a failure |
 | `gen_ai.invoke_agent.duration` | histogram, `s` | once per run that ended | `gen_ai.operation.name`, `gen_ai.agent.name`, `error.type` on a failure |
 | `gen_ai.invoke_agent.inference_calls`, `gen_ai.invoke_agent.tool_calls` | histogram, `{inference_call}` and `{tool_call}` | once per run that ended: how many model calls and tool calls it made | `gen_ai.operation.name`, `gen_ai.agent.name` |
+| `kait.tool.refusals` | counter, `{refusal}` | once per tool call that a check, a person or a limit refused before it ran | `gen_ai.agent.name`, `gen_ai.tool.name`, `kait.tool.refusal.reason` |
 
 A histogram also counts, so the number of calls and the share that failed come from the durations: for tools, the count of
 `gen_ai.execute_tool.duration` with an `error.type` over the count of all.
@@ -149,6 +150,11 @@ A histogram also counts, so the number of calls and the share that failed come f
 - No attribute holds a prompt, a reply, a tool's arguments or result, an error message, or the id of a run, conversation
   or call. A tool name that is not 1 to 128 ASCII letters, digits, `_`, `.` or `-` is left off, and the call is still
   measured.
+- `kait.tool.refusals` is Kait's own: the conventions have no name for it. The reason is `Check` when an `allow` check or a
+  `restrictTools` rule denied the call, `Approval` when a person rejected it or its approval expired, and `Limit` when it
+  was over a `limitTotal` or a `toolCallLimitMiddleware`. A call over a limit is in `gen_ai.execute_tool.duration` too when
+  it reached the listener, with the outcome `Rejected`. Calls to an unknown tool, or with arguments that do not parse, are
+  in neither.
 - A run that [pauses for approval](../approval-in-the-loop.md) records its model and tool calls, before the pause and after
   it, and none of the three `gen_ai.invoke_agent` metrics.
 - A model call that a middleware makes itself with `KaitRun.callModel` is not recorded, and neither are its tokens.

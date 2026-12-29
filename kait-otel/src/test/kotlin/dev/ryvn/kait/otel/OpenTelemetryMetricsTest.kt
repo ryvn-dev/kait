@@ -7,6 +7,7 @@ import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
@@ -23,6 +24,7 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.middleware.listenerMiddleware
 import dev.ryvn.kait.providerFailure
 import dev.ryvn.kait.resume
@@ -58,6 +60,7 @@ private const val TOOL_CALLS = "gen_ai.execute_tool.duration"
 private const val RUNS = "gen_ai.invoke_agent.duration"
 private const val MODEL_CALLS_PER_RUN = "gen_ai.invoke_agent.inference_calls"
 private const val TOOL_CALLS_PER_RUN = "gen_ai.invoke_agent.tool_calls"
+private const val REFUSALS = "kait.tool.refusals"
 
 class OpenTelemetryMetricsTest {
     private val recorder = MetricRecorder()
@@ -265,6 +268,44 @@ class OpenTelemetryMetricsTest {
             ),
             recorder.metrics().keys.flatMap { recorder.points(it).keys }.flatMap { it.keys }.toSet(),
         )
+    }
+
+    private fun refusal(reason: String) = mapOf<String, Any>(
+        "gen_ai.agent.name" to "booking-agent", "gen_ai.tool.name" to "create_booking", "kait.tool.refusal.reason" to reason,
+    )
+
+    @Test
+    fun `a call that a check, a person or a limit refused is counted once, by the reason, with no text or id`() = runTest {
+        val canary = "CANARY"
+        val once = FakeStep.toolCalls(bookingCall("$canary-1", id = "$canary-call"))
+        val owner = TurnOwner("alice", "acme")
+        val denied = createAgent<Unit> {
+            model = FakeModel.ofSteps(once, FakeStep.reply("sorry"))
+            tools {
+                writeTool<Booking>(
+                    "create_booking", "Book a hotel",
+                    allow = { _, _ -> ToolDecision.Deny("$canary-reason") }, idempotencyKey = { booking, _ -> booking.hotel },
+                ) { _, _, _ -> "booked" }
+            }
+            middleware { use(listening()) }
+        }
+        denied.stream("Book it", Unit, runId = "$canary-run", conversationId = null).toList()
+        assertEquals(mapOf(refusal("Check") to 1L), recorder.points(REFUSALS))
+        assertEquals("{refusal}", recorder.metrics().getValue(REFUSALS).unit)
+        assertEquals(emptyMap(), recorder.points(TOOL_CALLS))
+
+        val asking = approvalAgent(FakeModel.ofSteps(once, FakeStep.reply("sorry")))
+        val paused = assertIs<Turn.AwaitingApproval>(asking.start("Book it", runId = "$canary-run", owner = owner))
+        val rejected = ApprovalDecision.reject(paused.approvals.single().approvalId, by = "manager", message = "$canary-message")
+        assertIs<Turn.Completed>(asking.resume("$canary-run", owner, rejected))
+        assertEquals(mapOf(refusal("Check") to 1L, refusal("Approval") to 1L), recorder.points(REFUSALS))
+
+        val limited = agent(FakeModel.ofSteps(bookingCall("h1"), bookingCall("h2")), listening(), toolCallLimitMiddleware(1))
+        assertFailsWith<LimitExceededException> { limited.invoke("Book two") }
+        assertEquals(mapOf(refusal("Check") to 1L, refusal("Approval") to 1L, refusal("Limit") to 1L), recorder.points(REFUSALS))
+
+        val exported = recorder.metrics().values.joinToString("\n")
+        assertFalse(exported.contains(canary), exported)
     }
 
     private fun approvalAgent(model: ChatModel): SimpleAgent = createAgent {

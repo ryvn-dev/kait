@@ -9,8 +9,10 @@ import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.RunSummary
 import dev.ryvn.kait.middleware.ToolCallRecord
+import dev.ryvn.kait.middleware.ToolRefusalRecord
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.common.AttributesBuilder
 import io.opentelemetry.api.metrics.DoubleHistogram
 import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.api.metrics.LongHistogram
@@ -36,6 +38,9 @@ import kotlin.time.TimeSource
  * - `gen_ai.invoke_agent.duration`, `gen_ai.invoke_agent.inference_calls` and `gen_ai.invoke_agent.tool_calls`, one each
  *   per run that ended. A run that pauses for approval records none of the three, and neither does its resumed part; the
  *   model and tool calls of both are recorded.
+ * - `kait.tool.refusals`, a counter of Kait's own, for which the conventions have no name: one per tool call that a check,
+ *   a person or a limit refused before it ran, with `kait.tool.refusal.reason`, the name of its
+ *   [dev.ryvn.kait.ToolRefusedBy].
  *
  * A duration of something that failed has `error.type`, with the values [openTelemetryListener] gives it; a cancelled run
  * or call has none. Run, conversation and call ids, prompts, replies, tool arguments and results, and error messages are
@@ -83,6 +88,10 @@ private object Metrics {
     val runToolCalls = Metric("gen_ai.invoke_agent.tool_calls", "{tool_call}", "The number of tool calls of a single agent invocation.", callsPerRun)
 
     val tokenModality: AttributeKey<String> = AttributeKey.stringKey("gen_ai.token.modality")
+
+    // Kait's own, by the general naming rules of OpenTelemetry: a namespace, a plural noun for a counter, its unit in braces.
+    val refusals = Metric("kait.tool.refusals", "{refusal}", "The number of tool calls that a check, a person or a limit refused before they ran.")
+    val refusalReason: AttributeKey<String> = AttributeKey.stringKey("kait.tool.refusal.reason")
 }
 
 private class Instruments(private val meter: Meter) {
@@ -93,6 +102,7 @@ private class Instruments(private val meter: Meter) {
     val runDuration = seconds(Metrics.runDuration)
     val runModelCalls = counts(Metrics.runModelCalls)
     val runToolCalls = counts(Metrics.runToolCalls)
+    val refusals = counter(Metrics.refusals)
 
     private fun seconds(metric: Metric): DoubleHistogram = meter.histogramBuilder(metric.name)
         .setUnit(metric.unit)
@@ -148,9 +158,12 @@ internal class OpenTelemetryMetrics(
 
     override suspend fun onToolCall(call: ToolCallRecord, context: Any?) {
         counts()?.toolCalls?.incrementAndGet()
-        val attributes = toolCall.toBuilder().put(TOOL_OUTCOME, call.outcome.name)
-        call.name.takeIf(FIXED_NAME::matches)?.let { attributes.put(TOOL, it) }
-        instruments.toolCallDuration.record(call.duration.inSeconds(), attributes.build().withError(toolErrorType(call)))
+        val attributes = ofTool(call.name).put(TOOL_OUTCOME, call.outcome.name).build()
+        instruments.toolCallDuration.record(call.duration.inSeconds(), attributes.withError(toolErrorType(call)))
+    }
+
+    override suspend fun onToolRefused(refusal: ToolRefusalRecord, context: Any?) {
+        instruments.refusals.add(1, ofTool(refusal.name).put(Metrics.refusalReason, refusal.by.name).build())
     }
 
     override suspend fun onRunEnd(run: RunSummary, context: Any?) {
@@ -160,6 +173,9 @@ internal class OpenTelemetryMetrics(
         instruments.runModelCalls.record(counts.modelCalls.get(), invocation)
         instruments.runToolCalls.record(counts.toolCalls.get(), invocation)
     }
+
+    private fun ofTool(name: String): AttributesBuilder =
+        toolCall.toBuilder().apply { if (FIXED_NAME.matches(name)) put(TOOL, name) }
 
     private suspend fun counts(): RunCounts? = currentCoroutineContext()[KaitRun]?.attributes?.get(runKey) as? RunCounts
 
