@@ -637,7 +637,8 @@ internal class WriteHistory<A>(
         if (call.waited < StoppedCall.GRACE * 2) {
             say("$waits. Nobody answers it any more, so the search ends the wait")
         } else {
-            val time = call.waited.inWholeSeconds.seconds
+            // To the nearest second: a wait of 2.99 s is three seconds to the reader, and so to a test on a fast machine.
+            val time = ((call.waited.inWholeMilliseconds + 500) / 1000).seconds
             say("$waits. The search could not end the wait")
             if (waitedInVain == null || time > waitedInVain!!.time) waitedInVain = WaitInVain(callName, time, thread)
         }
