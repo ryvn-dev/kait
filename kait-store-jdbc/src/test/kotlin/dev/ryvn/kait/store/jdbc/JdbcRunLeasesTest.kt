@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait.store.jdbc
 
+import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
@@ -229,6 +231,36 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
             assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
         }
         assertEquals(1L, leaseEpoch("enrolled"))
+    }
+
+    @Test
+    fun `migrateSchema leaves what a run of version 3 or 4 reads as identical`() = runBlocking {
+        val current = leasedStore(60_000, 10_000, 59_000)
+        var v = current.saveRun("trip", RunStatus.Running, JsonPrimitive("searching"), RunSnapshot.NO_VERSION)
+        for ((step, end) in listOf("search" to "hotel-1", "charge" to "declined", "book" to null)) {
+            v = current.startStep("trip", StepKey(step, 1), JsonPrimitive("$step intent"), v)
+            when (step) {
+                "search" -> v = current.completeStep("trip", StepKey(step, 1), JsonPrimitive(end), v)
+                "charge" -> v = current.failStep("trip", StepKey(step, 1), JsonPrimitive(end), v)
+            }
+        }
+        for (approval in listOf("approved", "denied", "undecided")) {
+            val binding = ApprovalBinding("trip", StepKey("pay-$approval", 1), "pay", "sha256:00", "alice", "acme", "v1")
+            v = current.requestApproval("trip", approval, binding, Instant.now().plusSeconds(3_600), v)
+        }
+        current.decideApproval("trip", "approved", true, "bob")
+        current.decideApproval("trip", "denied", false, "bob")
+        current.saveRun("trip", RunStatus.Waiting, JsonPrimitive("waits"), v)
+        val before = current.loadRun("trip")!!
+        assertEquals(listOf(StepRecord.Completed::class, StepRecord.Failed::class, StepRecord.Started::class), before.steps.map { it::class })
+        assertEquals(listOf(ApprovalState.Approved, ApprovalState.Denied, ApprovalState.Pending), before.approvals.map { it.state })
+
+        for (version in listOf(4, 3)) {
+            takenBack(tablePrefix, version).forEach(::execute)
+            assertEquals(listOf("$version"), query("SELECT version FROM ${tablePrefix}schema WHERE name = 'execution'"))
+            store().migrateSchema()
+            assertEquals(before, store().loadRun("trip"), "from version $version")
+        }
     }
 
     @Test

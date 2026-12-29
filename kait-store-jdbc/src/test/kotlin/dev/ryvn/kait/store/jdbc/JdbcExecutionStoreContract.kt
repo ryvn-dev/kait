@@ -287,7 +287,8 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         execute("INSERT INTO ${tablePrefix}runs (run_id, version, status, payload) VALUES ('r1', 3, 'waiting', '{\"format\":1,\"state\":{\"label\":\"paused\"}}')")
         execute(
             "INSERT INTO ${tablePrefix}steps (run_id, step_id, step_version, state, run_version, payload) " +
-                "VALUES ('r1', 'search', 1, 'completed', 1, '{\"format\":1,\"result\":\"hotel-1\"}')",
+                "VALUES ('r1', 'search', 1, 'completed', 1, '{\"format\":1,\"result\":\"hotel-1\"}'), " +
+                "('r1', 'book', 1, 'started', 2, '{\"format\":1,\"intent\":{\"key\":\"order-7\"}}')",
         )
         listOf("ap-1" to 2, "ap-2" to 3).forEach { (approvalId, runVersion) ->
             execute(
@@ -309,8 +310,13 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         assertEquals(listOf("legacy" to "1"), rows("SELECT mode, created FROM ${tablePrefix}run_leases WHERE run_id = 'r1'"))
         assertEquals(listOf("legacyPrefixMissing" to "0"), rows("SELECT coverage, sealed FROM ${tablePrefix}run_record_heads WHERE run_id = 'r1'"))
         val loaded = migrating.loadRun("r1")!!
-        assertEquals(3, loaded.run.version)
-        assertEquals(listOf(StepKey("search", 1)), loaded.steps.map { it.step })
+        val state = buildJsonObject { put("label", "paused") }
+        assertEquals(RunSnapshot("r1", RunStatus.Waiting, state, 3), loaded.run)
+        val (search, book) = loaded.steps
+        assertEquals(StepRecord.Completed(StepKey("search", 1), null, JsonPrimitive("hotel-1"), 1), search)
+        val intent = buildJsonObject { put("key", "order-7") }
+        assertEquals(StepRecord.Started(StepKey("book", 1), intent, 2), assertIs<StepRecord.Started>(book).withStartedAt(null))
+        assertEquals(2, loaded.steps.size)
         assertEquals(listOf("ap-1", "ap-2"), loaded.approvals.map { it.approvalId })
         assertEquals(binding("r1"), loaded.approvals.first().binding)
         assertEquals(expiresAt, loaded.approvals.first().expiresAt)
