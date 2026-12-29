@@ -208,7 +208,8 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * offer; [readOnly] names are not validated, remote errors surface as
  * [ToolException] (KAIT-E104), denials as [ToolDeniedException]
  * (KAIT-E114), and the client and [allow] may be called concurrently.
- * Imported writes are registered with [WriteRepeat.NewWrite]: a write call sends
+ * Imported writes are registered with [WriteRepeat.NewWrite], unless
+ * [idempotencyKeys] names them: a write call sends
  * `sha256:` and the hex SHA-256 of its operation id as its Kait idempotency
  * key, in the `tools/call` request's `_meta` under
  * `dev.ryvn.kait/idempotencyKey`, a Kait convention, not part of MCP. The
@@ -241,6 +242,13 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * failed. Name in [unknownOnError] the writes of a server that can answer with an error after the write took effect: each
  * such result then leaves the outcome unknown (KAIT-E123), with the server's words in the exception. A name that is not an
  * imported write throws [KaitConfigurationException] (KAIT-E211).
+ *
+ * [idempotencyKeys] gives a write a key of its own, by tool name: a function that makes the key from the call's arguments
+ * and the context, as the `idempotencyKey` of a `writeTool` does, for example `"refund:$tenant:$order"`. The server is then
+ * sent the hash of that key, the same in every turn that asks for the same operation. And a turn of `start`, `resume` or
+ * `streamTurn` does not call the server while another run's call of this tool under this key has an unknown outcome that
+ * nobody settled. The hash does not hide a key that can be guessed. A name that is not an imported write throws
+ * [KaitConfigurationException] (KAIT-E211).
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -250,9 +258,10 @@ public suspend fun <C> mcpTools(
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
     unknownOnError: Set<String> = emptySet(),
+    idempotencyKeys: Map<String, (arguments: JsonObject, context: C) -> String> = emptyMap(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, approval, unknownOnError, allow)
+): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, approval, unknownOnError, idempotencyKeys, allow)
 
 internal suspend fun <C> mcpTools(
     caller: McpToolCaller,
@@ -260,6 +269,7 @@ internal suspend fun <C> mcpTools(
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     unknownOnError: Set<String> = emptySet(),
+    idempotencyKeys: Map<String, (JsonObject, C) -> String> = emptyMap(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val discovered = caller.listTools()
@@ -269,7 +279,7 @@ internal suspend fun <C> mcpTools(
         "MCP server does not offer tool(s) ${missing.sorted()}; " +
             "available: ${discovered.map { it.name }.sorted()}. Fix expose or the server."
     }
-    return register(caller, selected, readOnly, approval, unknownOnError.toSet(), allow)
+    return register(caller, selected, readOnly, approval, unknownOnError.toSet(), idempotencyKeys.toMap(), allow)
 }
 
 /**
@@ -288,7 +298,7 @@ internal suspend fun <C> mcpTools(
  * A pin is not an approval: a tool outside [readOnly] stays a write tool gated by [allow], which denies by default.
  * A pin covers the description only, not the tool's input schema, what the server does when called, or a change the
  * server makes after this call; call this again to check again, and tools imported earlier stay as they were. Names,
- * pagination, idempotency keys, remote errors, [approval], [callTimeout] and [unknownOnError] are as in [mcpTools].
+ * pagination, [idempotencyKeys], remote errors, [approval], [callTimeout] and [unknownOnError] are as in [mcpTools].
  */
 @ExperimentalKaitApi
 public suspend fun <C> pinnedMcpTools(
@@ -298,9 +308,10 @@ public suspend fun <C> pinnedMcpTools(
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
     unknownOnError: Set<String> = emptySet(),
+    idempotencyKeys: Map<String, (arguments: JsonObject, context: C) -> String> = emptyMap(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, approval, unknownOnError, allow)
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, approval, unknownOnError, idempotencyKeys, allow)
 
 internal suspend fun <C> pinnedMcpTools(
     caller: McpToolCaller,
@@ -308,12 +319,13 @@ internal suspend fun <C> pinnedMcpTools(
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     unknownOnError: Set<String> = emptySet(),
+    idempotencyKeys: Map<String, (JsonObject, C) -> String> = emptyMap(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val declaredReadOnly = readOnly.toSet()
     val reviewed = DescriptionPins(pins.toMap(), declaredReadOnly)
     val selected = reviewed.select(caller.listTools().toList())
-    return register(caller, selected, declaredReadOnly, approval, unknownOnError.toSet(), allow)
+    return register(caller, selected, declaredReadOnly, approval, unknownOnError.toSet(), idempotencyKeys.toMap(), allow)
 }
 
 private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
@@ -357,16 +369,19 @@ private fun <C> register(
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
     unknownOnError: Set<String>,
+    idempotencyKeys: Map<String, (JsonObject, C) -> String>,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val importedWrites = selected.map { it.name }.toSet() - readOnly
-    val noWrites = unknownOnError - importedWrites
-    if (noWrites.isNotEmpty()) {
-        throw KaitConfigurationException(
-            "KAIT-E211",
-            "unknownOnError names ${noWrites.sorted()}, which are no imported writes, so no tool was imported. The imported writes " +
-                "are ${importedWrites.sorted()}: correct the name, or take it out of readOnly if the tool writes.",
-        )
+    for ((parameter, named) in listOf("unknownOnError" to unknownOnError, "idempotencyKeys" to idempotencyKeys.keys)) {
+        val noWrites = named - importedWrites
+        if (noWrites.isNotEmpty()) {
+            throw KaitConfigurationException(
+                "KAIT-E211",
+                "$parameter names ${noWrites.sorted()}, which are no imported writes, so no tool was imported. The imported writes " +
+                    "are ${importedWrites.sorted()}: correct the name, or take it out of readOnly if the tool writes.",
+            )
+        }
     }
     val builder = ToolsBuilder<C>()
     for (remote in selected) importing(remote.name) {
@@ -416,18 +431,16 @@ private fun <C> register(
             if (next == null) ToolContent(result.modelText()) else ToolContent(result.modelText(saidOnce = readOn(next))).withNext(next)
         }
         val asked = approval?.invoke(builder, remote.name)
-        if (writes) {
-            builder.externalContentTool(
-                name = remote.name,
-                description = description,
-                parameters = parameters,
-                allow = { arguments, context -> allow(remote.name, arguments, context) },
-                repeat = WriteRepeat.NewWrite,
-                approval = asked,
-                handler = call,
+        val allowed: suspend (JsonObject, C) -> ToolDecision = { arguments, context -> allow(remote.name, arguments, context) }
+        val keyOf = idempotencyKeys[remote.name]
+        when {
+            !writes -> builder.externalContentTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
+            keyOf != null -> builder.externalContentTool(
+                remote.name, description, parameters, allow = allowed, idempotencyKey = keyOf, approval = asked, handler = call,
             )
-        } else {
-            builder.externalContentTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
+            else -> builder.externalContentTool(
+                remote.name, description, parameters, allow = allowed, repeat = WriteRepeat.NewWrite, approval = asked, handler = call,
+            )
         }
     }
     return builder.build().map { it.withOrigin(ToolOrigin.Mcp) }

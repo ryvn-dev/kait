@@ -3,6 +3,7 @@ package dev.ryvn.kait.mcp
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.Tool
@@ -25,6 +26,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Clock
 import java.time.Instant
@@ -33,7 +35,9 @@ import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 /** What a model reads of a write that was not sent, because an earlier request for the same write has no known outcome. */
@@ -73,8 +77,28 @@ class McpRepeatAfterUnknownTest {
     private val book = FakeStep.toolCall("book", buildJsonObject { put("hotelId", "h1") })
     private val step = StepKey("tool-call:0:0", 0)
 
-    private suspend fun imported(): List<Tool> =
+    private val unkeyed: suspend () -> List<Tool> = {
         mcpTools<Unit>(server, expose = null, readOnly = emptySet()) { _, _, _ -> ToolDecision.Allow }
+    }
+
+    /** The same import, by each of the two functions, with a key made from the hotel. */
+    private val keyed: List<suspend () -> List<Tool>> = listOf(
+        {
+            mcpTools<Unit>(
+                server, expose = null, readOnly = emptySet(), idempotencyKeys = mapOf("book" to { arguments, _ -> hotelKey(arguments) }),
+            ) { _, _, _ -> ToolDecision.Allow }
+        },
+        {
+            pinnedMcpTools<Unit>(
+                server, mapOf("book" to pinOf("book")), readOnly = emptySet(),
+                idempotencyKeys = mapOf("book" to { arguments, _ -> hotelKey(arguments) }),
+            ) { _, _, _ -> ToolDecision.Allow }
+        },
+    )
+
+    private fun hotelKey(arguments: JsonObject): String = "booking:${arguments.getValue("hotelId").jsonPrimitive.content}"
+
+    private var imported: suspend () -> List<Tool> = unkeyed
 
     private suspend fun agent(model: FakeModel, durable: Boolean = true) = imported().let { tools ->
         createAgent<Unit> {
@@ -131,6 +155,57 @@ class McpRepeatAfterUnknownTest {
             assertIs<Turn.Completed>(turn("second-$landed").first.getOrThrow())
 
             assertEquals(listOf("first-$landed:0:0", "second-$landed:0:0").map(::sentKey), sent)
+        }
+    }
+
+    @Test
+    fun `a booking with a key of its own is not sent by another run until it is settled, and then under the same key`() = runBlocking {
+        for ((way, tools) in keyed.withIndex()) for (landed in listOf(true, false)) {
+            sent.clear()
+            imported = tools
+            val run = "$way-$landed"
+            assertStopped(turn("first-$run").first)
+
+            val (held, told) = turn("held-$run")
+            val refused = assertIs<Turn.Completed>(held.getOrThrow()).result.toolCalls.single()
+            assertEquals(TOLD_NOT_SENT_AGAIN, told.last())
+            assertEquals(ToolCallOutcome.Rejected, refused.outcome)
+            assertEquals(1, sent.size)
+
+            clock.now = clock.now.plusSeconds(11 * 60)
+            if (landed) store.reconcileCompleted("first-$run", step, "booked, no. 9") else store.reconcileFailed("first-$run", step, "no booking")
+            assertIs<Turn.Completed>(turn("second-$run").first.getOrThrow())
+
+            assertEquals(List(2) { sentKey("booking:h1") }, sent)
+        }
+    }
+
+    @Test
+    fun `invoke sends an unknown booking with a key of its own again, under the same key`() = runBlocking {
+        imported = keyed.first()
+        agent(FakeModel.ofSteps(book, book, FakeStep.reply("done")), durable = false).invoke("Book h1", Unit, "chat")
+
+        assertEquals(List(2) { sentKey("booking:h1") }, sent)
+    }
+
+    @Test
+    fun `a key for a name that is no imported write imports nothing`() = runBlocking {
+        val key: (JsonObject, Unit) -> String = { _, _ -> "k" }
+        for ((readOnly, name) in listOf(emptySet<String>() to "bok", setOf("book") to "book")) {
+            val errors = listOf(
+                assertFailsWith<KaitConfigurationException> {
+                    mcpTools<Unit>(server, expose = null, readOnly = readOnly, idempotencyKeys = mapOf(name to key)) { _, _, _ -> ToolDecision.Allow }
+                },
+                assertFailsWith<KaitConfigurationException> {
+                    pinnedMcpTools<Unit>(
+                        server, mapOf("book" to pinOf("book")), readOnly, idempotencyKeys = mapOf(name to key),
+                    ) { _, _, _ -> ToolDecision.Allow }
+                },
+            )
+            for (error in errors) {
+                assertEquals("KAIT-E211", error.code)
+                assertTrue("idempotencyKeys names [$name]" in error.message.orEmpty(), error.message)
+            }
         }
     }
 

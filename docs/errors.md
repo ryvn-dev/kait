@@ -116,7 +116,9 @@ retries a timed-out run under `ToolRetryPolicy.Transient`, and a write that ran 
 Tool call denied at the gate (`ToolDeniedException`).
 
 **What to do:** A tool's `allow` check or a `restrictTools` rule denied the call; the exception reaches you only with
-`throwOnToolError = true`. The message has the reason.
+`throwOnToolError = true`. The message has the reason. When it says that an earlier write of a durable turn is still
+unsettled, find out what that write did and record it with `reconcileCompleted` or `reconcileFailed`; then the same call
+can go ahead.
 
 ### KAIT-E117
 
@@ -454,8 +456,8 @@ External side-effecting tool registered without allow or without an idempotency 
 (`writes = false`, or `readOnly` in `mcpTools`) registered with an approval (`KaitConfigurationException`).
 
 **What to do:** Pass an `allow` check and either an `idempotencyKey` function or `repeat = WriteRepeat.NewWrite`.
-When the message names `unknownOnError` of `mcpTools`, that set has a tool that is no imported write: correct the name,
-or take the tool out of `readOnly` if it writes.
+When the message names `unknownOnError` or `idempotencyKeys` of `mcpTools`, that parameter names a tool that is no
+imported write: correct the name, or take the tool out of `readOnly` if it writes.
 
 ### KAIT-E212
 
