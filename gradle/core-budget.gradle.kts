@@ -215,6 +215,16 @@ project(":kait-tools-sheets") {
     )
 }
 
+// File tools use java.nio.file from the JDK.
+project(":kait-tools-files") {
+    runtimeDependencyBudget(
+        "checkToolsFilesBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-tools-files may depend only on kait-api and the core dependency budget; java.nio.file comes from the JDK.",
+        "Use java.nio.file and java.util.regex, or move the code that needs these artifacts into its own module.",
+    )
+}
+
 // SQL tools use java.sql from the JDK; the driver is compile-only, so the application chooses the one it runs.
 project(":kait-tools-sql") {
     runtimeDependencyBudget(

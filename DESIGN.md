@@ -253,6 +253,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-store-jdbc` | Experimental JDBC conversation, execution and file stores (SQLite, PostgreSQL) | kait-api |
 | `kait-strategies` | Experimental strategies that keep their position in the execution store: `readChildren` over read steps | kait-api |
 | `kait-tools-code` | Experimental tool that runs a Python program the model wrote in a Docker container the module creates and checks | kait-api (the `docker` command is the application's) |
+| `kait-tools-files` | Experimental tools that list, read and search the text files of one folder the application picks on every call, and write and edit them behind its check | kait-api |
 | `kait-tools-sheets` | Experimental tools that list, describe and read an uploaded workbook or CSV file, and its import into SQLite | kait-api (the JDBC driver is the application's) |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `kait-bom` | Every published module at one version, no code | none; constrains Kait's own modules only |
@@ -262,9 +263,10 @@ Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
 `kait-ktor` / `kait-test` / `kait-store-jdbc` / `kait-mcp` /
 `kait-otel` / `kait-rag` / `kait-rag-langchain4j` / `kait-rag-pdf` / `kait-strategies` /
-`kait-tools-code` / `kait-tools-sheets` / `kait-tools-sql` / `kait-bom`
+`kait-tools-code` / `kait-tools-files` / `kait-tools-sheets` / `kait-tools-sql` / `kait-bom`
 (`gradle/modules.txt` is the checked list; `kait-store-jdbc` is on Maven
-Central from 0.2.0-alpha.2 and those after it from 0.3.0-alpha.1;
+Central from 0.2.0-alpha.2 and those after it from 0.3.0-alpha.1,
+`kait-tools-files` from the release after that;
 `kait-bom` apart, these are experimental). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
@@ -372,7 +374,7 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` or `limitTotal`, or a `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a `toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a `keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or `kaitMcpTimeouts` `longest`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` or `limitTotal`, or a `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a `toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a `keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or `kaitMcpTimeouts` `longest`, a `fileTools`, `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a table already there that the move of older tables makes, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a `JdbcFileStore` was used before its two tables were made; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, a message with files given to a runtime that takes none, or a `childAgent` or `recoverTurns` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
@@ -519,7 +521,7 @@ every other artifact has its own subpackage
   `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and
   `Keep` in kait-strategies; `codeTools` and
   `CodeSandbox` in kait-tools-code; and all of kait-rag,
-  kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
+  kait-rag-langchain4j, kait-rag-pdf, kait-tools-files and kait-tools-sheets.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
@@ -696,10 +698,11 @@ kait/
 ├── kait-rag-pdf/      experimental
 ├── kait-strategies/   experimental
 ├── kait-tools-code/   experimental
+├── kait-tools-files/  experimental
 ├── kait-tools-sheets/ experimental
 ├── kait-tools-sql/    experimental
 ├── kait-bom/          the versions of all of the above, no code
-├── examples/          twenty example projects
+├── examples/          twenty-one example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight

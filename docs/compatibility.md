@@ -266,7 +266,7 @@ modules are `kait`, `kait-api`, `kait-core`, `kait-middleware`,
 `kait-openai`, `kait-ktor`, `kait-test`, the experimental
 `kait-store-jdbc`, `kait-mcp`, `kait-otel`, `kait-rag`,
 `kait-rag-langchain4j`, `kait-rag-pdf`, `kait-strategies`, `kait-tools-code`,
-`kait-tools-sheets` and `kait-tools-sql`, and `kait-bom`, which
+`kait-tools-files`, `kait-tools-sheets` and `kait-tools-sql`, and `kait-bom`, which
 [names one version for all of them](modules.md#one-version-for-all-modules).
 `kait-api` holds the
 contracts (package `dev.ryvn.kait`); `kait-core` is the default
@@ -277,7 +277,8 @@ alone is enough to write a provider, middleware, store or runtime.
 
 Everything in an experimental module may change or be removed in a
 minor release. `kait-store-jdbc` is published from 0.2.0-alpha.2; the
-others and `kait-bom` from 0.3.0-alpha.1. The POMs of `kait-store-jdbc`,
+others and `kait-bom` from 0.3.0-alpha.1, `kait-tools-files` from the
+release after it. The POMs of `kait-store-jdbc`,
 `kait-tools-sheets` and `kait-tools-sql` name no JDBC driver, and that of
 `kait-otel` no OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
@@ -366,7 +367,7 @@ exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `AgentMiddleware.onToolRefused`, `AgentListener.onToolRefused`, `ToolRefusedBy` and `ToolRefusalRecord`; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; `codeTools`, `codeToolsContract`,
 `CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag,
-kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
+kait-rag-langchain4j, kait-rag-pdf, kait-tools-files and kait-tools-sheets.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
 
@@ -526,14 +527,14 @@ version stopped. This version stores a turn in format 6, which
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
   `checkOpenTelemetryBudget`, `checkRagBudget`, `checkRagLangChain4jBudget`, `checkRagPdfBudget`,
-  `checkStrategiesBudget`, `checkToolsCodeBudget` and `checkToolsSheetsBudget` hold the size of
+  `checkStrategiesBudget`, `checkToolsCodeBudget`, `checkToolsFilesBudget` and `checkToolsSheetsBudget` hold the size of
   the `kait-api` and `kait-core` surfaces and the dependency budgets
   of `kait-api`, `kait-core`, `kait-middleware`, `kait-store-jdbc` and
   `kait-tools-sql` (which bring no JDBC driver: the application adds its own),
   `kait-otel` (the OpenTelemetry API, no SDK or exporter), `kait-rag`,
   `kait-rag-langchain4j` (LangChain4j's core artifact, no store or model provider),
   `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` (which starts the `docker` command and brings no client
-  library) and `kait-tools-sheets`. `checkApiOnly` fails when the
+  library), `kait-tools-files` and `kait-tools-sheets`. `checkApiOnly` fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on `kait-core` instead of `kait-api`, and
   `preflight/api-consumer` builds a toy runtime against the

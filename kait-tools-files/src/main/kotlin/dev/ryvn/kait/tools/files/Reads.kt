@@ -1,0 +1,155 @@
+package dev.ryvn.kait.tools.files
+
+import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
+import kotlin.time.Duration
+
+internal class Limits(
+    val maxLines: Int,
+    val maxCharacters: Int,
+    val maxLineCharacters: Int,
+    val maxEntries: Int,
+    val maxReadBytes: Long,
+    val maxWriteBytes: Long,
+    val timeout: Duration,
+)
+
+/** The three reads of one call in [folder]; [stop] ends them between two steps. */
+internal class Reads(private val folder: Folder, private val limits: Limits, private val stop: Stop) {
+    private val longestLine = minOf(limits.maxLineCharacters, limits.maxCharacters)
+
+    fun list(names: List<String>, glob: String?, depth: Int, from: Long): String {
+        val start = folder.existing(names)
+        if (!Files.isDirectory(start)) throw RefusedCall("${quoted(names)} is a file, not a folder. Read it, or list the folder it is in.")
+        val fits = glob?.let { Glob(it, start) }
+        val page = Page(from, limits.maxEntries, limits.maxCharacters)
+        val walk = Walk(step = stop::check)
+        walk.through(start, depth) { met ->
+            if (fits?.fits(met.path) == false) true else page.add { row(folder.nameOf(met.path), met.kind, met.bytes) }
+        }
+        return page.status("entry", "entries", "fromEntry", walk.leftOut()) + page.lines()
+    }
+
+    fun read(names: List<String>, from: Long): String {
+        val path = folder.existing(names)
+        val text = textAt(path, quoted(names))
+        val page = Page(from, limits.maxLines, limits.maxCharacters)
+        var number = 0L
+        for (line in linesOf(text)) {
+            stop.check()
+            number++
+            if (!page.add { "$number\t${cutLine(line, longestLine)}" }) break
+        }
+        val note = if ("\r\n" in text) " Its lines end in \\r\\n." else ""
+        return page.status("line", "lines", "fromLine") + note + page.lines()
+    }
+
+    /** The text of the file at [path], which the model knows by [name]. */
+    private fun textAt(path: Path, name: String): String {
+        val found = attributesOf(path)
+        if (found?.isDirectory == true) throw RefusedCall("$name is a folder. List it to see the files in it.")
+        if (found?.isRegularFile != true) throw RefusedCall("$name is no regular file. Give another path.")
+        val bytes = try {
+            bytesOf(path, limits.maxReadBytes, stop::check)
+        } catch (e: AccessDeniedException) {
+            throw notReadable(name, e)
+        } ?: throw RefusedCall("$name has more than ${limits.maxReadBytes} bytes, the most that these tools read.")
+        return textOf(bytes) ?: throw RefusedCall("$name is not UTF-8 text (${counted(bytes.size, "byte")}). These tools read text only.")
+    }
+
+    fun search(names: List<String>, pattern: String, glob: String?, ignoreCase: Boolean, from: Long): String {
+        val wanted = patternOf(pattern, ignoreCase)
+        val start = folder.existing(names)
+        val page = Page(from, limits.maxEntries, limits.maxCharacters)
+        val walk = Walk(step = stop::check)
+        val left = LeftOut()
+        if (Files.isDirectory(start)) {
+            val fits = glob?.let { Glob(it, start) }
+            walk.through(start, Int.MAX_VALUE) { met ->
+                if (met.kind != "file" || fits?.fits(met.path) == false) true else searchFile(met.path, wanted, page, left)
+            }
+        } else {
+            searchFile(start, wanted, page, left)
+        }
+        return page.status("matching line", "matching lines", "fromMatch", "$left${walk.leftOut()}") + page.lines()
+    }
+
+    /** Files that a search met and did not search, each for its reason. */
+    private inner class LeftOut {
+        var notText = 0
+        var tooLarge = 0
+        var unreadable = 0
+
+        override fun toString(): String {
+            val reasons = listOfNotNull(
+                if (notText > 0) "${counted(notText, "file")} not in UTF-8 text" else null,
+                if (tooLarge > 0) "${counted(tooLarge, "file")} of more than ${limits.maxReadBytes} bytes" else null,
+                if (unreadable > 0) "${counted(unreadable, "file")} that could not be read" else null,
+            )
+            return if (reasons.isEmpty()) "" else " Not searched: ${reasons.joinToString()}."
+        }
+    }
+
+    /** Adds the lines of the file at [path] that [wanted] matches; false when the page is full. */
+    private fun searchFile(path: Path, wanted: Pattern, page: Page, left: LeftOut): Boolean {
+        val bytes = try {
+            if (attributesOf(path)?.isRegularFile != true) return true
+            bytesOf(path, limits.maxReadBytes, stop::check)
+        } catch (_: NoSuchFileException) {
+            return true
+        } catch (_: IOException) {
+            left.unreadable++
+            return true
+        }
+        if (bytes == null) left.tooLarge++
+        val text = bytes?.let(::textOf)
+        if (bytes != null && text == null) left.notText++
+        val matcher = wanted.matcher("")
+        val name = folder.nameOf(path)
+        for ((index, line) in linesOf(text ?: return true).withIndex()) {
+            stop.check()
+            val found = try {
+                matcher.reset(Watched(line, stop)).find()
+            } catch (e: StackOverflowError) {
+                throw RefusedCall("the pattern is too deep for a long line of ${quoted(name)}. Write it without repeated groups, such as [ab]* in place of (a|b)*.", e)
+            }
+            if (found && !page.add { row(name, index + 1, cutLine(line, longestLine, near = matcher.start())) }) return false
+        }
+        return true
+    }
+}
+
+private fun patternOf(pattern: String, ignoreCase: Boolean): Pattern {
+    if (pattern.isEmpty()) throw RefusedCall("the pattern is empty. Give the text to look for, as a regular expression.")
+    if (pattern.length > MAX_PATTERN) {
+        throw RefusedCall("the pattern has ${pattern.length} characters, and $MAX_PATTERN is the most. Give a shorter one.")
+    }
+    return try {
+        Pattern.compile(pattern, if (ignoreCase) Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE else 0)
+    } catch (e: PatternSyntaxException) {
+        throw RefusedCall("the pattern is not a valid regular expression: ${e.description}. Write a \\ before a character that is meant as itself, such as \\( or \\[.", e)
+    }
+}
+
+/** [text] for a matcher, which reads it character by character: so a match that goes on and on is stopped here. */
+private class Watched(private val text: String, private val stop: Stop) : CharSequence {
+    private var reads = 0
+
+    override val length: Int get() = text.length
+
+    override fun get(index: Int): Char {
+        if (++reads and READS_BETWEEN_CHECKS == 0) stop.check()
+        return text[index]
+    }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+
+    override fun toString(): String = text
+}
+
+private const val READS_BETWEEN_CHECKS = 1_023

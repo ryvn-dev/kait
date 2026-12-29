@@ -506,8 +506,8 @@ tools with one name (at registration or build), a tool declared with `requireApp
 `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a
 `toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a
 `keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp
-`callTimeout` or `kaitMcpTimeouts` `longest`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
-`codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
+`callTimeout` or `kaitMcpTimeouts` `longest`, a `fileTools`, `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit
+or a `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
 parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](guide/production.md#defaults).

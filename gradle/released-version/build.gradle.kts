@@ -26,8 +26,9 @@ val upgradedFrom: String = libs.versions.kait.upgraded.from.get()
 val firstPublishedAfter = mapOf(
     "0.2.0-alpha.2" to setOf(
         "kait-mcp", "kait-otel", "kait-rag", "kait-rag-langchain4j", "kait-rag-pdf", "kait-strategies", "kait-tools-code",
-        "kait-tools-sheets", "kait-tools-sql",
+        "kait-tools-files", "kait-tools-sheets", "kait-tools-sql",
     ),
+    "0.3.0-alpha.1" to setOf("kait-tools-files"),
 )
 fun publishedAt(version: String): List<String> = rootProject.file("gradle/modules.txt").readLines()
     .map { it.trim().split(Regex("\\s+")) }

@@ -26,12 +26,12 @@ of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
 `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`,
 `kait-rag-pdf`, `kait-strategies`, `kait-tools-code`,
-`kait-tools-sheets`, `kait-tools-sql`, and `kait-bom`, which has no code and gives the
+`kait-tools-files`, `kait-tools-sheets`, `kait-tools-sql`, and `kait-bom`, which has no code and gives the
 others one version. `kait-api` arrives with `kait-core`; everything
 from `kait-ktor` on is not part of `kait`. `kait-store-jdbc`
 (published from 0.2.0-alpha.2 on) and the modules after it in this
-list (published from 0.3.0-alpha.1 on) are experimental, `kait-bom`
-apart. The POMs of `kait-store-jdbc`, `kait-tools-sheets` and
+list (published from 0.3.0-alpha.1 on, `kait-tools-files` from the
+release after it) are experimental, `kait-bom` apart. The POMs of `kait-store-jdbc`, `kait-tools-sheets` and
 `kait-tools-sql` name no JDBC driver and that of `kait-otel` no
 OpenTelemetry SDK; these stay the application's own dependencies.
 `gradle/modules.txt` is the checked list. The version is set in one
@@ -189,7 +189,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `checkOpenTelemetryBudget` / `checkRagBudget` /
         `checkRagLangChain4jBudget` /
         `checkRagPdfBudget` / `checkStrategiesBudget` /
-        `checkToolsCodeBudget` / `checkToolsSheetsBudget` hold the
+        `checkToolsCodeBudget` / `checkToolsFilesBudget` /
+        `checkToolsSheetsBudget` hold the
         kait-core surface and the dependency budgets (kait-store-jdbc,
         kait-tools-sheets and kait-tools-sql may bring no JDBC driver,
         kait-otel no SDK, kait-tools-code no Docker library),
@@ -274,8 +275,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         searches a LangChain4j store in memory with
         `kait-rag-langchain4j`, reads a PDF with `kait-rag-pdf`, imports a CSV file with
         `kait-tools-sheets`, asks two branches with `kait-strategies`,
-        and reads the contract of `kait-tools-code`, which starts no
-        container.
+        reads a text file with `kait-tools-files`, and reads the
+        contract of `kait-tools-code`, which starts no container.
       - Oldest consumer Kotlin of `kait-mcp`: `preflightMcpKotlinFloor`
         builds `preflight/mcp-kotlin-floor` with the plugins at
         `kotlin-mcp-consumer-floor`, compiles one `mcpTools` import
@@ -291,7 +292,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
         `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`,
         `kait-rag-pdf`,
-        `kait-strategies`, `kait-tools-code`, `kait-tools-sheets`,
+        `kait-strategies`, `kait-tools-code`, `kait-tools-files`,
+        `kait-tools-sheets`,
         `kait-tools-sql`) puts `kait-api` and its kotlinx dependencies
         on a consumer's compile classpath and never `kait-core`, that
         `kait-rag-pdf` puts Apache PDFBox on the runtime classpath
@@ -555,6 +557,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    - `kait-rag-pdf`
    - `kait-strategies`
    - `kait-tools-code`
+   - `kait-tools-files`
    - `kait-tools-sheets`
    - `kait-tools-sql`
    - `kait-bom`

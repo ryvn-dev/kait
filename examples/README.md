@@ -9,7 +9,7 @@ approval.
 - [`tools-module-template`](tools-module-template) — a module of tools for other people's agents, to copy: it
   depends on `kait-api` alone ([guide](../docs/guide/tools-module.md)).
 
-Fifteen small apps under `examples/`, each one file of application code
+Sixteen small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
 except `approval-ktor-postgres`, `child-agent` and `code-chart`, whose
@@ -64,6 +64,9 @@ models are always scripted.
   with the experimental `kait-tools-code`, and the PNG comes back as a
   file of the answer. Needs a Docker daemon and the image built from the example's
   Dockerfile.
+- [`meeting-notes`](meeting-notes) — an agent searches the notes in a team's
+  folder and edits its list of decisions with the experimental
+  `kait-tools-files`; a check in the application says which writes it may make.
 
 Run one from the repository root:
 
@@ -84,7 +87,7 @@ coordinates instead: `implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")` b
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
 `io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`, `kait-rag-pdf`,
 `kait-strategies`, `kait-tools-code`, `kait-tools-sheets` and `kait-tools-sql` are published from
-0.3.0-alpha.1.
+0.3.0-alpha.1, and `kait-tools-files` from the release after it.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.
