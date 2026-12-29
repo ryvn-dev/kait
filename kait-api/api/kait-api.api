@@ -818,10 +818,8 @@ public final class dev/ryvn/kait/InputFile {
 	public final fun getName ()Ljava/lang/String;
 	public static final fun of (Ljava/lang/String;Ljava/lang/String;Ljava/util/concurrent/Callable;)Ldev/ryvn/kait/InputFile;
 	public static final fun of (Ljava/nio/file/Path;)Ldev/ryvn/kait/InputFile;
-	public static final fun of (Ljava/nio/file/Path;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public static final fun of (Ljava/nio/file/Path;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public static final fun of ([B)Ldev/ryvn/kait/InputFile;
-	public static final fun of ([BLjava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public static final fun of ([BLjava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public final fun open ()Ljava/io/InputStream;
 	public fun toString ()Ljava/lang/String;
@@ -830,10 +828,8 @@ public final class dev/ryvn/kait/InputFile {
 public final class dev/ryvn/kait/InputFile$Companion {
 	public final fun of (Ljava/lang/String;Ljava/lang/String;Ljava/util/concurrent/Callable;)Ldev/ryvn/kait/InputFile;
 	public final fun of (Ljava/nio/file/Path;)Ldev/ryvn/kait/InputFile;
-	public final fun of (Ljava/nio/file/Path;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public final fun of (Ljava/nio/file/Path;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public final fun of ([B)Ldev/ryvn/kait/InputFile;
-	public final fun of ([BLjava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public final fun of ([BLjava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/InputFile;
 	public static synthetic fun of$default (Ldev/ryvn/kait/InputFile$Companion;Ljava/nio/file/Path;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/InputFile;
 	public static synthetic fun of$default (Ldev/ryvn/kait/InputFile$Companion;[BLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/InputFile;

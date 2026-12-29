@@ -39,7 +39,7 @@ class UserInputJavaTest {
         assertNull(ofPath.getMediaType());
         assertEquals("image/png", ofBytes.getMediaType());
         assertNull(InputFile.of(bytes).getName());
-        assertEquals("other.png", InputFile.of(path, "other.png").getName());
+        assertEquals("other.png", InputFile.of(path, "other.png", null).getName());
         assertThrows(IOException.class, () -> InputFile.of("x", null, () -> { throw new IOException("gone"); }).open());
     }
 

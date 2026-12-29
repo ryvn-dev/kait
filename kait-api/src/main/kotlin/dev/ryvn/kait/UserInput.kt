@@ -56,15 +56,21 @@ public class InputFile private constructor(
     override fun toString(): String = "InputFile(name=$name, mediaType=$mediaType)"
 
     public companion object {
+        /** The file at [path], under its own name. */
+        @JvmStatic
+        public fun of(path: Path): InputFile = of(path, name = null)
+
         /** The file at [path]. Its name is the path's file name unless [name] is given. */
         @JvmStatic
-        @JvmOverloads
         public fun of(path: Path, name: String? = null, mediaType: String? = null): InputFile =
             InputFile(name ?: path.fileName?.toString(), mediaType) { Files.newInputStream(path) }
 
+        /** A copy of [bytes] as they are now, without a name. */
+        @JvmStatic
+        public fun of(bytes: ByteArray): InputFile = of(bytes, name = null)
+
         /** A copy of [bytes] as they are now. */
         @JvmStatic
-        @JvmOverloads
         public fun of(bytes: ByteArray, name: String? = null, mediaType: String? = null): InputFile {
             val copy = bytes.copyOf()
             return InputFile(name, mediaType) { ByteArrayInputStream(copy) }
