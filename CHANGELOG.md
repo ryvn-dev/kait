@@ -239,8 +239,9 @@ In tests:
   and says how many it met. Pass `allowWrite`, and it can also write a
   file and replace one place in a file: your check sees the path and the
   text before every write, a file has its old text or its new one
-  wherever the process stops, and an edit asked again is not made twice. `fileWriteLanded` settles a write whose outcome is unknown by what
-  the file shows, and `fileToolsContract()` says what the module guarantees
+  wherever the process stops, and an edit asked again is not made twice.
+  `fileWriteLanded` settles a write whose outcome is unknown by what the
+  file shows, and `fileToolsContract()` says what the module guarantees
   and what it does not ([file tools](docs/guide/file-tools.md)).
 - `examples/meeting-notes`: an agent that keeps the meeting notes of a
   team in a folder, with a check that lets it write Markdown files only.
