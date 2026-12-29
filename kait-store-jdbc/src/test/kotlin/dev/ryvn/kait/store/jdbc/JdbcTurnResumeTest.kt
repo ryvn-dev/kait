@@ -38,6 +38,7 @@ import dev.ryvn.kait.start
 import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
 import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -237,6 +239,69 @@ abstract class JdbcTurnResumeTest {
 
         go.complete(Unit)
         assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+    }
+
+    /** Leaves the lease of [runId] as a process that was killed does: held until [until], and renewed by nobody. */
+    private fun killedHolding(runId: String, until: Instant) = newDataSource().connection.use { connection ->
+        connection.createStatement().use {
+            it.executeUpdate("UPDATE ${tablePrefix}run_leases SET nonce = 'killed', until_ms = ${until.toEpochMilli()} WHERE run_id = '$runId'")
+        }
+    }
+
+    /** Why a second start of turn [runId] in another process is refused, by `start` as by `streamTurn`; neither asks its model. */
+    private suspend fun startedAgain(runId: String): ExecutionConflictException {
+        val streamed = assertFailsWith<ExecutionConflictException> {
+            noting(unasked).streamTurn("Note it", context = "alice", runId = runId, owner = owner).collect()
+        }
+        val started = assertFailsWith<ExecutionConflictException> { noting(unasked).begin(runId) }
+        assertEquals(started.reason to started.leaseUntil, streamed.reason to streamed.leaseUntil)
+        assertNull(started.step)
+        return started
+    }
+
+    @Test
+    fun `a second start of a turn at work is StepRunning until its lease ends, and of a finished one RunFinished`(): Unit = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val first = async {
+            noting(FakeModel { asked.complete(Unit); go.await(); reply("first") }).begin("turn-1")
+        }
+        asked.await()
+        val until = leaseEnd("turn-1")
+
+        val atWork = startedAgain("turn-1")
+        go.complete(Unit)
+        assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+        val finished = startedAgain("turn-1")
+
+        assertEquals(ExecutionConflictReason.StepRunning to until, atWork.reason to atWork.leaseUntil)
+        assertEquals(ExecutionConflictReason.RunFinished, finished.reason)
+    }
+
+    @Test
+    fun `a second start of a killed process's turn is StepRunning while its lease lasts, then StaleVersion, and a resume goes on`(): Unit = runBlocking {
+        assertFailsWith<ProviderException> { noting(FakeModel { throw ProviderException(503, "cut off") }).begin("turn-1") }
+        val until = Instant.ofEpochMilli(Instant.now().toEpochMilli()).plusSeconds(30)
+        killedHolding("turn-1", until)
+
+        val leased = startedAgain("turn-1")
+        outlive("turn-1")
+        val over = startedAgain("turn-1")
+
+        assertEquals(ExecutionConflictReason.StepRunning to until, leased.reason to leased.leaseUntil)
+        assertEquals(ExecutionConflictReason.StaleVersion to null, over.reason to over.leaseUntil)
+        val resumed = noting(FakeModel { reply("second") }).resume("turn-1", "alice", owner)
+        assertEquals("second", assertIs<Turn.Completed>(resumed).result.text)
+    }
+
+    @Test
+    fun `a second start of a turn that waits for a person is StaleVersion, and the turn still waits`(): Unit = runBlocking {
+        assertIs<Turn.AwaitingApproval>(agent(process()).start("Book both", context = "alice", runId = "turn-1", owner = owner))
+
+        val refused = startedAgain("turn-1")
+
+        assertEquals(ExecutionConflictReason.StaleVersion to null, refused.reason to refused.leaseUntil)
+        assertEquals(RunStatus.Waiting, process().loadRun("turn-1")!!.run.status)
     }
 
     @Test
