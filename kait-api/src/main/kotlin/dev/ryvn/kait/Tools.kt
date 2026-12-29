@@ -1026,7 +1026,8 @@ public class ToolsBuilder<C> public constructor() {
      * When a call is refused for this limit, the model reads that it did not run, its amount and [max], and that it must
      * not split the amount. An approver reads the amount, [max] and what earlier calls took. [because] stands after either
      * text, as "The limit says: ...", and replaces neither. Write the rule and what to do instead, not what one customer
-     * had: it is read for every call over the limit. No text holds the key.
+     * had: it is read for every call over the limit. No text holds the key. So Kait's own text names no period, and without
+     * [because] a model may tell the user one of its own: name the period there.
      *
      * A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of one call
      * refuses the call (KAIT-E250).
