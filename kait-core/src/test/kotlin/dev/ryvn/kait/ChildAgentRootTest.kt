@@ -96,4 +96,52 @@ class ChildAgentRootTest {
             }
         }
     }
+
+    @Test
+    fun `a resume without decisions records no verdict, whether it pauses again or goes on with a stopped child`() = runBlocking {
+        var rotated = false
+        shop.onChildModel = { if (!rotated && shop.reserved.isNotEmpty()) throw ProviderException(401, "credentials refused") }
+        val alias = paused(parent()).approvalId
+
+        val again = assertIs<Turn.AwaitingApproval>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals(alias, again.approvals.single().approvalId)
+        val waiting = store.loadRun(child)!!.approvals.single()
+        assertEquals(ApprovalState.Pending, waiting.state)
+        assertNull(waiting.decidedBy)
+        assertEquals(listOf("approval.requested"), approvalEvents(child))
+
+        val approve = ApprovalDecision.approve(alias, by = "manager-bob")
+        assertFailsWith<ProviderException> { parent().resume("r1", alice, aliceOwner, approve) }
+        val decided = approvalEvents(child)
+        assertEquals(listOf("approval.requested", "approval.approved", "approval.used"), decided)
+        assertEquals(emptyList(), parent().pendingApprovals("r1", aliceOwner))
+        rotated = true
+        assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals(decided, approvalEvents(child))
+        assertEquals(emptyList(), approvalEvents("r1"))
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `the leases of a delegation are taken from the root down and given up from the child up, also when it pauses`() = runBlocking {
+        val notes = CopyOnWriteArrayList<String>()
+        val names = mapOf("r1" to "root", child to "child", grandchild to "grandchild")
+        val leases = WatchedLeases(
+            store, taken = { runId -> notes += "take ${names[runId]}" }, givenUp = { runId -> notes += "give up ${names[runId]}" },
+        )
+        val order = listOf("take root", "take child", "take grandchild", "give up grandchild", "give up child", "give up root")
+
+        val alias = paused(root(leases)).approvalId
+
+        assertEquals(order, notes)
+        for (runId in listOf("r1", child, grandchild)) assertNull(store.leaseState(runId)!!.second, names[runId])
+        store.withRunLease("r1") { store.withRunLease(child) { store.withRunLease(grandchild) { } } }
+        notes.clear()
+        val approve = ApprovalDecision.approve(alias, by = "manager-bob")
+        assertIs<Turn.Completed>(root(leases).resume("r1", alice, aliceOwner, approve))
+        assertEquals(order, notes)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
 }
