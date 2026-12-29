@@ -38,7 +38,10 @@ can skip this part. For tables of an older version, see
    version when its model read that the outcome of a write is unknown,
    you reconciled the write, and your code then took a step of its own
    in the run of the turn. In 0.3.0-alpha.1 the model reads "unknown"
-   again and not what you recorded. The write is not sent again.
+   again and not what you recorded. The write is not sent again. A turn
+   that this version started with files in its message and that has not
+   asked its model yet is refused by 0.3.0-alpha.1 with KAIT-E138: go on
+   with it in this version. This last case is tested on SQLite.
 4. While both versions run, call `reconcileCompleted`,
    `reconcileFailed` and `finishRun` from a process of this version. In
    0.3.0-alpha.1 they do not take the run's lease themselves, and a turn
@@ -196,6 +199,9 @@ In tests:
   `kept { }`: delete it and insert it again. Or give each history a
   database of its own.
 - A test that compares one of the changed texts has to change.
+- Only for an `AgentCalls` of your own: it has new members that take a
+  `UserInput`. An implementation compiles as before and refuses them
+  with KAIT-E219 until it overrides them.
 
 #### What needs no change
 
@@ -209,6 +215,21 @@ In tests:
 
 ### Added
 
+- A message can carry files (experimental): pass
+  `UserInput("What did I pay?", listOf(InputFile.of(path)))` to `invoke`,
+  `stream`, `start` or `streamTurn`, and the model gets the picture, PDF
+  or recording with the text. `openAi(...)` sends PNG, JPEG, GIF and
+  WebP images, PDF, WAV and MP3 inline on Chat Completions and on the
+  Responses API, and refuses any other type with KAIT-E212 before
+  anything is sent. The bytes are kept once in the agent's file store;
+  the message, the stored turn and the conversation hold only a
+  reference. A later turn sends the file again. When it is no longer
+  kept, the model reads a line that says so and the run goes on. A file
+  over one of the agent's file limits is refused with the new KAIT-E150
+  before the run starts. See
+  [Files](docs/guide/files.md#sending-files-with-a-message).
+- For a provider module of your own: `messageFile(part)` gives the bytes
+  of a file part inside a model call (experimental).
 - `store.openWrites()` (experimental) lists every write that was started
   and has no recorded end, over all runs, the oldest first: its run,
   step, tool, owner and idempotency key, why its outcome is not known
@@ -437,6 +458,14 @@ In tests:
 ### Changed
 
 - The POMs name the developer's e-mail, organization and its address.
+- A file a tool hands over without a media type is recognised as
+  `audio/wav` or `audio/mpeg` when its first bytes say so; before, both
+  were `application/octet-stream`. With `fileMediaTypes` set, add the
+  two if your tools make sound.
+- `TokenEstimator.Approximate` counts an image, a PDF or a recording of
+  a user message by its type and size.
+- `summarizationMiddleware` names the files of the messages it replaces
+  in its request.
 - `ApprovalCall` (experimental) has a third case, `Unknown`, for a write
   that may have taken effect; it was `Done` with the outcome `Unknown`.
   An exhaustive `when` over it no longer compiles. Add

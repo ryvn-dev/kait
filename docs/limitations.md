@@ -126,6 +126,19 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   saturates, its `cost` does not. Under another runtime
   `budgetMiddleware` sees only the saturated `AgentState.usage`
   (`BudgetPastIntRangeTest`, `UsageSaturationTest`).
+- Files with a message (experimental, [guide](guide/files.md)): a
+  message takes files, not addresses, so there is no part for a URL;
+  fetch the file and pass its bytes. The files of a message do not go
+  to a child agent, to `readChildren` or to the plans of
+  `kait-strategies`, which take text. The Ktor helpers have no route
+  that takes an upload: read it in your own route and pass
+  `InputFile.of(...)`. `openAi(...)` holds the files of a request in
+  memory as base64, those of earlier messages included. The files are
+  read and saved before the run starts, so the agent's `timeout` does
+  not cover that part (read in the code, no test). Text inside a
+  picture, a PDF or a recording is not checked by
+  `inputGuardrailMiddleware`. Whether a model reads a file well was not
+  measured, and no test sends one to a real model.
 
 ## Runs and durability
 

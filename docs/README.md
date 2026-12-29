@@ -23,7 +23,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
   (experimental)
 - [Old tool results](guide/old-tool-results.md): one line in place of the results of earlier questions, so that a long
   conversation does not send them all again (experimental)
-- [Files](guide/files.md): a tool hands a file over, the model reads one line, the application reads the bytes (experimental)
+- [Files](guide/files.md): send a picture, PDF or sound with a message; a tool hands a file over and the application reads the bytes (experimental)
 - [A tools module of your own](guide/tools-module.md): tools other people can add to their agents, from a template that
   states and tests what they do (experimental)
 - [Approval by a person](guide/approval.md): a turn that stops before a write until someone decides, over a limit or
