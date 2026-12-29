@@ -555,10 +555,10 @@ abstract class JdbcChildAgentTest {
 }
 
 @Serializable
-private data class ChildReserve(val item: String)
+internal data class ChildReserve(val item: String)
 
 /** The id of the child run of call 0 of step 0 of [parentId], as the runtime derives it. */
-private fun childId(parentId: String): String {
+internal fun childId(parentId: String): String {
     val bytes = ByteArrayOutputStream()
     for (part in listOf(parentId, "0", "0")) {
         val utf8 = part.toByteArray(Charsets.UTF_8)
