@@ -402,6 +402,9 @@ Read it after a turn:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-read -->
 ```kotlin
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.start
+
 try {
     agent.start("Pay order 7.", runId, owner = owner)
 } catch (e: ExecutionConflictException) {
@@ -414,6 +417,8 @@ List all that is open, for a person or a job that asks the other system by the k
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-list -->
 ```kotlin
+import dev.ryvn.kait.core.openWrites
+
 for (open in store.openWrites()) {
     println("${open.unknown.since} ${open.toolName ?: open.step.id} ${open.unknown.key} of run ${open.runId}")
 }
@@ -423,6 +428,9 @@ Record what the other system says, and who found it out:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-settle -->
 ```kotlin
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.resume
+
 store.reconcileCompleted(runId, step, "receipt 7", by = "ann@acme", note = "On the bank's list of today.")
 agent.resume(runId, owner) // the model reads "receipt 7" and the turn goes on
 ```
@@ -431,6 +439,8 @@ Or, once the request can no longer arrive, that nothing happened. A model that a
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-settle-not-done -->
 ```kotlin
+import dev.ryvn.kait.core.reconcileFailed
+
 store.reconcileFailed(runId, step, "The bank has no such payment.", by = "ann@acme")
 ```
 
@@ -444,6 +454,9 @@ Until it is settled, the model reads this and nothing of the key or the code, wh
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-told -->
 ```kotlin
+import dev.ryvn.kait.Message
+import kotlin.test.assertEquals
+
 assertEquals(
     "Error: It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
         "Tell the user that it is not known whether it was done, and that it has to be checked. " +
@@ -526,8 +539,6 @@ failure: Kait does not check it against the other system. The snippet applies st
 ```kotlin
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
-import dev.ryvn.kait.core.reconcileCompleted
-import dev.ryvn.kait.core.reconcileFailed
 import java.time.Duration
 
 val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries and a late arrival included
@@ -939,8 +950,6 @@ store.stopRun(runId, by = "ops", reason = "deploy", resumable = true)
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-resumed -->
 ```kotlin
-import dev.ryvn.kait.resume
-
 val turn = agent.resume(runId, owner)
 ```
 

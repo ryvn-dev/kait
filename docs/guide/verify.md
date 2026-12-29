@@ -496,6 +496,8 @@ the service `stopping(...)` around its `DataSource`; the service's own code does
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDesk.kt#desk -->
 ```kotlin
+import javax.sql.DataSource
+
 class BookingDesk(private val database: DataSource) {
     fun cancel(id: String): String = database.connection.use { connection ->
         connection.autoCommit = false
@@ -511,6 +513,10 @@ class BookingDesk(private val database: DataSource) {
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#test -->
 ```kotlin
+import dev.ryvn.kait.test.verifyEffects
+import org.sqlite.SQLiteDataSource
+import java.io.File
+
 class BookingDeskTest {
     @Test
     fun `a guest who cancels is told so wherever the desk stops`() = runTest {
@@ -648,6 +654,8 @@ class RefundDesk(private val database: DataSource, private val payments: Payment
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#test -->
 ```kotlin
+import dev.ryvn.kait.test.HostProcess
+
 class RefundDeskTest {
     @Test
     fun `no order is refunded twice`() = runTest {
@@ -711,6 +719,9 @@ exception:
 
 <!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#java -->
 ```java
+import dev.ryvn.kait.test.VerifyEffects;
+import org.junit.jupiter.api.Test;
+
 @Test
 void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
     VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))

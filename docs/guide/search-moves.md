@@ -155,6 +155,8 @@ One line in the scenario names a folder in your repository, one for each test. C
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#keep -->
 ```kotlin
+import java.nio.file.Path
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDesk(model, store, payments(system)) },
