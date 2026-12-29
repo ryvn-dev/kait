@@ -692,6 +692,8 @@ when you call it
   model call that a middleware makes with `KaitRun.callModel` is not
   recorded, nor its tokens, and neither is one that the cancellation of
   its run cut off (`OpenTelemetryMetricsTest`).
+  Under `GenAiMetricNames.V1_41` nothing is recorded of a run, and a
+  tool call has neither its tool's name nor its outcome.
 - When recording the start of a write, or of any call after approval,
   fails in a way that may have stored it, the call ends `Unknown` though
   its handler did not run, and a listener is told `Unknown` too, for a

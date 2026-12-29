@@ -419,6 +419,14 @@ In tests:
   v0.1.0 of the OpenTelemetry semantic conventions for generative AI,
   which are in development and may change. No prompt, reply, argument,
   result, error message or id is recorded ([metrics](docs/guide/tracing.md#metrics)).
+- `openTelemetryMetrics` also records the tokens of each model call as
+  two histograms, `gen_ai.client.inference.operation.input_tokens` and
+  `gen_ai.client.inference.operation.output_tokens`, when the provider
+  reports usage.
+- `openTelemetryMetrics(names = GenAiMetricNames.V1_41)` (experimental)
+  records under the older names, `gen_ai.client.operation.duration` and
+  `gen_ai.client.token.usage`, for a dashboard built for them, instead
+  of the current ones ([mapping](docs/guide/tracing.md#a-dashboard-built-for-the-older-names)).
 - `AgentListener.onToolRefused` and `AgentMiddleware.onToolRefused`
   (experimental) are called once for each tool call that an `allow`
   check or a `restrictTools` rule, a person or a limit refused before it
