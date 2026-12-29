@@ -354,4 +354,56 @@ class TurnRecoveryTest {
         assertEquals("answer", unknown.result.text)
         assertEquals(listOf(Message.User("another run's turn")), runBlocking { saved.load("t1") })
     }
+
+    @Test
+    fun `a turn stopped after any save repeats no hook before it, no request and no write, and a read only when nothing kept its result`() = runBlocking {
+        val script = { TurnScript(calls(search("c1"), note("c2", "late arrival"))) }
+        val agent = { over: ExecutionStore, asked: TurnScript, desk: TurnDesk -> desk.agent(asked.model(), over, use = listOf(noted)) }
+        val uncut = CutStore(InMemoryExecutionStore())
+        val uncutScript = script()
+        val whole = assertIs<Turn.Completed>(agent(uncut, uncutScript, TurnDesk()).start("Note it", alice, "r1", owner = aliceOwner))
+        val wholeHooks = hooks.toList()
+        assertEquals(listOf("beforeAgent", "beforeModel 0", "beforeModel 1", "afterAgent"), wholeHooks)
+
+        val resumedFrom = mutableSetOf<String>()
+        var unknown = 0
+        var readAgain = 0
+        for (cut in 1 until uncut.writes.get()) {
+            hooks.clear()
+            val cutStore = CutStore(InMemoryExecutionStore()).apply { cutAt = cut }
+            val cutScript = script()
+            val cutDesk = TurnDesk()
+            val first = launch(start = CoroutineStart.LAZY) { agent(cutStore, cutScript, cutDesk).start("Note it", alice, "r1", owner = aliceOwner) }
+            cutStore.job = first
+            first.join()
+            assertTrue(first.isCancelled, "cut $cut: the turn ran to its end")
+            // The cut cancels the turn, which afterAgent is told of; a process that stops tells nobody.
+            hooks.remove("afterAgent")
+            cutStore.cutAt = 0
+            val stored = cutStore.loadRun("r1")!!
+            if (stored.outcomeUnknown.isNotEmpty()) {
+                assertFailsWith<ExecutionConflictException>("cut $cut") { agent(cutStore, cutScript, cutDesk).resume("r1", alice, aliceOwner) }
+                assertEquals(0, cutDesk.ops.count { it == "note late arrival" }, "cut $cut")
+                unknown++
+                continue
+            }
+            val state = stored.run.state.jsonObject
+            val stoppedAt = state.getValue("phase").jsonPrimitive.content
+            val readBefore = "search" in cutDesk.ops
+            val lostRead = readBefore && stoppedAt == "tools" && "0" !in state.getValue("results").jsonObject
+
+            val done = assertIs<Turn.Completed>(agent(cutStore, cutScript, cutDesk).resume("r1", alice, aliceOwner), "cut $cut")
+
+            assertEquals(wholeHooks, hooks.toList(), "cut $cut")
+            assertEquals(uncutScript.requests.map { it.messages }, cutScript.requests.map { it.messages }, "cut $cut")
+            assertEquals(whole.result.messages, done.result.messages, "cut $cut")
+            assertEquals(1, cutDesk.ops.count { it == "note late arrival" }, "cut $cut")
+            assertEquals(if (lostRead) 2 else 1, cutDesk.ops.count { it == "search" }, "cut $cut, stopped at $stoppedAt")
+            resumedFrom += stoppedAt
+            if (lostRead) readAgain++
+        }
+        assertEquals(setOf("started", "model", "tools"), resumedFrom)
+        assertEquals(1, unknown, "the cut between the write's start and its end")
+        assertTrue(readAgain > 0, "no cut fell between the read and the next save")
+    }
 }
