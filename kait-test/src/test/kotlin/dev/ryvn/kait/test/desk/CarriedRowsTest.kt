@@ -170,6 +170,23 @@ class CarriedRowsTest {
     }
 
     @Test
+    fun `the rows that a client asks for after execute are counted`() = runTest {
+        /** Runs a statement as some libraries do: execute, and then a question for the number of rows. */
+        fun Connection.asked(sql: String): Int = createStatement().use { statement ->
+            statement.execute(sql)
+            statement.updateCount.also { statement.execute("PRAGMA user_version = 1") }
+        }
+        val delete = "DELETE FROM bookings WHERE id = 'b1'"
+        fun answer(rows: Int) = if (rows == 0) "there is no booking" else "cancelled"
+        val differs = "\n  first run:   commit#1 (DELETE FROM bookings: 1 row)\n  second run:  commit#1 (DELETE FROM bookings: 0 rows)\n"
+
+        val one = newDatabase()
+        assertContains(failure({ on(one) }) { call("cancel") { own -> own.connection.use { answer(it.asked(delete)) } } }, differs)
+        val other = newDatabase()
+        assertContains(failure({ on(other) }) { call("cancel") { own -> own.transaction { answer(it.asked(delete)) } } }, differs)
+    }
+
+    @Test
     fun `what the service commits while it starts has to be the same too`() = runTest {
         val one = newDatabase()
         val said = failure({ on(one).also { it.connection.use { start -> start.run("UPDATE bookings SET status = 'open' WHERE id = ? AND status = 'booked'", "b1") } } }) {

@@ -119,6 +119,9 @@ internal class CountedDatabase(
         /** What the statements did since the last commit. */
         private var work = SqlWork()
 
+        /** Tells of the rows that the last statement touched: after `execute` a client asks for their number in a call of its own. */
+        private var countLast: (Any?) -> Unit = {}
+
         /** Whether the last statement was a batch, of which a part may have run when the database refuses it. */
         private var batch = false
 
@@ -196,6 +199,7 @@ internal class CountedDatabase(
 
         private fun statement(statement: Statement, type: Class<*>, prepared: String?): Any {
             val batched = LinkedHashSet<String>()
+            var count: (Any?) -> Unit = {}
             return proxy(type) { method, args ->
                 val given = args?.firstOrNull() as? String
                 when {
@@ -204,7 +208,11 @@ internal class CountedDatabase(
                     method.name.startsWith("execute") -> {
                         val sql = prepared ?: given ?: batched.joinToString(";\n").ifEmpty { null }
                         batched.clear()
-                        execute(sql, method.name) { method.on(statement, args) }
+                        execute(sql, method.name) { method.on(statement, args) }.also { count = countLast }
+                    }
+                    method.name == "getUpdateCount" || method.name == "getLargeUpdateCount" -> method.on(statement, args).also {
+                        count(it)
+                        count = {}
                     }
                     else -> {
                         if (method.name == "addBatch" && given != null) batched += given
@@ -230,7 +238,10 @@ internal class CountedDatabase(
 
         /** Runs the statement [sql], of which [making] was told, with [run], and tells [making] what became of it. */
         private fun noted(making: SqlWork, sql: String?, run: () -> Any?): Any? = try {
-            run().also { making.ended(sql, it) }
+            run().also {
+                making.ended(sql, it)
+                countLast = if (it is Boolean) { rows -> making.ended(sql, rows) } else { _ -> }
+            }
         } catch (refused: SQLException) {
             if (!batch) making.refused(sql)
             throw refused
@@ -238,6 +249,7 @@ internal class CountedDatabase(
 
         private fun execute(sql: String?, call: String, run: () -> Any?): Any? {
             process?.checkAlive()
+            countLast = {}
             batch = call.endsWith("Batch")
             if (!connection.autoCommit) {
                 used = true
