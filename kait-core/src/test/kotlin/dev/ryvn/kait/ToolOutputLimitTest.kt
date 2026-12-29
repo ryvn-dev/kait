@@ -50,7 +50,7 @@ class ToolOutputLimitTest {
 
         val text = sent(script.requests.last())
         assertEquals(lines.take(80_000), text.take(80_000))
-        val sentence = "\n\n[Cut: the tool returned ${lines.length} characters and only the first 80000 are shown."
+        val sentence = "\n\n[This output is not whole: the tool returned ${lines.length} characters and only the first 80000 are shown, so its end is missing."
         assertTrue(text.drop(80_000).startsWith(sentence), text.drop(80_000))
         val call = result.toolCalls.single()
         assertEquals(text, call.content?.text)
@@ -75,7 +75,7 @@ class ToolOutputLimitTest {
     fun `an agent can set its own limit, or none`() = runBlocking {
         val narrow = TurnScript(calls(export("c1")))
         agent(narrow, settings = { maxToolOutputChars = 6 }).invoke("Export", alice)
-        assertTrue(sent(narrow.requests.last()).startsWith("line 1\n\n[Cut: the tool returned ${lines.length} characters"))
+        assertTrue(sent(narrow.requests.last()).startsWith("line 1\n\n[This output is not whole: the tool returned ${lines.length} characters"))
 
         val open = TurnScript(calls(export("c1")))
         agent(open, settings = { maxToolOutputChars = null }).invoke("Export", alice)
@@ -88,7 +88,7 @@ class ToolOutputLimitTest {
 
         agent(script, "ab\uD83D\uDE00cd", settings = { maxToolOutputChars = 3 }).invoke("Export", alice)
 
-        assertTrue(sent(script.requests.last()).startsWith("ab\n\n[Cut: the tool returned 6 characters and only the first 2 are shown."))
+        assertTrue(sent(script.requests.last()).startsWith("ab\n\n[This output is not whole: the tool returned 6 characters and only the first 2 are shown, so its end is missing."))
     }
 
     @Test
@@ -126,7 +126,7 @@ class ToolOutputLimitTest {
         val call = agent.invoke("Export", alice).toolCalls.single()
 
         assertEquals(ToolCallOutcome.Failed, call.outcome)
-        assertTrue("[Cut: the tool returned " in sent(script.requests.last()))
+        assertTrue("[This output is not whole: the tool returned " in sent(script.requests.last()))
     }
 
     @Test

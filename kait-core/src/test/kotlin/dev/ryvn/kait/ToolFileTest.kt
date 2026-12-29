@@ -297,7 +297,7 @@ class ToolFileTest {
         val result = agent.invoke("Chart the sales", alice)
 
         val sent = outputs(script.requests.last()).single()
-        assertTrue(sent.text.startsWith(long.take(100) + "\n\n[file chart.png, image/png, ${png.size} bytes]\n\n[Cut: the tool returned 500 characters"), sent.text)
+        assertTrue(sent.text.startsWith(long.take(100) + "\n\n[file chart.png, image/png, ${png.size} bytes]\n\n[This output is not whole: the tool returned 500 characters"), sent.text)
         assertEquals(listOf<ContentPart>(result.files.single()), sent.parts)
         assertEquals(500, result.toolCalls.single().fullLength)
     }
