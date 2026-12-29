@@ -140,7 +140,7 @@ class ToldSentencesPinTest {
             kit.failure("SELECT * FROM sales WHERE region = \"North\""),
         )
         assertEquals(
-            "KAIT-E104: The query failed and returned nothing: near \"SELEC\": syntax error. " +
+            "KAIT-E104: The query failed and returned nothing: near \"*\": syntax error. " +
                 "Send one complete SELECT, WITH ... SELECT or VALUES statement; nothing else is run.",
             kit.failure("SELEC * FROM sales"),
         )
