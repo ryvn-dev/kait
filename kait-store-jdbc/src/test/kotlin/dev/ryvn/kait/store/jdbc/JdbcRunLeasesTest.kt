@@ -43,7 +43,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.sql.DataSource
-import kotlin.test.Ignore
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -155,7 +154,6 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
     }
 
     @Test
-    @Ignore("Defect: the lease stays for its whole length, since runUnderLease takes it before the try that gives it up.")
     fun `a caller cancelled as its lease commits leaves the run free for the next worker`() = runBlocking {
         leasedStore(60_000, 10_000, 59_000)
         val committed = CountDownLatch(1)

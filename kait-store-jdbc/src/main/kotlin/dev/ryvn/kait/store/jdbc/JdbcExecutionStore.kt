@@ -21,6 +21,7 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -1458,7 +1459,18 @@ public class JdbcExecutionStore @JvmOverloads public constructor(
         if (leased != null && leased != MODE_LEGACY) throw noLiveLease(runId)
     }
 
-    private suspend fun acquire(runId: String, nonce: String): LeaseGrant = withContext(dispatcher) {
+    private suspend fun acquire(runId: String, nonce: String): LeaseGrant {
+        // withContext drops its result when the caller was cancelled meanwhile, and nobody else would give the lease back.
+        var granted: LeaseGrant? = null
+        try {
+            return withContext(dispatcher) { grant(runId, nonce).also { granted = it } }
+        } catch (e: CancellationException) {
+            granted?.let { giveBack(it, leaseTiming, ::release) }?.let(e::addSuppressed)
+            throw e
+        }
+    }
+
+    private suspend fun grant(runId: String, nonce: String): LeaseGrant =
         transactions.run(contended = { throw leaseHeld(runId).apply { addSuppressed(it) } }) { connection ->
             boundRenewal(connection)
             val reserved = connection.update(reserveLeaseSql, runId) == 1
@@ -1475,7 +1487,6 @@ public class JdbcExecutionStore @JvmOverloads public constructor(
             }
             grantOn(connection, runId, row, nonce, now, recorded = run != null)
         }
-    }
 
     /** Gives the lease of [runId], whose locked [row] is not live at [now], to [nonce]; [recorded] when the run is there. */
     private fun grantOn(connection: Connection, runId: String, row: LeaseRow, nonce: String, now: Long, recorded: Boolean): LeaseGrant {

@@ -393,6 +393,7 @@ scenario closure.
     - Renewals change no version.
     - A paused worker that lost its lease records nothing, not even an identical outcome, and its late release keeps the
       successor's lease.
+    - A caller cancelled as its lease commits gives it back, so the next worker gets the run at once (the JDBC classes).
     - A refused renewal or a silent watchdog cancels the work.
     - Changes from outside the lease are refused while approval decisions are not.
     - A run created outside any lease cannot be leased (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
@@ -804,9 +805,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `JdbcRunLeasesTest.kt`:
-  `a caller cancelled as its lease commits leaves the run free for the next worker`.
-  A lease that was taken as its caller was cancelled is not given up, so the run is held until that lease ends.
 - `WhoCancelledTest.kt`:
   `a run its caller cancels while the conversation is saved ends cancelled`.
   `afterAgent` and `onRunEnd` see the cancellation as the failure of the save.
