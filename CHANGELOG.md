@@ -6,6 +6,167 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Upgrading
+
+Code written against 0.3.0-alpha.1 needs the changes below. Recompile
+when you upgrade: binary compatibility between 0.x releases is not
+promised. The entries under Added, Changed and Fixed say more about
+each. From an older version, read the Upgrading parts of the versions
+in between first.
+
+#### Order of an upgrade with JDBC tables
+
+An application that keeps no runs or conversations in `kait-store-jdbc`
+can skip this part. For tables of an older version, see
+[Upgrading JDBC tables](docs/compatibility.md#upgrading-jdbc-tables).
+
+1. Back up all tables of the stores, taken together.
+2. Tables that 0.3.0-alpha.1 uses need no `migrateSchema()` for this
+   version. Call `createSchema()` at start-up as before. Only if you
+   came from 0.2.0-alpha.2 and have not yet made the second
+   `migrateSchema()` call of that upgrade, make it once the last process
+   of 0.2.0-alpha.2 has ended.
+3. Replace the processes one at a time if you like. A process of
+   0.3.0-alpha.1 still starts on the tables beside this version. A turn
+   that one version paused for an approval goes on in the other, and so
+   does a turn whose process was killed. A turn that this version
+   started is refused to 0.3.0-alpha.1 with KAIT-E126 `StepRunning`
+   until the lease of the killed process has ended. This is tested on
+   SQLite and PostgreSQL with turns of one agent. Child agents,
+   `stopRun` and `limitTotal` are not tested between these two versions:
+   if you use them, stop the old processes first.
+4. While both versions run, call `reconcileCompleted`,
+   `reconcileFailed` and `finishRun` from a process of this version. In
+   0.3.0-alpha.1 they do not take the run's lease themselves, and a turn
+   that this version started has one, so there they are refused with
+   KAIT-E126 `StaleVersion` outside `withRunLease`.
+5. Use these two only when the last process of 0.3.0-alpha.1 has ended:
+   - `codec`: 0.3.0-alpha.1 refuses an encrypted run with KAIT-E217.
+   - `idempotencyKeys` of `kaitTurns`: 0.3.0-alpha.1 ignores the
+     `Idempotency-Key` header.
+
+A turn that 0.3.0-alpha.1 started without a lease keeps none to its end.
+`recoverTurns` refuses it with KAIT-E221: continue it with `resume` once
+the process that ran it is gone, as before.
+
+What is stored, and in which format:
+
+| Stored | 0.3.0-alpha.1 | This version | Moved by |
+|---|---|---|---|
+| Execution tables of `kait-store-jdbc` | version 7 | version 7 | nothing to move |
+| Conversation tables of `kait-store-jdbc` | version 2 | version 2 | nothing to move |
+| Conversations in those tables | formats 1 and 2 | formats 1 and 2 | nothing to move |
+| Turns of `start` and `resume` | format 6 | format 6 | nothing to move |
+| Run records | format 2 | format 2 | nothing to move |
+
+A note, a cut output or a file of 0.3.0-alpha.1 that itself looks like
+encoded content (`kait-codec:`, a name, `:` and more) is refused with
+KAIT-E259, also without a codec. The entry on the codec under Added says
+what to do.
+
+#### Calls to change
+
+All of these calls are experimental.
+
+- `start`, `streamTurn` and `openFile` need the `owner`:
+
+  ```kotlin
+  // 0.3.0-alpha.1
+  agent.start("Pay order 7", context, runId)
+  // this version: the owner, or null for none, as before
+  agent.start("Pay order 7", context, runId, owner = null)
+  ```
+
+- A `when` over an `ApprovalCall` needs a branch for `Unknown`:
+
+  ```kotlin
+  is ApprovalCall.Unknown -> "It is being checked."
+  ```
+
+  Do not make the call again there. Look also at each `when` with an
+  `else`, and at each check of `Done` for `ToolCallOutcome.Unknown`:
+  they still compile, but such a write is no longer a `Done`.
+- `baseline(file)` in `verifyWrites` is deprecated, which stops a build
+  that treats warnings as errors. Add `keep(dir)` beside it, run the
+  test once, commit the folder, then take `baseline` and its file out.
+- An `allow` passed by position to `mcpTools` or `pinnedMcpTools`, and
+  not as the last lambda, needs its name.
+- Code that calls one of these compiles as before, and has to be
+  compiled again: `reconcileCompleted`, `reconcileFailed`, `kaitTurns`,
+  `mcpTools`, `pinnedMcpTools` and `searchMoves`. So does a library of
+  yours that calls them.
+
+#### Behaviour that changed
+
+None of these stops the compiler. Changed and Fixed have the rest.
+
+In production, with a store that has run leases, as
+`JdbcExecutionStore` and `InMemoryExecutionStore` do:
+
+- Every new turn runs under the lease of its run. Only the turns of an
+  agent with child agents did. A second `resume` of a turn at work gets
+  KAIT-E126 `StepRunning`.
+- After a crash, `resume` of such a turn gets `StepRunning` too, for up
+  to 30 seconds, until the lease of the dead process has ended. Code
+  that resumes turns at start-up has to try again after `leaseUntil` of
+  the exception, or call `recoverTurns` from a scheduler.
+- Your own code that changes the run of a turn from outside it, with
+  `runScope` and a step in it, or with `saveRun`, `startStep`,
+  `completeStep`, `failStep` or `requestApproval`, gets KAIT-E126
+  `StaleVersion`. Wrap it:
+
+  ```kotlin
+  store.withRunLease(runId) {
+      store.completeStep(runId, step, result, version)
+  }
+  ```
+
+  Reads and decisions on approvals need no lease.
+- With `JdbcExecutionStore`, a turn at work renews its lease every 10
+  seconds, in one short transaction on a connection of the data source.
+  A turn that cannot renew for 29 seconds ends with KAIT-E126
+  `StaleVersion`, and a later `resume` goes on. Leave room for this in
+  the connection pool.
+- `reconcileCompleted`, `reconcileFailed` and `finishRun` get
+  `StepRunning` while another worker holds the lease of the run. After
+  that `reconcileCompleted` is accepted at once. `reconcileFailed` gets
+  `StepRunning` until the write's own lease has ended too, and
+  `leaseUntil` says when.
+
+In production, with any store:
+
+- A tool or a hook that calls its own agent for the conversation its run
+  holds gets KAIT-E149. Pass another `conversationId`, or none.
+- A client of the turn routes that compares the error type has to know
+  `turn_running` beside `step_running`.
+- The model reads other words for a write whose outcome is unknown, for
+  a call over `limitTotal`, for a cut output, for a read that timed out
+  and for a tool search without a match. Code that looks for the
+  idempotency key or `KAIT-E123` in a tool's output no longer finds them
+  for an unknown write: read `unknown` or `openWrites()`.
+
+In tests:
+
+- A `FakeModel` whose script is too short throws an `AssertionError`. It
+  threw an `IllegalStateException`.
+- `verifyWrites` also lets the model ask twice for a write. When it asks
+  for `keyLifetime`, pass how long the outside system drops a repeated
+  key. When it reports a double write, make the `idempotencyKey` from
+  the business id. `FakeModel.requests` holds the second ask.
+- A test that calls `reconcileFailed` right after a write was left open
+  has to move the store's clock past the write's lease first.
+- A test that compares one of the changed texts has to change.
+
+#### What needs no change
+
+- Kait brings the same versions of coroutines, serialization, Ktor and
+  the MCP Kotlin SDK as 0.3.0-alpha.1. The oldest Kotlin that is tested
+  against it and the Java 17 bytecode are the same too.
+- An `ExecutionStore`, a `ChatModel` or a middleware of your own has no
+  new member to implement.
+- Code that already calls `reconcileCompleted`, `reconcileFailed` or
+  `finishRun` inside `withRunLease` can stay as it is.
+
 ### Added
 
 - `store.openWrites()` (experimental) lists every write that was started

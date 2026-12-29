@@ -379,8 +379,9 @@ Which version made the tables decides whether its processes may go on:
 
 | Tables made by | What `migrateSchema()` moves | Processes of that version |
 |---|---|---|
+| 0.3.0-alpha.1 | nothing, so skip the steps below and call `createSchema()` at start-up as before | may go on and may start beside this version; the Upgrading part of the changelog says what to leave to this version |
 | 0.2.0-alpha.2 | execution tables from version 6 to 7; conversation tables stay at version 2 | the ones already running may go on beside this version, before and after the move; one that starts after the move is refused with KAIT-E217 |
-| any earlier build | execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2 | stop every one before step 3 |
+| any build before 0.2.0-alpha.2 | execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2 | stop every one before step 3 |
 
 1. **Look at the open turns.** The [query below](#open-turns-by-format) counts them by format. Finish what you can. A turn
    that stays open goes on after the upgrade.
@@ -403,7 +404,8 @@ So first compare the outside system with the turns that were open.
 
 Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
 that starts then is refused, and a second move fills what they left empty (`TwoVersionTest`). This version goes on with
-the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (`ReleasedRunsTest`). A move killed at its statements
+the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (`ReleasedRunsTest`). A turn that 0.3.0-alpha.1 or this
+version left paused or killed goes on in the other (`NewestReleaseTurnsTest`). A move killed at its statements
 leaves the old tables or the new ones, from version 3, 4, 5 and 6 (`KilledMigrationTest`). Not tested: a process of
 0.2.0-alpha.2 that writes at the moment the tables move, which is what the move's lock is for, and processes of any
 earlier version beside this one.
