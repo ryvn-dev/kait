@@ -3,6 +3,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.StepKey
@@ -18,6 +19,7 @@ private val retryLog: Logger = LoggerFactory.getLogger(RetryMiddleware::class.ja
 private val toolLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.ToolCalls")
 private val stepLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.DurableSteps")
 private val buildLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.AgentBuild")
+private val fileLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.MessageFiles")
 
 private val Throwable.kaitCode: String? get() = (this as? KaitException)?.code
 
@@ -70,6 +72,20 @@ internal fun logModelRetrySkipped(runId: String?, error: Throwable, attempts: In
         .addRequestId(error)
         .setCause(error)
         .log("Not retrying a failed model call: the wait is over maxRetryAfter or would outlive the run")
+}
+
+/** A message of run [runId]'s conversation names [file], whose bytes its file store no longer has; the model is told so in its place. */
+internal fun logMessageFileGone(runId: String?, file: FileContentPart) {
+    fileLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("fileRunId", file.run)
+        .addKeyValue("fileId", file.id)
+        .addKeyValue("mediaType", file.mediaType)
+        .addKeyValue("bytes", file.bytes)
+        .log(
+            "A file of an earlier message is no longer in the agent's file store, so a model request goes without it. To keep the " +
+                "files of a conversation, keep the runs that name them: deleteUnnamedFiles removes those of a run that is gone",
+        )
 }
 
 internal fun logToolRetry(runId: String?, tool: String, error: Throwable, attempt: Int, wait: Duration) {

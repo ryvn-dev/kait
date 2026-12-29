@@ -847,6 +847,7 @@ The lines are:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251) |
+| WARN | `dev.ryvn.kait.core.MessageFiles` | A file of an earlier message is no longer in the file store, so a model request went without it, once per file in a run; the keys `runId`, `fileRunId` and `fileId` name it |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |

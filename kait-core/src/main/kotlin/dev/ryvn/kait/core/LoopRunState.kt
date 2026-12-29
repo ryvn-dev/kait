@@ -56,8 +56,10 @@ internal class LoopRun(
     val keptOutput: (suspend (StepKey) -> String?)? = null,
     /** The token limits over every run that this run's model calls count toward, those of the runs above it first. */
     val storedBudgets: List<StoredBudget> = emptyList(),
-    /** Reads the file parts the stored run names as its own; null for a run that was not resumed from a store. */
-    storedFiles: (suspend () -> List<FileContentPart>)? = null,
+    /** The files this run's limits count: those sent with its message, those its tools handed over here and those a resumed turn already named. */
+    val files: RunFiles = RunFiles(),
+    /** Remembers what the stores of a turn threw, for the model calls that read files; null for a run that is no turn. */
+    val storeFailures: StoreFailures? = null,
 ) : KaitRun(runId) {
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()
@@ -65,8 +67,8 @@ internal class LoopRun(
     /** How often each call, by operation id, was counted in the counter of a tool call limit. */
     val passes: MutableMap<Pair<String, String>, Int> = ConcurrentHashMap()
 
-    /** The files this run's limits count: those its tools handed over here and those a resumed turn already named. */
-    val files: RunFiles = RunFiles(storedFiles)
+    /** The files of messages that a model call of this run found gone, so each is logged once. */
+    val goneFiles: MutableSet<FileContentPart> = ConcurrentHashMap.newKeySet()
 
     /** The calls, by operation id, that a resumed turn counted before their middleware runs again. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()

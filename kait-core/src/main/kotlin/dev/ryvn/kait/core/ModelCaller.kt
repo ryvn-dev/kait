@@ -39,6 +39,7 @@ import kotlin.time.Duration
 internal class ModelCaller<C>(
     spec: AgentSpec<C>,
     private val middleware: List<AgentMiddleware<C>>,
+    private val files: AgentFiles,
 ) {
     private val systemPrompt: String? = spec.systemPrompt
     private val dynamicSystemPrompt = spec.dynamicSystemPrompt
@@ -145,7 +146,7 @@ internal class ModelCaller<C>(
             }
             val answered = try {
                 // An answer that came after the cancellation is never used, so what it used is charged as a failed attempt's.
-                whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }.also { currentCoroutineContext().ensureActive() }
+                whileRunning(MODEL_CALL_RUNNING) { withElement(MessageFileReader(files, run)) { trace?.attempt(send) ?: send() } }.also { currentCoroutineContext().ensureActive() }
             } catch (e: Throwable) {
                 if (chargeFailed(run, budgets, received, e, req.messages)) {
                     charged.set(true)

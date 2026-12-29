@@ -26,6 +26,7 @@ import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.UserInput
 import java.io.InputStream
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
@@ -98,12 +99,13 @@ internal class LoopAgent<C>(
         toolPipeline, toolsByName, toolFailures, timeout, ::pendingApproval, { admission, earlier -> needsPerson(admission, earlier) },
         ::approvalReason, childCalls,
     )
-    private val modelCaller = ModelCaller(spec, middleware)
+    private val modelCaller = ModelCaller(spec, middleware, files)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, this, ::configurationIn)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys, files::runFinished)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
+    private val inputFiles = InputFileKeeper(files, FileLimits(spec))
     private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
     private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children, loop::requireNotHeld) { configuration }
 
@@ -125,7 +127,13 @@ internal class LoopAgent<C>(
         context: C,
         conversationId: String?,
     ): AgentResult =
-        loop.run(message, conversationId, context, structured = null, emit = null)
+        loop.run(RunInput(message), conversationId, context, structured = null, emit = null)
+
+    @ExperimentalKaitApi
+    override suspend fun invoke(input: UserInput, context: C, conversationId: String?): AgentResult {
+        val runId = newRunId()
+        return loop.run(kept(input, runId, conversationId), conversationId, context, structured = null, emit = null, runIdOverride = runId)
+    }
 
     @ExperimentalKaitApi
     override suspend fun <T> invokeStructuredOutput(
@@ -133,13 +141,42 @@ internal class LoopAgent<C>(
         context: C,
         output: StructuredOutput<T>,
         conversationId: String?,
-    ): StructuredResult<T> = loop.invokeStructuredOutput(message, context, output, conversationId)
+    ): StructuredResult<T> = loop.invokeStructuredOutput(RunInput(message), context, output, conversationId)
+
+    @ExperimentalKaitApi
+    override suspend fun <T> invokeStructuredOutput(
+        input: UserInput,
+        context: C,
+        output: StructuredOutput<T>,
+        conversationId: String?,
+    ): StructuredResult<T> {
+        val runId = newRunId()
+        return loop.invokeStructuredOutput(kept(input, runId, conversationId), context, output, conversationId, runId)
+    }
+
+    /** What new run [runId] starts with: the files of [input] checked and saved under it, after what refuses the run for its [conversationId]. */
+    private suspend fun kept(input: UserInput, runId: String, conversationId: String?): RunInput {
+        loop.requireHistory(conversationId)
+        loop.requireNotHeld(conversationId)
+        return try {
+            inputFiles.save(runId, inputFiles.check(input))
+        } catch (e: Throwable) {
+            files.runFinished(runId)
+            throw e
+        }
+    }
+
+    private fun newRunId(): String = java.util.UUID.randomUUID().toString()
 
     override fun stream(
         message: String,
         context: C,
         conversationId: String?,
-    ): Flow<AgentEvent> = runStreams.streamRun(message, conversationId, context, newRunId = { java.util.UUID.randomUUID().toString() })
+    ): Flow<AgentEvent> = runStreams.streamRun({ RunInput(message) }, conversationId, context, ::newRunId)
+
+    @ExperimentalKaitApi
+    override fun stream(input: UserInput, context: C, conversationId: String?): Flow<AgentEvent> =
+        runStreams.streamRun({ runId -> kept(input, runId, conversationId) }, conversationId, context, ::newRunId)
 
     @ExperimentalKaitApi
     override fun stream(
@@ -151,7 +188,7 @@ internal class LoopAgent<C>(
         require(runId.isNotBlank()) {
             "stream needs a non-blank runId: pass a stable id for the run, such as one derived from the request's intent."
         }
-        return runStreams.streamRun(message, conversationId, context, newRunId = { runId })
+        return runStreams.streamRun({ RunInput(message) }, conversationId, context, newRunId = { runId })
     }
 
     @ExperimentalKaitApi
@@ -171,13 +208,33 @@ internal class LoopAgent<C>(
     ): T = runScopes.runScopeImpl(context, executionStore, runId, events, block)
 
     @ExperimentalKaitApi
-    override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
+    override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn =
+        start(UserInput(message), context, runId, conversationId, owner)
+
+    @ExperimentalKaitApi
+    override suspend fun start(input: UserInput, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
         val store = turnCalls.checkStart(conversationId, runId, owner, "start")
+        val checked = inputFiles.check(input)
         val leased = turnCalls.leasesNewTurns()
         return underNewLease(runId, leased) {
-            val turn = turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null))
-            turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+            val (turn, kept) = openTurn(store, checked, conversationId, runId, owner, leased)
+            turnOf(turn, loop.run(kept, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
         }
+    }
+
+    /** Creates turn [runId] after the files of its message were saved under it: a run never names a file that is not there. */
+    private suspend fun openTurn(
+        store: ExecutionStore,
+        checked: CheckedInput,
+        conversationId: String?,
+        runId: String,
+        owner: TurnOwner?,
+        leased: Boolean,
+    ): Pair<TurnSession, RunInput> {
+        // A run id that is taken is refused as the turn is created, and nothing is saved under another run's id.
+        val taken = checked.files.isNotEmpty() && store.loadRun(runId) != null
+        val input = if (taken) RunInput(checked.text) else inputFiles.save(runId, checked)
+        return turnCalls.openTurn(store, input, conversationId, runId, owner, TurnLineage(leased, null)) to input
     }
 
     @ExperimentalKaitApi
@@ -187,11 +244,21 @@ internal class LoopAgent<C>(
         runId: String,
         conversationId: String?,
         owner: TurnOwner?,
+    ): Flow<TurnEvent> = streamTurn(UserInput(message), context, runId, conversationId, owner)
+
+    @ExperimentalKaitApi
+    override fun streamTurn(
+        input: UserInput,
+        context: C,
+        runId: String,
+        conversationId: String?,
+        owner: TurnOwner?,
     ): Flow<TurnEvent> = flow {
         val store = turnCalls.checkStart(conversationId, runId, owner, "streamTurn")
+        val checked = inputFiles.check(input)
         val leased = turnCalls.leasesNewTurns()
         val turn = StreamedTurn({ body -> underNewLease(runId, leased, body) }) {
-            turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null)) to (message to conversationId)
+            openTurn(store, checked, conversationId, runId, owner, leased).let { (session, kept) -> session to (kept to conversationId) }
         }
         streamTurnOf(runId, turn, context)
     }
@@ -208,7 +275,7 @@ internal class LoopAgent<C>(
     /** Sends [turn]'s run as [TurnEvent.Progress] events, then the [Turn] it came to. */
     private suspend fun FlowCollector<TurnEvent>.streamTurnOf(runId: String, turn: StreamedTurn, context: C) {
         var ended: Turn? = null
-        runStreams.streamRun("", null, context, { runId }, turn) { result ->
+        runStreams.streamRun({ RunInput("") }, null, context, { runId }, turn) { result ->
             ended = turnOf(turn.session ?: throw IllegalStateException("A turn's run ended before it was opened."), result)
         }
             .collect { event -> if (event !is AgentEvent.Completed) emit(turnProgress(event)) }
@@ -220,8 +287,8 @@ internal class LoopAgent<C>(
         val owned = turnCalls.ownedTurn(runId, owner, "resume")
         return underLease(runId, owned.leased) {
             val turn = turnCalls.resumeTurn(owned, runId, context, owner, decisions.toList(), "resume")
-            val (message, conversationId) = turn.restoredInput()
-            turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
+            val (input, conversationId) = turn.restoredInput()
+            turnOf(turn, loop.run(input, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
         }
     }
 
@@ -253,7 +320,7 @@ internal class LoopAgent<C>(
 
     /** Creates child run [childId] in [store] under its lease, started with [message] and placed by [lineage]. */
     internal suspend fun openChild(store: RunLeases, childId: String, message: String, owner: TurnOwner?, lineage: TurnLineage): TurnSession =
-        turnCalls.openTurn(store, message, null, childId, owner, lineage)
+        turnCalls.openTurn(store, RunInput(message), null, childId, owner, lineage)
 
     /** Loads child run [childId], as [stored] holds it, to continue under its lease; see [TurnCalls.reopenChild]. */
     internal suspend fun reopenChild(
@@ -275,7 +342,7 @@ internal class LoopAgent<C>(
      * go where the session says, without a `Completed`: the parent's stream ends with the root's turn alone.
      */
     internal suspend fun runChild(session: TurnSession, message: String, context: C): AgentResult {
-        val input = if (session.restored == null) message else session.restoredInput().first
+        val input = if (session.restored == null) RunInput(message) else session.restoredInput().first
         val runId = session.durable.runId
         val emit = session.childEvents?.of(runId, toolsByName)
         return loop.run(input, null, context, structured = null, emit = emit, runIdOverride = runId, turn = session)

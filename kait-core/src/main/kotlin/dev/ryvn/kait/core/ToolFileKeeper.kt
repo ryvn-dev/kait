@@ -26,14 +26,15 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
-/** The limits an agent sets on the files its tools hand over. */
+/** The limits an agent sets on the files of a run: those sent with its message and those its tools hand over. */
 internal class FileLimits(val maxFileBytes: Long, val maxFilesPerRun: Int, val maxFileBytesPerRun: Long, val mediaTypes: Set<String>?) {
     constructor(spec: AgentSpec<*>) : this(spec.maxFileBytes, spec.maxFilesPerRun, spec.maxFileBytesPerRun, spec.fileMediaTypes)
 }
 
 /**
- * The files of one run, by id with their bytes: what the run's limits count. They are those its tools handed over in
- * this process and, for a turn that was resumed, those [stored] finds named in the run's kept state and steps.
+ * The files of one run, by id with their bytes: what the run's limits count. They are those sent with its message, those
+ * its tools handed over in this process and, for a turn that was resumed, those [stored] finds named in the run's kept
+ * state and steps.
  */
 internal class RunFiles(private val stored: (suspend () -> List<FileContentPart>)? = null) {
     private val kept = LinkedHashMap<String, Long>()
@@ -162,7 +163,7 @@ internal class ToolFileKeeper(
 }
 
 /** What one read of a file found: its hash as the file's [id], how many [bytes] it has, and its first bytes. */
-private class Hashed(val id: String, val bytes: Long, val head: ByteArray) {
+internal class Hashed(val id: String, val bytes: Long, val head: ByteArray) {
     companion object {
         /** Reads [stream] to its end, giving each buffer to [each]; null once it has more than [most] bytes, and then it reads no further. */
         fun of(stream: InputStream, most: Long, each: (ByteArray, Int) -> Unit): Hashed? {
@@ -188,14 +189,14 @@ private class Hashed(val id: String, val bytes: Long, val head: ByteArray) {
 
 private const val HEAD_BYTES = 512
 
-private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
 /** A file name to show: [name] with every character outside `[A-Za-z0-9._-]` replaced and at most 128 long; null for none. */
-private fun plainName(name: String?): String? =
+internal fun plainName(name: String?): String? =
     name?.map { if (it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in "._-") it else '_' }?.joinToString("")?.take(128)?.takeIf { it.isNotEmpty() }
 
 /** The media type the first bytes [head] of a file show, from a short fixed list; `application/octet-stream` for any other. */
-private fun sniffed(head: ByteArray): String {
+internal fun sniffed(head: ByteArray): String {
     fun starts(vararg bytes: Int): Boolean = head.size >= bytes.size && bytes.indices.all { head[it] == bytes[it].toByte() }
     fun at(offset: Int, text: String): Boolean = head.size >= offset + text.length && text.indices.all { head[offset + it] == text[it].code.toByte() }
     return when {
@@ -203,12 +204,17 @@ private fun sniffed(head: ByteArray): String {
         starts(0xFF, 0xD8, 0xFF) -> "image/jpeg"
         at(0, "GIF87a") || at(0, "GIF89a") -> "image/gif"
         at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+        at(0, "RIFF") && at(8, "WAVE") -> "audio/wav"
+        at(0, "ID3") || startsMp3Frame(head) -> "audio/mpeg"
         at(0, "%PDF-") -> "application/pdf"
         starts(0x50, 0x4B, 0x03, 0x04) -> "application/zip"
         head.isNotEmpty() && plainText(head) -> "text/plain"
         else -> "application/octet-stream"
     }
 }
+
+/** Whether [head] starts with the header of an MPEG audio frame of layer III, which is an MP3 file without a tag. */
+private fun startsMp3Frame(head: ByteArray): Boolean = head.size >= 2 && head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE6) == 0xE2
 
 /** Whether [head] is UTF-8 text without control characters other than tab and line ends; a character cut at its end is let pass. */
 private fun plainText(head: ByteArray): Boolean {

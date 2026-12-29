@@ -10,6 +10,7 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
@@ -25,6 +26,8 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.canonicalArgumentsHash
+import dev.ryvn.kait.contentPartFromJson
+import dev.ryvn.kait.toJson
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
@@ -52,7 +55,8 @@ import kotlinx.serialization.json.put
  * What a turn keeps in its run's state between calls of start and resume, as format 6 of the run snapshot's opaque
  * JSON: [Started] until its first model request, [Model] from each provider attempt on, [Tools] from the moment a
  * step's tool calls are known until the next request, with the step's calls and the results of the calls that already
- * have one, and [Committing] once its answer was accepted and its conversation is being saved. Earlier formats are read
+ * have one, and [Committing] once its answer was accepted and its conversation is being saved. A turn whose message came
+ * with files also names them, in every state it is ever saved in, so they are kept as long as its run is. Earlier formats are read
  * as they were written: format 5 without how its calls ended, format 4 also without message ids, format 3 also without the
  * calls that needed no person, format 2 also without a lease, a child or a link, and only as [Started] and [Tools].
  */
@@ -154,12 +158,15 @@ internal sealed interface TurnCheckpoint {
         /** The first format that keeps how each call ended, and says what a reader has to know. */
         const val SETTLED_FORMAT: Int = 6
 
+        /** Required of the reader of a turn that has not asked its model yet and whose message came with files. */
+        private const val MESSAGE_FILES = "messageFiles"
+
         private val configName = Regex("[0-9a-f]{64}")
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
         /**
          * The state of a turn at [checkpoint] that runs under the configuration [config], the hash of its agent's manifest;
-         * with [stop], the request it stopped there for.
+         * with [stop], the request it stopped there for. [files] are those that came with the turn's message.
          */
         fun encode(
             checkpoint: TurnCheckpoint,
@@ -167,10 +174,13 @@ internal sealed interface TurnCheckpoint {
             config: String,
             lineage: TurnLineage = TurnLineage.PLAIN,
             stop: StopSeen? = null,
+            files: List<FileContentPart> = emptyList(),
         ): JsonObject = buildJsonObject {
-            putFormat()
+            // Until the first model request only this field names them; from then on the messages do too.
+            putFormat(if (checkpoint is Started && files.isNotEmpty()) listOf(MESSAGE_FILES) else emptyList())
             put("config", config)
             put("owner", encodeOwner(owner))
+            putFiles(files)
             put("leased", lineage.leased)
             put("child", lineage.child?.let(::encodeChild) ?: JsonNull)
             stop?.let { put("stop", it.encode()) }
@@ -250,10 +260,18 @@ internal sealed interface TurnCheckpoint {
             }
         }
 
-        /** The format of every state this version writes, and what a reader must know to read it: nothing but the format. */
-        private fun JsonObjectBuilder.putFormat() {
+        /** The format of every state this version writes, and what a reader [must] know beside it: a version that does not refuses the turn. */
+        private fun JsonObjectBuilder.putFormat(must: List<String> = emptyList()) {
             put("kaitTurn", FORMAT)
-            put("requires", JsonArray(emptyList()))
+            put("requires", buildJsonArray { must.forEach { add(JsonPrimitive(it)) } })
+        }
+
+        private fun JsonObjectBuilder.putFiles(files: List<FileContentPart>) {
+            if (files.isNotEmpty()) put("files", buildJsonArray { files.forEach { add(it.toJson()) } })
+        }
+
+        private fun decodeFiles(fields: JsonObject): List<FileContentPart> = fields["files"]?.jsonArray.orEmpty().map { value ->
+            contentPartFromJson(value.jsonObject) as? FileContentPart ?: throw IllegalArgumentException("files names a part that is no file")
         }
 
         /**
@@ -282,7 +300,7 @@ internal sealed interface TurnCheckpoint {
             return try {
                 if (format >= SETTLED_FORMAT) requireKnown(fields)
                 val lineage = if (format == LEGACY_FORMAT) TurnLineage.PLAIN else decodeLineage(fields)
-                DecodedTurn(strictDecode(fields, format), lineage, format)
+                DecodedTurn(strictDecode(fields, format), lineage, format, decodeFiles(fields))
             } catch (e: RuntimeException) {
                 throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
             }
@@ -293,7 +311,8 @@ internal sealed interface TurnCheckpoint {
             val required = fields.getValue("requires").jsonArray.map { value ->
                 value.jsonPrimitive.also { require(it.isString) { "requires is not a list of names" } }.content
             }
-            require(required.isEmpty()) { "it requires ${required.joinToString { "'$it'" }}, which this version does not know" }
+            val unknown = required - MESSAGE_FILES
+            require(unknown.isEmpty()) { "it requires ${unknown.joinToString { "'$it'" }}, which this version does not know" }
             fields["stop"]?.takeUnless { it is JsonNull }?.let { StopSeen.decode(it.jsonObject) }
         }
 
@@ -413,8 +432,8 @@ internal sealed interface TurnCheckpoint {
         /**
          * The run's state once its turn ended under the configuration [config]: no history, calls or arguments, only who
          * owned it, the calls of its last reply it had [notStarted], and the runs it handed work to ([children]; null when it
-         * does not know all of them). A child run keeps its link and the [receipt] its parent reads. [stop] is the request that
-         * ended it before it had an answer.
+         * does not know all of them), and the [files] that came with its message, which stay as long as the run does. A child
+         * run keeps its link and the [receipt] its parent reads. [stop] is the request that ended it before it had an answer.
          */
         fun finished(
             owner: TurnOwner?,
@@ -424,10 +443,12 @@ internal sealed interface TurnCheckpoint {
             notStarted: List<NotStartedCall> = emptyList(),
             children: List<ChildCall>? = null,
             stop: StopSeen? = null,
+            files: List<FileContentPart> = emptyList(),
         ): JsonObject = buildJsonObject {
             putFormat()
             put("config", config)
             put("owner", encodeOwner(owner))
+            putFiles(files)
             put("phase", "finished")
             stop?.let { put("stop", it.encode()) }
             putCalls(notStarted, children)
@@ -448,6 +469,7 @@ internal sealed interface TurnCheckpoint {
             putFormat()
             ((state as? JsonObject)?.get("config") as? JsonPrimitive)?.takeIf { it.isString }?.let { put("config", it) }
             put("owner", encodeOwner(ownerOf(state)))
+            (state as? JsonObject)?.get("files")?.let { put("files", it) }
             put("phase", "abandoned")
             by?.let { put("by", it) }
             stop?.let { put("stop", it.encode()) }
@@ -717,6 +739,8 @@ internal class TurnSession(
     val lineage: TurnLineage = TurnLineage.PLAIN,
     /** The status and turn format of the state [restored] was read from; null for a new turn. */
     val restoredAs: StoredAs? = null,
+    /** The files that came with the turn's message. */
+    val files: List<FileContentPart> = emptyList(),
 ) {
     /** The status a resumed turn was stored with, and the format its state was in. */
     class StoredAs(val status: RunStatus, val format: Int)
@@ -787,7 +811,7 @@ internal class TurnSession(
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, config, lineage, stop), durable.version,
+                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, config, lineage, stop, files), durable.version,
             )
             outdated = false
             resting = false
@@ -877,15 +901,15 @@ internal class TurnSession(
             val stored = durable.loadOrCreate()
             durable.version = durable.store.saveRun(
                 durable.runId, RunStatus.Finished,
-                TurnCheckpoint.finished(owner, config, lineage, receipt, notStarted(stored), children, stop), durable.version,
+                TurnCheckpoint.finished(owner, config, lineage, receipt, notStarted(stored), children, stop, files), durable.version,
             )
             durable.recorder?.finished = true
         }
     }
 }
 
-/** A turn's checkpoint as read from its run's state, with where the turn sits and the [format] the state is in. */
-internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage, val format: Int)
+/** A turn's checkpoint as read from its run's state, with where the turn sits, the [format] the state is in and the [files] of its message. */
+internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage, val format: Int, val files: List<FileContentPart>)
 
 /**
  * Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. An agent that

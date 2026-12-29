@@ -92,10 +92,11 @@ internal class RunLoop<C>(
     private fun reading(calls: RunCalls): ToolSpec? = toolPipeline.readingTool?.spec?.takeIf { calls.holdCut() }
 
     suspend fun <T> invokeStructuredOutput(
-        message: String,
+        input: RunInput,
         context: C,
         output: StructuredOutput<T>,
         conversationId: String?,
+        runId: String? = null,
     ): StructuredResult<T> {
         var decoded: T? = null
         var decodeError: Throwable? = null
@@ -127,7 +128,7 @@ internal class RunLoop<C>(
                 }
             },
         )
-        val result = run(message, conversationId, context, structured, emit = null)
+        val result = run(input, conversationId, context, structured, emit = null, runIdOverride = runId)
         val value = decoded ?: throw StructuredOutputException(
             StructuredOutputFailure.Parse,
             "Structured output did not decode as ${output.typeName}. " +
@@ -145,16 +146,8 @@ internal class RunLoop<C>(
         if (conversationId != null && checkpointer != null) threadLocks.requireNotHeld(conversationId)
     }
 
-    suspend fun run(
-        message: String,
-        conversationId: String?,
-        context: C,
-        structured: StructuredSpec?,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        runIdOverride: String? = null,
-        holdsDeadline: Boolean = true,
-        turn: TurnSession? = null,
-    ): AgentResult {
+    /** KAIT-E210 when [conversationId] names a conversation and there is nothing to keep it in. */
+    fun requireHistory(conversationId: String?) {
         if (conversationId != null && checkpointer == null) {
             throw KaitConfigurationException(
                 "KAIT-E210",
@@ -164,17 +157,33 @@ internal class RunLoop<C>(
                     "or pass conversationId = null for a stateless run.",
             )
         }
+    }
+
+    suspend fun run(
+        input: RunInput,
+        conversationId: String?,
+        context: C,
+        structured: StructuredSpec?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        runIdOverride: String? = null,
+        holdsDeadline: Boolean = true,
+        turn: TurnSession? = null,
+    ): AgentResult {
+        requireHistory(conversationId)
         val modelCalls = modelCaller.runModelCalls(context)
         val runTimeout = timeout?.let(::RunTimeout)
         val outcome = RunOutcome<AgentResult>()
         val body: suspend () -> AgentResult = {
             if (conversationId != null && checkpointer != null) {
                 threadLocks.withLock(conversationId) {
-                    runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
+                    runLoop(input, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
                 }
             } else {
-                runLoop(message, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
+                runLoop(input, conversationId, context, structured, emit, modelCalls, runTimeout, outcome, turn)
             }
+        }
+        val stored = turn?.takeIf { it.restoredAs != null }?.durable?.let { durable ->
+            RunFiles { durable.store.loadRun(durable.runId)?.let(::namedFiles).orEmpty().filter { it.run == null || it.run == durable.runId } }
         }
         val run = LoopRun(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
@@ -182,9 +191,8 @@ internal class RunLoop<C>(
             keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
             storedBudgets = turn?.above?.storedBudgets.orEmpty() +
                 storedBudgets(middleware, context, turn?.durable?.store ?: executionStore),
-            storedFiles = turn?.takeIf { it.restoredAs != null }?.durable?.let { durable ->
-                { durable.store.loadRun(durable.runId)?.let(::namedFiles).orEmpty().filter { it.run == null || it.run == durable.runId } }
-            },
+            files = stored ?: input.counted,
+            storeFailures = turn?.durable?.storeFailures,
         )
         val scoped: suspend () -> AgentResult = {
             try {
@@ -205,7 +213,7 @@ internal class RunLoop<C>(
     }
 
     private suspend fun runLoop(
-        message: String,
+        input: RunInput,
         conversationId: String?,
         context: C,
         structured: StructuredSpec?,
@@ -440,7 +448,7 @@ internal class RunLoop<C>(
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {
                 history.forEach(messages::append)
-                messages.append(Message.User(message))
+                messages.append(Message.User(input.text, input.files))
             }
             // A turn's beforeAgent runs once, before its first model request; a resume after it continues the same turn.
             if (restored == null) {
