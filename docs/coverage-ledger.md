@@ -786,6 +786,11 @@ fails when this list and the annotations in the tree differ.
   `a run its caller cancels while the conversation is saved ends cancelled` and
   `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`.
   A cancellation during that save reaches `afterAgent` and `onRunEnd` as the failure of the save.
+- `ResolverOwnTimeoutTest.kt`:
+  `a context resolver of the structured route that times out by itself answers 500`,
+  `a principal resolver that times out by itself answers 500` and
+  `a tenant resolver that times out by itself answers 500`.
+  The routes pass on every `CancellationException` of a resolver, its own time limit included, and Ktor answers 504.
 
 ### Skipped on every machine
 
