@@ -133,6 +133,7 @@ class CrashTestTest {
                     try {
                         resumeOrStart()
                     } catch (e: ExecutionConflictException) {
+                        store.reconcileFailed("r1", e.step ?: throw e, "not looked up")
                         bookingAgent(store, system).start("Book", runId = "r2", owner = null)
                     }
                 },
