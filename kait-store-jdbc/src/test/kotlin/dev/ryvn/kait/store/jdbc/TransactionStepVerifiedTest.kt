@@ -100,6 +100,14 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
         }
     }
 
+    /** A repeat only reads the record, so a commit of it that fails has nothing to lose, and the record is read again. */
+    @Test
+    fun aRepeatWhoseCommitFailsReadsTheRecordAgain() = runBlocking {
+        for (fault in listOf("lost", "unsent")) {
+            assertEquals(2, asked(Form.KaitCommits, "stop-after@commit#1 + $fault@commit#2"), "$fault: the one that was stopped, and its repeat")
+        }
+    }
+
     /** How often the caller of a desk on the step asks in [history] until it is answered. */
     private suspend fun asked(form: Form, history: String): Int {
         var asked = 0
