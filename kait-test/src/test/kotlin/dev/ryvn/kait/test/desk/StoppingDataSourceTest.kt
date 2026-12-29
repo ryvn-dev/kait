@@ -8,6 +8,7 @@ import dev.ryvn.kait.test.CountedDatabase
 import dev.ryvn.kait.test.CountedRows
 import dev.ryvn.kait.test.ProcessLife
 import dev.ryvn.kait.test.ProcessStopped
+import dev.ryvn.kait.test.SqlWork
 import dev.ryvn.kait.test.StoppedDatabase
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -30,11 +31,20 @@ class StoppingDataSourceTest {
         val commits = mutableListOf<List<String>>()
         val database = CountedDatabase(source, CountedRows("SELECT id FROM requests", source), this, process, every = true).dataSource()
 
+        /** What each commit says that it did. */
+        val works = mutableListOf<String>()
+        val refusals = mutableListOf<String>()
+
         override fun commit(keys: List<String>, carryOut: () -> Unit): Unit = error("each commit here is a stop point")
 
-        override fun stopPoint(carryOut: () -> List<String>) {
+        override fun refused(sql: String?, error: SQLException) {
+            refusals += "$sql"
+        }
+
+        override fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>) {
             if (commits.size + 1 == before) process.stopNow("It stopped before a commit")
             commits += carryOut()
+            works += "$work"
             if (commits.size == after) process.stopNow("It stopped after a commit")
         }
     }
@@ -79,6 +89,40 @@ class StoppingDataSourceTest {
             connection.sql("WITH one AS (SELECT 'b' AS id) INSERT INTO requests SELECT id FROM one")
         }
         assertEquals(listOf(listOf("a"), emptyList(), listOf("b")), desk.commits)
+        assertEquals(listOf("INSERT INTO requests", "UPDATE bookings", "INSERT INTO requests"), desk.works)
+    }
+
+    @Test
+    fun `a commit names what it changed since the one before and marks a change of no row`() {
+        val desk = Watched(newDatabase())
+        desk.database.connection.use { connection ->
+            connection.autoCommit = false
+            connection.note("a")
+            connection.sql("UPDATE bookings SET status = 'x'")
+            connection.rollback()
+            connection.run("UPDATE bookings SET status = 'cancelled' WHERE id = ?", "b1")
+            connection.run("UPDATE bookings SET status = 'cancelled' WHERE id = ?", "nobody")
+            connection.commit()
+            connection.run("DELETE FROM bookings WHERE id = ?", "nobody")
+            connection.commit()
+            connection.statusOf("b1")
+            connection.commit()
+            connection.createStatement().use { it.addBatch("INSERT INTO requests VALUES ('b')"); it.addBatch("DELETE FROM bookings"); it.executeBatch() }
+            connection.commit()
+        }
+        assertEquals(listOf("UPDATE bookings", "DELETE FROM bookings: 0 rows", "only reads", "INSERT INTO requests, DELETE FROM bookings"), desk.works)
+    }
+
+    @Test
+    fun `a statement that the database refuses is told and is no commit`() {
+        val desk = Watched(newDatabase())
+        desk.database.connection.use { connection ->
+            assertFailsWith<SQLException> { connection.sql("SELECT nothing FROM nowhere") }
+            connection.autoCommit = false
+            assertFailsWith<SQLException> { connection.sql("INSERT INTO bookings VALUES ('b1', 'again')") }
+        }
+        assertEquals(listOf("SELECT nothing FROM nowhere", "INSERT INTO bookings VALUES ('b1', 'again')"), desk.refusals)
+        assertEquals(emptyList(), desk.commits)
     }
 
     @Test

@@ -49,14 +49,23 @@ public open class HostProcess internal constructor(
      *
      * In [CrashTest.atEveryPoint] a commit is no point to stop at, and a stop of the store ends the connections too.
      */
-    public fun stopping(source: DataSource): DataSource = stopping(source, rows = null)
+    public fun stopping(source: DataSource): DataSource = system.stopping(source, null, null, life)
 
     /**
      * The same, and each new key that the query [rows] returns counts as a write in `system.effects`, as
      * [CountingSystem.database] does it. Leave [rows] out when a write is no new row, such as a changed status: what callers
      * are told is checked all the same.
      */
-    public fun stopping(source: DataSource, rows: String?): DataSource = system.stopping(source, rows, life)
+    public fun stopping(source: DataSource, rows: String?): DataSource = system.stopping(source, rows, null, life)
+
+    /**
+     * The same for a service with more than one database: the report puts [name] beside each commit of this one, as in
+     * `commit#2 in payments (INSERT INTO refunds)`. What a commit did, by verb and table, is there without it.
+     */
+    public fun stopping(source: DataSource, rows: String?, name: String): DataSource {
+        require(name.isNotBlank()) { "stopping got a blank name. Pass what the database is called, such as \"payments\", or leave the name out." }
+        return system.stopping(source, rows, name, life)
+    }
 }
 
 /**

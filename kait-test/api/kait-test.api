@@ -312,6 +312,7 @@ public class dev/ryvn/kait/test/HostProcess {
 	public final synthetic fun kept (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun stopping (Ljavax/sql/DataSource;)Ljavax/sql/DataSource;
 	public final fun stopping (Ljavax/sql/DataSource;Ljava/lang/String;)Ljavax/sql/DataSource;
+	public final fun stopping (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/lang/String;)Ljavax/sql/DataSource;
 }
 
 public final class dev/ryvn/kait/test/MoveEvent : java/lang/Enum {

@@ -19,8 +19,14 @@ internal interface CommitWatch {
     /** Commits with [carryOut] what adds rows with [keys], and counts them; or stops or fails before or after it. */
     fun commit(keys: List<String>, carryOut: () -> Unit)
 
-    /** Makes any commit with [carryOut], which returns the keys of the rows it added, and counts them; or stops before or after it. */
-    fun stopPoint(carryOut: () -> List<String>)
+    /**
+     * Makes any commit with [carryOut], which returns the keys of the rows it added, and counts them; or stops before or after
+     * it. [work] is what is committed, complete once [carryOut] has run, and [database] the name that the test gave the database.
+     */
+    fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>)
+
+    /** The database refused [sql] with [error], and the application goes on from there. */
+    fun refused(sql: String?, error: SQLException) {}
 }
 
 /**
@@ -66,6 +72,7 @@ internal class CountedDatabase(
     private val watch: CommitWatch,
     private val process: ProcessLife?,
     private val every: Boolean,
+    private val name: String? = null,
 ) {
     private val open = ConcurrentHashMap.newKeySet<Session>()
     private val refusals = AtomicInteger()
@@ -97,6 +104,9 @@ internal class CountedDatabase(
         /** Whether a statement such as BEGIN opened a transaction, which the driver calls auto-commit mode all the same. */
         private var begunInSql = false
 
+        /** What the statements did since the last commit. */
+        private var work = SqlWork()
+
         val self: Connection = proxy(Connection::class.java, ::call)
 
         init {
@@ -126,7 +136,10 @@ internal class CountedDatabase(
             else -> when (method.name) {
                 "commit" -> commit()
                 "rollback" -> {
-                    if (args.isNullOrEmpty()) used = false
+                    if (args.isNullOrEmpty()) {
+                        used = false
+                        work = SqlWork()
+                    }
                     method.on(connection, args)
                 }
                 "setAutoCommit" -> {
@@ -157,33 +170,64 @@ internal class CountedDatabase(
             }
         }
 
-        private fun statement(statement: Statement, type: Class<*>, prepared: String?): Any = proxy(type) { method, args ->
-            when {
-                method.name == "getConnection" -> self
-                state != State.Open -> whenOver(method)
-                !method.name.startsWith("execute") -> method.on(statement, args)
-                else -> execute(prepared ?: args?.firstOrNull() as? String, method.name) { method.on(statement, args) }
+        private fun statement(statement: Statement, type: Class<*>, prepared: String?): Any {
+            val batched = LinkedHashSet<String>()
+            return proxy(type) { method, args ->
+                val given = args?.firstOrNull() as? String
+                when {
+                    method.name == "getConnection" -> self
+                    state != State.Open -> whenOver(method)
+                    method.name.startsWith("execute") -> {
+                        val sql = prepared ?: given ?: batched.joinToString(";\n").ifEmpty { null }
+                        batched.clear()
+                        execute(sql, method.name) { method.on(statement, args) }
+                    }
+                    else -> {
+                        if (method.name == "addBatch" && given != null) batched += given
+                        method.on(statement, args)
+                    }
+                }
             }
+        }
+
+        /** Runs the statement [sql], which commits nothing, with [run], and tells of a refusal. */
+        private fun answered(sql: String?, run: () -> Any?): Any? = try {
+            run()
+        } catch (refused: SQLException) {
+            if (every && process?.stopped != true) watch.refused(sql, refused)
+            throw refused
+        }
+
+        /** [answered] in the transaction that is open. */
+        private fun within(sql: String?, run: () -> Any?): Any? {
+            work.runs(sql)
+            return answered(sql, run).also { work.ended(sql, it) }
         }
 
         private fun execute(sql: String?, call: String, run: () -> Any?): Any? {
             process?.checkAlive()
             if (!connection.autoCommit) {
                 used = true
-                return run()
+                return within(sql, run)
             }
             if (!every) return if (call == "executeQuery") run() else alone(run)
             val word = sql?.let { firstWord.find(it)?.groupValues?.get(1)?.uppercase() }.orEmpty()
             return when {
                 sql != null && begin.matches(sql) -> run().also { begunInSql = true }
-                begunInSql && word == "ROLLBACK" && !toSavepoint.containsMatchIn(sql.orEmpty()) -> run().also { begunInSql = false }
-                begunInSql && word !in commits -> run()
-                (call == "execute" || call == "executeQuery") && (word in reads || word == "WITH" && !changes.containsMatchIn(sql.orEmpty())) -> run()
+                begunInSql && word == "ROLLBACK" && !toSavepoint.containsMatchIn(sql.orEmpty()) -> run().also {
+                    begunInSql = false
+                    work = SqlWork()
+                }
+                begunInSql && word !in commits -> within(sql, run)
+                (call == "execute" || call == "executeQuery") && (word in reads || word == "WITH" && !changes.containsMatchIn(sql.orEmpty())) -> answered(sql, run)
                 else -> {
                     var result: Any? = null
-                    watch.stopPoint {
+                    val making = if (begunInSql) work else SqlWork().apply { runs(sql) }
+                    watch.stopPoint(making, name) {
                         result = run()
+                        making.ended(sql, result)
                         begunInSql = false
+                        work = SqlWork()
                         counted?.newOn(connection).orEmpty().also { counted?.count(it) }
                     }
                     result
@@ -211,7 +255,7 @@ internal class CountedDatabase(
         private fun commit() {
             process?.checkAlive()
             if (every) {
-                return watch.stopPoint {
+                return watch.stopPoint(work, name) {
                     val new = counted?.newOn(connection).orEmpty()
                     committed(new)
                     new
@@ -224,6 +268,7 @@ internal class CountedDatabase(
         private fun committed(new: List<String>) {
             connection.commit()
             used = false
+            work = SqlWork()
             counted?.count(new)
         }
     }

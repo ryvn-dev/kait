@@ -66,8 +66,9 @@ internal val toldPlaces: List<ToldPlace> = listOf(
     model("$SQL/SqliteDatabase.kt", "explain"),
 
     listOf(
-        "CheckPromises", "CountingSystem", "CrashTest", "KeptHistories", "MoveSearch", "PromiseDirection", "Promises", "SearchMoves",
-        "StoredSteps", "TestCode", "VerifyWrites", "WriteBaseline", "WriteFaults", "WriteHistory", "WriteKeys", "WriteSearch",
+        "CheckPromises", "CountingSystem", "CrashTest", "HostProcess", "KeptHistories", "MoveSearch", "PromiseDirection", "Promises",
+        "SearchMoves", "SqlWork", "StoppedCall", "StoredSteps", "TestCode", "ThisTest", "VerifyWrites", "WhereThrown", "WriteBaseline",
+        "WriteFaults", "WriteHistory", "WriteKeys", "WriteSearch",
     ).map { ToldPlace(ToldReader.Agent, "$TEST/$it.kt") },
     listOf(ToldPlace(ToldReader.Agent, "$CORE/NotEstablished.kt")),
 ).flatten()
@@ -90,7 +91,7 @@ internal val notTold: List<ToldPlace> = listOf(
     modelPhrases("$SQL/SqlTools.kt", "describe", "SELECT"),
     model("$SHEETS/Xml.kt", "reader"),
     model("$RAG/SearchTools.kt", "offered"),
-    listOf("CountingSystem" to "loseNextAnswer", "MoveSearch" to "made", "WriteKeys" to "toString")
+    listOf("CountingSystem" to "loseNextAnswer", "MoveSearch" to "made", "SqlWork" to "definition", "StoppedCall" to "timer", "WriteKeys" to "toString")
         .map { (file, declaration) -> ToldPlace(ToldReader.Agent, "$TEST/$file.kt", declaration) },
     // The contract of a tool, which stands in the manifest.
     model("$RAG/SearchTools.kt", "searchToolsContract"),

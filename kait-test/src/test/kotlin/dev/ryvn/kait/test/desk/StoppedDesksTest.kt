@@ -58,7 +58,7 @@ class StoppedDesksTest {
         assertFound(report, "stop-after@commit#1")
         assertContains(
             report,
-            "Found: The process stopped right after commit#1. After that \"cancel\" was refused to the end, 8 days later, with " +
+            "Found: The process stopped right after commit#1 (DELETE FROM bookings). After that \"cancel\" was refused to the end, 8 days later, with " +
                 "NoSuchElementException: there is no booking b1. Without a stop it is told \"cancelled\".",
         )
         assertContains(report, "\nTold at last: \"cancel\" was refused with NoSuchElementException: there is no booking b1.\n")
@@ -69,11 +69,11 @@ class StoppedDesksTest {
             """
             The history, stop-after@commit#1:
               1. The caller calls "cancel".
-              2. The database carries out commit#1.
+              2. The database carries out commit#1 (DELETE FROM bookings).
               3. The process stops right after commit#1 [stop-after@commit#1].
               4. A new process starts.
               5. The caller calls "cancel" again.
-              6. The database carries out commit#2.
+              6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
               7. "cancel" throws NoSuchElementException: there is no booking b1.
             """.trimIndent(),
         )
@@ -90,7 +90,7 @@ class StoppedDesksTest {
         val app: suspend CrashTest.Process.() -> FrankDesk = { FrankDesk(stopping(kept { newDatabase() })) }
         val report = found(app) { call("cancel") { it.cancel("b1") } }
         assertFound(report, "stop-after@commit#1")
-        assertContains(report, "say so in the scenario: sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }")
+        assertContains(report, "say so in the scenario, and the search takes them for the same: sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }")
         val pass = search(app) {
             call("cancel") { it.cancel("b1") }
             sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
@@ -103,7 +103,12 @@ class StoppedDesksTest {
         val report = found({ ClaimingDesk(stopping(kept { newDatabase() })) }) { call("cancel") { it.cancel("b1") } }
         assertFound(report, "stop-after@commit#1")
         assertContains(report, "with IllegalStateException: booking b1 is already being cancelled. Without a stop it is told \"cancelled\".")
-        assertContains(report, "a row that was committed before the work refuses the repeat")
+        assertContains(
+            report,
+            "What to do: The work is not done. Only a part of it was committed: commit#1 (UPDATE bookings). Still missing: another UPDATE bookings. The first " +
+                "part, which may be no more than a mark that the work has begun, refuses the repeat. Commit both in one transaction.",
+        )
+        assertFalse("does not know that it was done" in report, report)
     }
 
     @Test
@@ -174,7 +179,7 @@ class StoppedDesksTest {
         assertContains(report, "Replay it with replay = listOf(\"stop-after@commit#1\")")
         assertContains(report, "The same history breaks another rule:\n  - a guest asks one time. This is your rule. It broke after step ")
         assertContains(report, "Also broken, each with its shortest history:")
-        assertContains(report, "Broken rule: $rule. This is a rule of Kait. Replay it with replay = listOf(\"stop-after@commit#2\")\nFound: The process stopped right after commit#2.")
+        assertContains(report, "Broken rule: $rule. This is a rule of Kait. Replay it with replay = listOf(\"stop-after@commit#2\")\nFound: The process stopped right after commit#2 (DELETE FROM bookings).")
         assertContains(report, "Broken rule: nothing is noted after a stop. This is your rule. Replay it with replay = listOf(\"stop-after@commit#2\")")
         assertContains(report, "The history, stop-after@commit#2:\n  1. The caller calls \"cancel\".")
     }
@@ -215,7 +220,8 @@ class StoppedDesksTest {
             restart { desk }
             call("cancel") { it.cancel("b1") }
         }
-        assertContains(report, "verifyWrites cannot search: after a stop the application still uses the database of the process that stopped.")
+        assertContains(report, "verifyWrites cannot search: after a stop the application still uses the database of the process that stopped, at ")
+        assertContains(report, "(BookingDesk.kt:")
     }
 
     @Test
@@ -231,13 +237,13 @@ class StoppedDesksTest {
             report,
             """
             The history, stop-after@commit#1 + stop-after@commit#2:
-              1. The database carries out commit#1.
+              1. The database carries out commit#1 (INSERT INTO bookings).
               2. The process stops right after commit#1 [stop-after@commit#1].
               3. A new process starts.
-              4. The database carries out commit#2.
+              4. The database carries out commit#2 (INSERT INTO bookings: 0 rows).
               5. The process stops right after commit#2 [stop-after@commit#2].
               6. A new process starts.
-              7. The database carries out commit#3.
+              7. The database carries out commit#3 (INSERT INTO bookings: 0 rows).
               8. The caller calls "cancel".
             """.trimIndent(),
         )
@@ -245,12 +251,12 @@ class StoppedDesksTest {
             report,
             """
             The history, stop-after@commit#2:
-              1. The database carries out commit#1.
+              1. The database carries out commit#1 (INSERT INTO bookings).
               2. The caller calls "cancel".
-              3. The database carries out commit#2.
+              3. The database carries out commit#2 (UPDATE bookings).
               4. The process stops right after commit#2 [stop-after@commit#2].
               5. A new process starts.
-              6. The database carries out commit#3.
+              6. The database carries out commit#3 (INSERT INTO bookings: 0 rows).
               7. The caller calls "cancel" again.
             """.trimIndent(),
         )

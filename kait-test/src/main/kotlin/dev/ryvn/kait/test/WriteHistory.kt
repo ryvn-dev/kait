@@ -18,10 +18,14 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.test.HistoryResult.Answer
 import dev.ryvn.kait.test.HistoryResult.RunPlace
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -90,6 +94,11 @@ internal class WriteHistory<A>(
 ) : StoreWatch, OutsideWatch, CommitWatch {
     private class Over : Exception()
 
+    /** A commit of the application's database: its number, its database when it has a name, and what it did. */
+    private class Commit(val number: String, private val database: String?, private val work: SqlWork) {
+        override fun toString(): String = number + (if (database == null) "" else " in $database") + " ($work)"
+    }
+
     /** A step of a run that was stored as started. */
     private class Write(
         val run: Run,
@@ -147,10 +156,21 @@ internal class WriteHistory<A>(
     @Volatile
     private var oldProcessUsed = false
 
+    /** The first place in the application that did, as far as it can be told. */
+    @Volatile
+    private var oldUse: String? = null
+
     @Volatile
     private var callThread: Thread? = null
     private val kept = mutableListOf<Any>()
     private var app: A? = null
+
+    /** What says whether a later process has the same application: [app], or the object behind it when it is a proxy. */
+    private var appItself: Any? = null
+
+    /** Compares the object behind a proxy with the one before it, once a call has used it: before that there may be none. */
+    private var compareBehind: (() -> Unit)? = null
+    private var behindUnknown = false
     private var hasComeUp = false
     private var builtNothingNew = false
 
@@ -158,6 +178,16 @@ internal class WriteHistory<A>(
     private var stopsAtCommits = plan.effectsOnly
     private var gotDatabase = false
     private val stopsMade = mutableListOf<String>()
+    private val commitsMade = LinkedHashMap<String, String>()
+
+    /** What each call committed or had the outside system do, and whether the call that a stop cut had done any of it by then. */
+    private val work = LinkedHashMap<String, MutableList<Done>>()
+    private var doneAtStop = false
+
+    /** What the database said when it refused something. */
+    private val refusals = mutableSetOf<String>()
+    private val heard = mutableListOf<String>()
+    private var waitedInVain: WaitInVain? = null
 
     private val steps = mutableListOf<String>()
     private val counts = HashMap<String, Int>()
@@ -168,6 +198,7 @@ internal class WriteHistory<A>(
     private var afterChange = false
     private val broken = mutableListOf<Broken>()
     private var misuse: String? = null
+    private var misuseCause: Throwable? = null
 
     private var callName = ""
     private var callNumber = 0
@@ -229,8 +260,8 @@ internal class WriteHistory<A>(
             faults, steps, broken, misuse.takeIf { broken.isEmpty() }, events, candidates, fired, system.effects, effectsOutsideWrites,
             writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
-            if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, app,
-            calledTheSame,
+            if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
+            calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
         )
     }
 
@@ -282,15 +313,20 @@ internal class WriteHistory<A>(
     private suspend fun newProcess() {
         while (true) {
             store = storage?.let { FaultyStore(it) }?.also { it.watch = this }
-            stoppedBefore?.usedAfterStop = { if (Thread.currentThread() === callThread) oldProcessUsed = true }
+            stoppedBefore?.usedAfterStop = {
+                if (Thread.currentThread() === callThread) {
+                    if (oldUse == null) oldUse = applicationFrame(Throwable().stackTrace)
+                    oldProcessUsed = true
+                }
+            }
             life = store?.life ?: ProcessLife { where -> "$where: $VERIFY_EFFECTS plays a stop here, and what still uses this process gets this error." }
             stoppedBefore = life
             process = processOn(store, system)
             stopSaid = false
-            begin("start-up")
+            begin(START_UP)
             when (val outcome = outcomeOf { (plan.restart?.takeIf { hasComeUp } ?: plan.app).invoke(process) }) {
                 is Outcome.Returned -> {
-                    if (outcome.value != null && outcome.value != Unit) checkNew(outcome.value)
+                    if (outcome.value != null && outcome.value !== Unit) checkNew(outcome.value)
                     @Suppress("UNCHECKED_CAST")
                     app = outcome.value as A
                     if (!life.stopped) {
@@ -300,12 +336,14 @@ internal class WriteHistory<A>(
                 }
                 is Outcome.Threw -> if (!life.stopped) {
                     if (clean == null) {
-                        misuse = "${plan.code.app} fails without any fault: ${thrown(outcome.error)}"
+                        misuse = "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
+                        misuseCause = outcome.error
                     } else if (!usesWhatStopped(outcome)) {
                         breaks(
                             "The application starts again",
-                            "building it threw ${thrown(outcome.error)}",
+                            "building it threw ${thrownInFull(outcome.error)}",
                             "What ${plan.code.app} does with the${if (plan.effectsOnly) "database" else "store"} must work on what a stopped process left there.",
+                            cause = outcome.error,
                         )
                     }
                     throw Over()
@@ -326,14 +364,36 @@ internal class WriteHistory<A>(
      * application starts again. Otherwise [verifyEffects] has played no stop at all, nor when an earlier history had it.
      */
     private fun checkNew(built: Any) {
-        val again = hasComeUp && built === app
-        if (again) builtNothingNew = true
-        if (!plan.effectsOnly || !(again && plan.restart == null || !hasComeUp && built === earlierApp)) return
-        misuse = misuse ?: "the service does not start again after a stop: ${plan.code.app} gives back the same object each time, so what it keeps in " +
-            "memory outlives the stop. Build the service inside the block, ${plan.code.appOnDatabase}. If it " +
-            "starts again in another way, such as by closing the context of a framework and opening a new one, say how in the scenario: " +
+        val inThisHistory = hasComeUp
+        val before = if (inThisHistory) appItself else earlierApp
+        fun compare(now: Any, unknown: Boolean = false) {
+            appItself = now
+            if (now !== before) return
+            if (inThisHistory && !unknown) builtNothingNew = true
+            if (!plan.effectsOnly || inThisHistory && plan.restart != null) return
+            if (unknown) behindUnknown = true else notStartedAgain(behindProxy = now !== built)
+        }
+        if (isProxy(built)) {
+            compareBehind = { behindProxy(built)?.let { compare(it) } ?: compare(built, unknown = true) }
+        } else {
+            compare(built)
+        }
+    }
+
+    private fun notStartedAgain(behindProxy: Boolean): Nothing {
+        misuse = misuse ?: "the service does not start again after a stop: ${plan.code.app} gives back the same object each time" +
+            (if (behindProxy) ", behind the proxy that its container made" else "") + ", so what it keeps in " +
+            "memory outlives the stop. " +
+            (if (behindProxy) "Let the container destroy that object in the block, so that it makes a new one. " else "Build the service inside the block, ${plan.code.appOnDatabase}. ") +
+            "If it starts again in another way, such as by closing the context of a framework and opening a new one, say how in the scenario: " +
             "${plan.code.restartReturning}, which returns the service."
         throw Over()
+    }
+
+    private fun lookBehind() {
+        val compare = compareBehind
+        compareBehind = null
+        compare?.invoke()
     }
 
     /** A new process comes up a second after the last one stopped; what it stores while it starts is listed after the line that says so. */
@@ -360,12 +420,13 @@ internal class WriteHistory<A>(
             val eventsBefore = events.size
             @Suppress("UNCHECKED_CAST")
             val outcome = outcomeOf { call.block(process, app as A) }
+            lookBehind()
             storeDown = false
             val who = if (recovering) "recover" else "call \"${call.name}\""
             val leftBy = when {
                 life.stopped -> "The process stopped inside $who"
                 outcome is Outcome.Threw -> "${who.replaceFirstChar(Char::uppercase)} threw ${thrown(outcome.error)}"
-                else -> "${who.replaceFirstChar(Char::uppercase)} returned ${saying((outcome as Outcome.Returned).value).take(120)}"
+                else -> "${who.replaceFirstChar(Char::uppercase)} returned ${brief(saying((outcome as Outcome.Returned).value))}"
             }
             writes.drop(writesBefore).filter { it.end == null }.forEach {
                 it.leftBy = leftBy
@@ -382,8 +443,12 @@ internal class WriteHistory<A>(
                 continue
             }
             val said = when (outcome) {
-                is Outcome.Returned -> "returns ${saying(outcome.value).take(120)}"
+                is Outcome.Returned -> "returns ${brief(saying(outcome.value))}"
                 is Outcome.Threw -> "throws " + thrown(outcome.error).let { if (it == lastThrown[call.name]?.let(::thrown)) "the same" else it }
+            }
+            heard += "${if (recovering) "recover" else "\"${call.name}\""} " + when (outcome) {
+                is Outcome.Returned -> "was told ${brief(saying(outcome.value), LONG)}"
+                is Outcome.Threw -> "was refused with ${thrown(outcome.error)}"
             }
             if (steps.size == line) steps[line - 1] += ", which $said" else say("${if (recovering) "recover" else "\"${call.name}\""} $said")
             if (usesWhatStopped(outcome)) endIfOver()
@@ -401,7 +466,7 @@ internal class WriteHistory<A>(
             return when (outcome) {
                 is Outcome.Returned -> {
                     lastThrown[call.name] = null
-                    lastReturned[call.name] = saying(outcome.value).take(120)
+                    lastReturned[call.name] = brief(saying(outcome.value))
                     if (!recovering) checkAnswer(call, outcome.value)
                     endIfOver()
                     if (repeatable) {
@@ -414,7 +479,8 @@ internal class WriteHistory<A>(
                     learnLease(outcome.error)
                     if (clean == null && misuse == null) {
                         misuse = "${if (recovering) "recover" else "call(\"${call.name}\")"} throws without any fault: " +
-                            "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, ${plan.code.expectFailure}."
+                            "${thrownInFull(outcome.error)}. Make the scenario succeed first; if this call must fail, ${plan.code.expectFailure}."
+                        misuseCause = outcome.error
                     }
                     endIfOver()
                     lastThrown[call.name] = outcome.error.takeUnless { it is AssertionError || it is ProcessStopped }
@@ -445,7 +511,8 @@ internal class WriteHistory<A>(
     private fun usesWhatStopped(outcome: Outcome): Boolean {
         val thrown = (outcome as? Outcome.Threw)?.error
         if (!stopsAtCommits || life.stopped || !oldProcessUsed && generateSequence(thrown) { it.cause }.take(10).none { it is ProcessStopped }) return false
-        misuse = misuse ?: "after a stop the application still uses the database of the process that stopped. Build it again for each process: call " +
+        misuse = misuse ?: "after a stop the application still uses the database of the process that stopped" +
+            (oldUse?.let { ", at $it" }.orEmpty()) + ". Build it again for each process: call " +
             "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database."
         return true
     }
@@ -519,20 +586,32 @@ internal class WriteHistory<A>(
         oldProcessUsed = false
         callThread = Thread.currentThread()
         val limit = if (virtualTime) 1.hours else 1.minutes
+        var made: StoppedCall? = null
         val outcome = withTimeoutOrNull(limit) {
-            try {
-                Outcome.Returned(withContext(SecondAsk(::secondAsk)) { block() })
-            } catch (e: Exception) {
-                currentCoroutineContext().ensureActive()
-                Outcome.Threw(e)
-            } catch (e: ProcessStopped) {
-                Outcome.Threw(e)
-            } catch (e: Throwable) {
-                // A host may wrap the stop in an error of its own; the process is gone whatever it says.
-                if (!life.stopped && isFatal(e)) throw e
-                Outcome.Threw(e)
+            coroutineScope {
+                val answer = async(SecondAsk(::secondAsk), start = CoroutineStart.UNDISPATCHED) {
+                    val call = StoppedCall(currentCoroutineContext().job).also { made = it }
+                    if (this@WriteHistory::life.isInitialized) life.whenStopped(call::processStopped)
+                    try {
+                        Outcome.Returned(call.make(block))
+                    } catch (e: Throwable) {
+                        if (e is Exception) currentCoroutineContext().ensureActive()
+                        Outcome.Threw(e)
+                    } finally {
+                        call.over()
+                    }
+                }
+                try {
+                    answer.await()
+                } catch (ended: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Outcome.Threw(ended)
+                }
             }
         }
+        made?.let(::sayWait)
+        // A host may wrap the stop in an error of its own; the process is gone whatever it says.
+        if (outcome is Outcome.Threw && !life.stopped && outcome.error !is ProcessStopped && isFatal(outcome.error)) throw outcome.error
         if (outcome != null) return outcome
         if (life.stopped && !hanging && misuse == null) return Outcome.Threw(IllegalStateException("The process stopped, and its code never ended."))
         if (hanging) {
@@ -547,6 +626,21 @@ internal class WriteHistory<A>(
                 "application works on threads of its own, such as Dispatchers.IO, run the test in runBlocking and not in runTest."
         }
         throw Over()
+    }
+
+    /** Says that [call] still waited for a process that had stopped on another thread, when it did so for longer than it takes to hear of it. */
+    private fun sayWait(call: StoppedCall) {
+        val thread = call.elsewhere ?: return
+        if (call.waited < StoppedCall.GRACE) return
+        // The name of the thread may differ from run to run, and a history that is kept has these steps in it.
+        val waits = "\"$callName\" still waits for an answer: the process stopped on another thread than the one of the call"
+        if (call.waited < StoppedCall.GRACE * 2) {
+            say("$waits. Nobody answers it any more, so the search ends the wait")
+        } else {
+            val time = call.waited.inWholeSeconds.seconds
+            say("$waits. The search could not end the wait")
+            if (waitedInVain == null || time > waitedInVain!!.time) waitedInVain = WaitInVain(callName, time, thread)
+        }
     }
 
     /** A broken rule ends nothing: the history goes on to show the others it breaks. */
@@ -744,6 +838,7 @@ internal class WriteHistory<A>(
 
     private fun stops(sentence: String) {
         stopSaid = true
+        if (!work[callName].isNullOrEmpty()) doneAtStop = true
         sayFault(sentence)
     }
 
@@ -815,7 +910,9 @@ internal class WriteHistory<A>(
             synchronized(lock) {
                 life.checkAlive()
                 if (again == null) given[key] = value
+                val before = system.effects.size
                 takeEffect(key, value.toString(), from)
+                if (system.effects.size > before) did(listOf(Done(OUTSIDE_CALL, OUTSIDE_CALL)))
                 if (fault == FaultKind.StopAfter) {
                     if (stopsAtCommits) stopsMade += "right after the call with key \"$key\""
                     stops("The process stops right after that call, before it does anything with the answer")
@@ -909,37 +1006,55 @@ internal class WriteHistory<A>(
     }
 
     /** The commit runs without the lock: it can wait for another connection of the application, whose commit needs the lock. */
-    override fun stopPoint(carryOut: () -> List<String>) {
-        val (number, fault) = synchronized(lock) {
+    override fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>) {
+        val (commit, fault) = synchronized(lock) {
             life.checkAlive()
             val at = arrive("commit", change = true)
             if (misuse != null) life.stopNow("This history was given up")
             offer(at, FaultKind.StopBefore, FaultKind.StopAfter)
-            "commit#${at.nth}" to faultAt(at, FaultKind.StopBefore, FaultKind.StopAfter)
+            val commit = Commit("commit#${at.nth}", database, work)
+            commitsMade[commit.number] = "$commit"
+            commit to faultAt(at, FaultKind.StopBefore, FaultKind.StopAfter)
         }
         if (fault == FaultKind.StopBefore) {
             synchronized(lock) {
-                stopsMade += "just before $number"
-                stops("The process stops just before $number, and what it had not committed is rolled back")
+                stopsMade += "just before $commit"
+                stops("The process stops just before $commit, and what it had not committed is rolled back")
             }
             life.stopNow("$thisProcess stopped before a commit in the application's database")
         }
         val keys = try {
             carryOut()
         } catch (refused: SQLException) {
-            synchronized(lock) { say("The database refuses $number: ${thrown(refused)}") }
+            synchronized(lock) { sayRefused("$commit", refused) }
             throw refused
         }
         synchronized(lock) {
-            say("The database carries out $number" + if (keys.isEmpty()) "" else ", which adds ${quoted(keys)}")
+            commitsMade[commit.number] = "$commit"
+            did(work.changes.map { Done(it, "$commit") })
+            say("The database carries out $commit" + if (keys.isEmpty()) "" else ", which adds ${quoted(keys)}")
             val write = runningWrite()
             keys.forEach { rowTakesEffect(it, write) }
             if (fault != null) {
-                stopsMade += "right after $number"
-                stops("The process stops right after $number")
+                stopsMade += "right after $commit"
+                stops("The process stops right after ${commit.number}")
             }
         }
         if (fault != null) life.stopNow("$thisProcess stopped after a commit in the application's database")
+    }
+
+    override fun refused(sql: String?, error: SQLException): Unit = synchronized(lock) {
+        sayRefused(sql?.let { changesIn(it).joinToString().ifEmpty { "a statement that reads" } } ?: "a statement", error)
+    }
+
+    private fun sayRefused(what: String, error: SQLException) {
+        error.message?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.let { refusals += it.take(QUOTED) }
+        say("The database refuses $what: ${thrown(error)}")
+    }
+
+    /** Notes [done] as work of the call that is made now. */
+    private fun did(done: List<Done>) {
+        work.getOrPut(callName) { mutableListOf() } += done
     }
 
     override fun commit(keys: List<String>, carryOut: () -> Unit): Unit = synchronized(lock) {
@@ -1093,14 +1208,39 @@ internal class WriteHistory<A>(
 
     private fun stopsSaid(): String = "The process stopped ${stopsMade.joinToString(" and ")}"
 
-    private fun whatWasLost(): String {
-        val answered = stopsMade.any { it.startsWith(AFTER_ANSWER) }
-        val cut = stopsMade.any { !it.startsWith(AFTER_ANSWER) }
-        return listOfNotNull(
-            ("What the call did was committed before its answer got out, and the repeat does not know that it was done. Store what was done " +
-                "where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there.").takeIf { cut },
-            "What the answer said was only in the memory of the stopped process. Store it in the database before the call answers, and read it from there.".takeIf { answered },
-        ).joinToString(" ")
+    private fun shown(done: List<Done>): String = done.map { it.shown }.distinct().joinToString(" and ")
+
+    /** What of [usual], which the calls do without a stop, nothing has done in this history. */
+    private fun undone(usual: List<Done>): List<Done> {
+        val here = work.filterKeys { it != START_UP }.values.flatten().map { it.change }.toMutableList()
+        return usual.filterNot { here.remove(it.change) }
+    }
+
+    /**
+     * What to do about a call that a stop made answer something else, or refuse. What was committed decides: nothing before the
+     * stop, or by now all that the calls up to [last] do without one, or only a part of it, such as a mark.
+     */
+    private fun whatWasLost(last: String, refused: Boolean): String {
+        val usual = plan.calls.map { it.name }.takeWhile { it != last }.plus(last).flatMap { clean?.work?.get(it).orEmpty() }
+        val undone = undone(usual)
+        val part = usual - undone.toSet()
+        val missing = undone.map { if (part.any { done -> done.change == it.change }) "another ${it.change}" else it.change }.distinct().joinToString(" and ")
+        val cut = when {
+            stopsMade.all { it.startsWith(AFTER_ANSWER) } -> null
+            !doneAtStop ->
+                "Nothing that the call does was committed when the process stopped, and still a repeat did not go as the first call does. Look for what " +
+                    "outlived the stop: a static field, a file, an object of kept that is no database, or a system that no actBlocking wraps."
+            undone.isEmpty() ->
+                "What the call did was committed before its answer got out, and the repeat does not know that it was done. Store what was done " +
+                    "where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
+            else ->
+                "The work is not done. Only a part of it was committed: ${shown(part)}. Still missing: $missing. The first part, " +
+                    "which may be no more than a mark that the work has begun, ${if (refused) "refuses" else "turns away"} the repeat. Commit both in one " +
+                    "transaction. If something outside the database comes between them, let the start of the application or a time limit take the " +
+                    "mark back: a stop cuts off the catch block that would."
+        }
+        val answered = "What the answer said was only in the memory of the stopped process. Store it in the database before the call answers, and read it from there."
+        return listOfNotNull(cut, answered.takeIf { stopsMade.any { it.startsWith(AFTER_ANSWER) } }).joinToString(" ")
     }
 
     /** Compares the first answer of a call after a stop with the one it gives without a stop. */
@@ -1114,17 +1254,24 @@ internal class WriteHistory<A>(
         toldOtherwise[call] = answer.text
         breaks(
             WriteRules.STOP_CHANGES_NO_ANSWER,
-            "After that \"$call\" was told ${answer.said}. Without a stop it is told ${usual.said}",
-            whatWasLost(),
+            "After that \"$call\" was told ${brief(answer.said, LONG)}. Without a stop it is told ${brief(usual.said, LONG)}",
+            whatWasLost(call, refused = false),
             rank = 1,
         )
     }
 
-    /** Adds to the finding how the test accepts it, when what callers were told is all that a stop changed: both answers may be true. */
+    /**
+     * Adds to the finding how the test accepts it, when what callers were told is all that a stop changed: both answers may be true.
+     * They are not when the work was not done, nor when an answer passes on what the database said as it refused the repeat. And
+     * a call that only deletes leaves nothing by which a repeat could know that it was done.
+     */
     private fun sayHowToAccept() {
         val only = broken.singleOrNull() ?: return
         if (toldOtherwise.isEmpty() || system.effects.sorted() != clean?.effects?.sorted()) return
-        only.accept = "If both answers are true, say so in the scenario: " +
+        val usual = clean?.work.orEmpty().filterKeys { it != START_UP }
+        if (undone(usual.values.flatten()).isNotEmpty() || toldOtherwise.values.any { told -> refusals.any { it in told } }) return
+        if (toldOtherwise.keys.any { call -> usual[call].orEmpty().let { done -> done.isNotEmpty() && done.all { it.change.startsWith("DELETE FROM ") } } }) return
+        only.accept = "Only if both answers are true, say so in the scenario, and the search takes them for the same: " +
             toldOtherwise.entries.joinToString(" and ") { (call, repeat) -> plan.code.sameAnswer(call, repeat) }
     }
 
@@ -1139,10 +1286,10 @@ internal class WriteHistory<A>(
             breaks(
                 WriteRules.STOP_CHANGES_NO_ANSWER,
                 "After that \"${call.name}\" was refused to the end, 8 days later, with ${thrown(error)}. Without a stop it is " +
-                    "told ${clean?.answers?.get(call.name)?.said}",
-                "${whatWasLost()} Or a row that was committed before the work refuses the repeat, and only code that a stop cuts off, such as " +
-                    "a catch block, puts it back: commit it together with the work, or let the start of the application or a time limit put it back.",
+                    "told ${clean?.answers?.get(call.name)?.said?.let { brief(it, LONG) }}",
+                whatWasLost(plan.calls.last().name, refused = true),
                 rank = 1,
+                cause = error,
             )
         }
     }
@@ -1161,6 +1308,7 @@ internal class WriteHistory<A>(
                     "send it again under the same idempotency key, or ask the outside system about the key. When nobody can find out, " +
                     "answer that it is not known: an answer after a lost call is not compared.",
                 rank = 1,
+                cause = error,
             )
         }
     }
@@ -1176,7 +1324,7 @@ internal class WriteHistory<A>(
         if (open != null) {
             breaks(
                 WriteRules.DONE_ONLY_WHEN_STORED,
-                "\"${call.name}\" returned ${said.take(120)}, as it does without a fault, while $open has no stored end",
+                "\"${call.name}\" returned ${brief(said)}, as it does without a fault, while $open has no stored end",
                 "The caller cannot tell this answer from a success. Let the exception of the turn pass, or return another value for a write " +
                     "whose outcome is unknown.",
             )
@@ -1333,10 +1481,10 @@ internal class WriteHistory<A>(
     /** Names the first call that returned something else at the end of this history than without a fault; empty when none did. */
     private fun answeredOtherwise(): String {
         val call = plan.calls.firstOrNull { call ->
-            val usual = clean?.answers?.get(call.name)?.said
+            val usual = clean?.answers?.get(call.name)?.said?.let { brief(it) }
             lastThrown[call.name] == null && usual != null && call.name in lastReturned && lastReturned[call.name] != usual
         } ?: return ""
-        return "Call \"${call.name}\" returned ${lastReturned[call.name]} in this history and ${clean?.answers?.get(call.name)?.said} without a " +
+        return "Call \"${call.name}\" returned ${lastReturned[call.name]} in this history and ${clean?.answers?.get(call.name)?.said?.let { brief(it) }} without a " +
             "fault. A call that returns is taken as answered and is not made again: let it throw while its work is not done. "
     }
 
@@ -1371,8 +1519,8 @@ internal class WriteHistory<A>(
         writes.lastOrNull { it.runId == conflict.runId && it.step == conflict.step }?.lease = until
     }
 
-    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2) {
-        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterStops(found), advice, steps.size, rank)
+    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null) {
+        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterStops(found), advice, steps.size, rank, cause)
     }
 
     /** [found] with the commit or answer at which the process stopped before it. */
@@ -1403,6 +1551,10 @@ internal class WriteHistory<A>(
             "each time, one made from the business id, or look at what is stored before the call: whether it was made, or was begun and " +
             "has to be asked about."
 
+        const val START_UP = "start-up"
+        const val OUTSIDE_CALL = "a call to the outside system"
+        const val LONG = 400
+        const val QUOTED = 30
         const val AFTER_ANSWER = "after it answered"
         val commitNumber = Regex("commit#[0-9]+")
 
@@ -1445,8 +1597,11 @@ internal class WriteHistory<A>(
         /** The class and first sentence of [error], and what a conflict is about, short enough for one line. */
         fun thrown(error: Throwable): String {
             val reason = (error as? ExecutionConflictException)?.let { " (${it.reason}${if (it.startedHere) ", startedHere" else ""})" }.orEmpty()
-            val sentence = error.message.orEmpty().lineSequence().first().substringBefore(". ").trimEnd('.')
-            return "${error::class.simpleName}$reason: " + if (sentence.length > 200) sentence.take(197).trimEnd() + "..." else sentence
+            // Some libraries, such as Mockito, begin a message with an empty line.
+            val sentence = error.message.orEmpty().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().substringBefore(". ").trimEnd('.')
+            val name = error::class.simpleName ?: error.javaClass.name
+            if (sentence.isEmpty()) return "$name$reason without a message"
+            return "$name$reason: " + if (sentence.length > 200) sentence.take(197).trimEnd() + "..." else sentence
         }
 
         fun quoted(keys: Collection<String>): String = keys.joinToString { "\"$it\"" }

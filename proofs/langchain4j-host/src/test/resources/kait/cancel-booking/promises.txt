@@ -3,7 +3,7 @@ kait-promises 2
 fault  stop-after  searched
 fault  stop-after-answer  searched
 fault  stop-before  searched
-history  a6be24b3  kept
+history  43e76b14  kept
 rule  "A stop changes nothing that a caller is told"  searched
 rule  "One idempotency key takes effect once"  searched
 rule  "The same business write is not made under two keys"  searched

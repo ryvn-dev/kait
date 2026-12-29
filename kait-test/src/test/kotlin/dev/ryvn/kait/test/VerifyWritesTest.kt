@@ -71,7 +71,7 @@ class VerifyWritesTest {
 
         val id = replayIn(report.text)
         assertContains(firstScreen, "Add  replay = listOf(\"$id\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.")
-        assertContains(report.text, "\nTo run it alone, change no code: KAIT_VERIFY_REPLAY=\"$id\" ./gradlew test --rerun --tests ")
+        assertContains(report.text, "\nTo run it alone, change no code: KAIT_VERIFY_REPLAY=\"$id\" ./gradlew -p kait-test test --rerun --tests \"VerifyWritesTest.")
         assertFalse("budget = 0" in report.text, "an instruction that has to be undone: ${report.text}")
         val replayed = search(app, keyLifetime, replay = listOf(id), budget = 0, scenario = payouts)
         assertEquals(historyIn(report.text), historyIn(replayed.text), "the replay of $id went another way")
