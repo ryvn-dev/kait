@@ -48,7 +48,7 @@ import kotlin.time.toKotlinDuration
  *   whatever words, that it could not do it, or does not know, breaks no rule then.
  *
  * **What it says.** What [verifyWrites] says, in the same form: an AssertionError with the broken rules, what to do and the
- * shortest history of each, or, without a counterexample, what was played and what was not. A pass is no evidence about what
+ * shortest history of each, also as a file in `kait/counterexamples` of the build folder, or, without a counterexample, what was played and what was not. A pass is no evidence about what
  * was not. For a service with an agent of Kait and its store use [verifyWrites]: it reads the record of each write, and plays
  * more faults.
  *

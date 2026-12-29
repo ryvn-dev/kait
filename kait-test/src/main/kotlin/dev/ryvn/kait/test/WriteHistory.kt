@@ -1293,11 +1293,22 @@ internal class WriteHistory<A>(
         return usual.filterNot { here.remove(it.change) }
     }
 
+    /** Where a repeat can see that [done] was done: in the row that was written, unless one was deleted or no row was. */
+    private fun whereToFindIt(done: List<Done>): String = when {
+        done.any { it.change.startsWith("DELETE FROM ") } ->
+            "Store what was done where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
+        done.any { rowWritten.containsMatchIn(it.change) } ->
+            "The row it wrote is the record: look for it before writing again, by an id that each repeat sends, and answer from it. When that row does not " +
+                "show that the work was done, store that in the same transaction."
+        else -> "Store what was done where the repeat finds it, in the same transaction as the change, and answer from there."
+    }
+
     /**
      * What to do about a call that a stop or a broken connection made answer something else, or refuse. What was committed
      * decides: nothing before it, or by now all that the calls up to [last] do without a fault, or only a part of it, such as a mark.
+     * [call] is the one that answered otherwise or was refused.
      */
-    private fun whatWasLost(last: String, refused: Boolean, error: Throwable? = null): String {
+    private fun whatWasLost(call: String, last: String, refused: Boolean, error: Throwable? = null): String {
         val usual = plan.calls.map { it.name }.takeWhile { it != last }.plus(last).flatMap { clean?.work?.get(it).orEmpty() }
         val undone = undone(usual)
         val part = usual - undone.toSet()
@@ -1320,8 +1331,8 @@ internal class WriteHistory<A>(
                     "outlived the stop: a static field, a file, an object of kept that is no database, or a system that no actBlocking wraps."
             undone.isEmpty() && itself -> null
             undone.isEmpty() ->
-                "What the call did was committed before its answer got out, and the repeat does not know that it was done. Store what was done " +
-                    "where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
+                "What the call did was committed before its answer got out, and the repeat does not know that it was done. " +
+                    whereToFindIt(clean?.work?.get(call).orEmpty().ifEmpty { usual })
             itself ->
                 "The work is not done. Only a part of it was committed: ${shown(part)}. Still missing: $missing. Commit both in one transaction, or go on with the rest."
             else ->
@@ -1359,7 +1370,7 @@ internal class WriteHistory<A>(
         breaks(
             cutRule,
             "After that \"$call\" was told ${brief(answer.said, LONG)}. $withoutIt it is told ${brief(usual.said, LONG)}",
-            whatWasLost(call, refused = false),
+            whatWasLost(call, call, refused = false),
             rank = 1,
         )
     }
@@ -1397,7 +1408,7 @@ internal class WriteHistory<A>(
                 cutRule,
                 "After that \"${call.name}\" was refused to the end, 8 days later, with ${thrown(error)}. $withoutIt it is " +
                     "told ${clean?.answers?.get(call.name)?.said?.let { brief(it, LONG) }}",
-                whatWasLost(plan.calls.last().name, refused = true, error),
+                whatWasLost(call.name, plan.calls.last().name, refused = true, error),
                 rank = 1,
                 cause = error,
             )
@@ -1679,6 +1690,7 @@ internal class WriteHistory<A>(
         const val QUOTED = 30
         const val AFTER_ANSWER = "after it answered"
         val commitNumber = Regex("commit#[0-9]+")
+        val rowWritten = Regex("^(INSERT INTO|UPDATE|MERGE INTO|REPLACE INTO) ")
 
         val identity = Regex("[\\w.$]+@[0-9a-f]+")
 

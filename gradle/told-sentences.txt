@@ -363,6 +363,7 @@ test/CheckPromises.settle agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Che
 test/CountedDatabase.CONNECTION_BROKE agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt 8a7b47c80614 not measured
 test/CountedDatabase.CONNECTION_CLOSED agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt f0e6608a0e10 not measured
 test/CountedDatabase.proxy agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt 861fde076e6f not measured
+test/Counterexample.error agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Counterexample.kt f45581d06755 not measured
 test/CountingSystem.act agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt fbff7532099a not measured
 test/CountingSystem.around agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt 3b4b5ad9d50a not measured
 test/CountingSystem.assertEffects agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt f6b46536b468 not measured
@@ -391,7 +392,7 @@ test/MoveSearch.appendTime agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Mo
 test/MoveSearch.callsOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt 4a61963fd17b not measured
 test/MoveSearch.classesIn agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt 1f4d4791bccf not measured
 test/MoveSearch.discover agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt 3ffe607659c3 not measured
-test/MoveSearch.keptFirst agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt e26b9c7ac287 not measured
+test/MoveSearch.keptFirst agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt fc9ab08412c4 not measured
 test/MoveSearch.noCall agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt c00b7d4c8997 not measured
 test/MoveSearch.note agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt 667dcd7c6561 not measured
 test/MoveSearch.outsideCall agent kait-test/src/main/kotlin/dev/ryvn/kait/test/MoveSearch.kt 2ab619c7d3f6 not measured
@@ -568,7 +569,8 @@ test/WriteHistory.thrown agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Writ
 test/WriteHistory.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 177ba3700f4d not measured
 test/WriteHistory.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt a7a5ba88dcdc not measured
 test/WriteHistory.usesWhatStopped agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt e2570c34d625 not measured
-test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt be62e35c401a not measured
+test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 6caea87225df not measured
+test/WriteHistory.whereToFindIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 93da473a4b1d not measured
 test/WriteHistory.withoutIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 879bf0ef91c0 not measured
 test/WriteKeys.WriteRequest agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 22f013d986c4 not measured
 test/WriteKeys.assertSameWriteKey agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 8f2959bab3ac not measured
@@ -576,6 +578,7 @@ test/WriteKeys.writeKey agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Write
 test/WriteSearch.COMMIT_NOT_PLAYED agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 5f967f8711f8 not measured
 test/WriteSearch.OTHER_ORDERS agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4f51010620a9 not measured
 test/WriteSearch.cannotBegin agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 874d4ea47dd1 not measured
+test/WriteSearch.commitsNamed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 185a7cdbb73f not measured
 test/WriteSearch.counterexample agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt d22ebc9edda6 not measured
 test/WriteSearch.differences agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3f3993da1db9 not measured
 test/WriteSearch.first agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt a3332b0b5411 not measured
@@ -587,7 +590,7 @@ test/WriteSearch.notSearched agent kait-test/src/main/kotlin/dev/ryvn/kait/test/
 test/WriteSearch.notSearchedText agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b323f4dbc485 not measured
 test/WriteSearch.notTheSame agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 1cd24e1b53e2 not measured
 test/WriteSearch.nothing agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt a1ae660852b8 not measured
-test/WriteSearch.passed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt ede58eb06bc9 not measured
+test/WriteSearch.passed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4d7d78ddb77a not measured
 test/WriteSearch.played agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 2ecfcaa75ff9 not measured
 test/WriteSearch.playedEffects agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 46848ddcf9d5 not measured
 test/WriteSearch.playedLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3f6c83d9e08e not measured

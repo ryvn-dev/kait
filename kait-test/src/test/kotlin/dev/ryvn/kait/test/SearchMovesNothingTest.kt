@@ -86,6 +86,7 @@ class SearchMovesNothingTest {
         }
 
         assertTrue(thrown.message.orEmpty().startsWith("searchMoves checked nothing: "), thrown.message)
+        assertEquals(AssertionError::class.java, thrown.javaClass)
     }
 
     @Test

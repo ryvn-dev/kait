@@ -655,7 +655,7 @@ internal class MoveSearch<A>(
             again.found?.let { found += it }
             again.kept?.stoppedAt?.let { playedFirst += "  In ${one.file} the move $it could not happen; the rules were checked on what had happened." }
         }
-        if (kept.isNotEmpty()) playedFirst.add(0, "Played first, from ${folder!!.historiesDir}: ${count(kept.size, "kept sequence")}, and none breaks a rule.")
+        if (kept.isNotEmpty()) playedFirst.add(0, "Played first, from ${folder!!.historiesDir}: ${count(kept.size, "kept sequence")}, and none breaks a rule any more: ${kept.joinToString("; ") { "${it.file.fileName} (${it.replay})" }}.")
         if (found.isEmpty()) return null
         val text = buildString {
             appendFound(found)
