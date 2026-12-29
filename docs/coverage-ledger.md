@@ -624,6 +624,8 @@ scenario closure.
       arguments, another store's is 404, and a decision through one approval's reference for another is 400.
     - An accepted approver's items carry `requestedBy` and `domainVersion`, and no answer to the owner or an outsider
       does (`TurnApproverRoutesTest`).
+    - A `principalId`, `tenantOf` or `context` resolver that runs into a time limit of its own is answered 500
+      `internal_error` and logged, on the chat, structured output, run and turn routes (`ResolverOwnTimeoutTest`).
     - The structured output route answers the registered type with its run id and reported usage and no text, whatever
       schema the client sends.
     - It repairs an invalid reply inside one run with one history save.
@@ -807,15 +809,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `ResolverOwnTimeoutTest.kt`:
-  `a context resolver of the structured route that times out by itself answers 500`.
-  The routes pass on every `CancellationException` of a resolver, its own time limit included, and Ktor answers 504.
-- `ResolverOwnTimeoutTest.kt`:
-  `a principal resolver that times out by itself answers 500`.
-  As above.
-- `ResolverOwnTimeoutTest.kt`:
-  `a tenant resolver that times out by itself answers 500`.
-  As above.
 - `RetryVetoTest.kt`:
   `veto - a tool attempt that ended because its thread was interrupted is not retried`.
   An `InterruptedException` is retried like any other failure of a handler.

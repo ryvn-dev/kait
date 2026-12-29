@@ -28,7 +28,9 @@ import io.ktor.server.routing.post
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -197,9 +199,24 @@ internal sealed interface Prepared {
 
 internal data class Rejected(val status: HttpStatusCode, val error: KaitErrorResponse) : Prepared, Identified
 
+/**
+ * What [resolve] returns, a resolver of the application that [name] names. Cut off by a time limit or a cancelled job of
+ * its own while the request goes on, it has failed as one that throws does; a cancellation of the request passes through.
+ */
+internal suspend inline fun <T> resolved(name: String, resolve: () -> T): T = try {
+    resolve()
+} catch (e: CancellationException) {
+    currentCoroutineContext().ensureActive()
+    throw IllegalStateException(
+        "The $name resolver was cut off by a time limit or a cancelled job of its own while its request was still open, so " +
+            "the request gets a 500: ${e.message}. Raise that limit, or catch it in the resolver and return a value.",
+        e,
+    )
+}
+
 internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Identified {
     val principalId = try {
-        runtime.principalId?.invoke(call)
+        runtime.principalId?.let { resolver -> resolved("principalId") { resolver(call) } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -221,7 +238,7 @@ internal suspend fun identify(call: ApplicationCall, runtime: KaitRuntime): Iden
     }
     val resolveTenant = runtime.tenantOf ?: return Caller(principal, anonymous, tenant = null)
     val tenant = try {
-        resolveTenant(call)
+        resolved("tenantOf") { resolveTenant(call) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
