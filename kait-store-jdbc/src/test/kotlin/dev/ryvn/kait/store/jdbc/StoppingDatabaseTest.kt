@@ -56,7 +56,7 @@ abstract class StoppingDatabaseTest : TransactionStepFixture() {
             verify({ own() }) { call("debit") { own -> transaction(own) { debit(it, "r1") } } }
         }.message.orEmpty()
         assertContains(found, "stop-after@commit#1")
-        assertContains(found, "The process stopped right after commit#1. A row with key \"r1\" was committed 2 times.")
+        assertContains(found, "The process stopped right after commit#1 (INSERT INTO $changesTable). A row with key \"r1\" was committed 2 times.")
         assertContains(found, "After that \"debit\" was told 2. Without a stop it is told 1.")
     }
 

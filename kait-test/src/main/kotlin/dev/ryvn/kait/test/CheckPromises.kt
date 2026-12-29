@@ -181,7 +181,7 @@ private fun KeptFolder.changedText(old: Promises, now: Promises, changed: List<P
     if (keeping.ci) append(" Do it on your machine: nothing is written where $CI_VARIABLE is set.")
 }
 
-private fun command(value: String): String = "$ACCEPT_VARIABLE=$value ./gradlew test --rerun --tests \"<this test>\""
+private fun command(value: String): String = ThisTest.here().commandWith(ACCEPT_VARIABLE, value)
 
 private fun KeptFolder.linesOf(change: PromiseChange, old: Promises): String {
     val at = old.lineOf(change.key)?.takeIf { change.old != null }?.let { "line $it of $promises" } ?: "not in $promises"

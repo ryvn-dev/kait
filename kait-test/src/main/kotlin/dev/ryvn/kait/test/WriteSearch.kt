@@ -10,9 +10,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** What a search came to: [text] is for the screen, and [failed] says whether it holds a counterexample or a usage error. */
-/** [searched] is what a search without a counterexample covered, for the baseline. */
-internal class SearchReport(val failed: Boolean, val text: String, val histories: Int, val searched: Searched? = null)
+/**
+ * What a search came to: [text] is for the screen, and [failed] says whether it holds a counterexample or a usage error.
+ * [searched] is what a search without a counterexample covered, for the baseline, and [cause] the exception that a failure tells of.
+ */
+internal class SearchReport(val failed: Boolean, val text: String, val histories: Int, val searched: Searched? = null, val cause: Throwable? = null)
 
 /**
  * Searches the histories of [plan] breadth first: [replay], the one without a fault, every one with one fault, then those
@@ -30,6 +32,7 @@ internal class WriteSearch<A>(
     private val realTimeLimit: Duration = 60.seconds,
     private val alone: Boolean = false,
     private val folder: KeptFolder? = null,
+    private val test: ThisTest = ThisTest.here(),
 ) {
     private val kept: List<KeptHistory> = if (alone) emptyList() else folder?.histories().orEmpty().distinctBy { it.replay }
     private val budget = if (alone) 0 else budget
@@ -66,6 +69,14 @@ internal class WriteSearch<A>(
     private var lastApp: Any? = null
     private var stopsAtCommits = false
 
+    /** Whether a process stopped in some history: what that left behind can change every later one. */
+    private var anyStop = false
+    private var behindUnknown = false
+    private var waitedInVain: WaitInVain? = null
+
+    /** What each commit did in the history without a fault, by its event. */
+    private var commits: Map<String, String> = emptyMap()
+
     /** Why the test has to say keyLifetime; a counterexample with as many faults goes before it. */
     private var lifetimeUnsaid: String? = null
 
@@ -80,18 +91,19 @@ internal class WriteSearch<A>(
         ownDatabase = "commit#1" in clean.events
         wrapsCalls = clean.candidates.any { it.fault.kind == FaultKind.StopAfter && it.fault.event == "act" }
         stopsAtCommits = clean.stopsAtCommits
-        clean.misuse?.let { return unusable(it) }
+        commits = clean.commits
+        clean.misuse?.let { return unusable(it, clean) }
         if (clean.broken.isNotEmpty()) return counterexample(listOf(clean), "The search ended at this history.")
         unusableScenario(clean)?.let { return unusable(it) }
         val again = history(emptyList(), clean)
-        if (plan.effectsOnly) again.misuse?.let { return unusable(it) }
+        if (plan.effectsOnly) again.misuse?.let { return unusable(it, again) }
         if (again.events != clean.events) return unusable(notTheSame(clean, again))
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
 
         for ((faults, one) in keptFaults.zip(kept)) {
             val result = history(faults, clean)
             if (leavesLifetimeOpen(result)) continue
-            result.misuse?.let { return unusable(it) }
+            result.misuse?.let { return unusable(it, result) }
             if (faults.first() !in result.fired) return unusable(cannotBegin(one, faults, clean))
             if (result.broken.isNotEmpty()) return counterexample(listOf(result), "It was played first, as every kept history is; nothing else was searched.")
             replayed += result
@@ -100,7 +112,7 @@ internal class WriteSearch<A>(
         for ((faults, text) in planned.zip(replay)) {
             val result = history(faults, clean)
             if (leavesLifetimeOpen(result)) continue
-            result.misuse?.let { return unusable(it) }
+            result.misuse?.let { return unusable(it, result) }
             if (faults.first() !in result.fired) {
                 val without = without(faults, clean)
                 return unusable(
@@ -125,13 +137,18 @@ internal class WriteSearch<A>(
         val oneFault = mutableListOf<HistoryResult>()
         for (faults in singles.take(budget)) {
             val result = counted(faults, clean)
-            if (!leavesLifetimeOpen(result)) unusableResult(result)?.let { return unusable(it) }
+            if (!leavesLifetimeOpen(result)) unusableResult(result, clean)?.let { return it }
             oneFault += result
         }
         val level = "one fault: ${oneFault.size} of ${singles.size}"
         val found = oneFault.filter { it.broken.isNotEmpty() }
         if (found.isNotEmpty()) {
-            return counterexample(found, "Searched: every history with $level, of which ${found.size} ${if (found.size == 1) "breaks" else "break"} a rule. Those with two faults come once these pass.")
+            return counterexample(
+                found,
+                "Searched: every history with $level, of which ${found.size} ${if (found.size == 1) "breaks" else "break"} a rule" +
+                    (if (found.size == 1) "" else ": ${found.take(SHOWN).joinToString { named(it.faults) }}${if (found.size > SHOWN) ", ..." else ""}") +
+                    ". Those with two faults come once these pass.",
+            )
         }
         lifetimeUnsaid?.let { return unusable(it) }
 
@@ -145,7 +162,7 @@ internal class WriteSearch<A>(
             val result = counted(faults, clean)
             run++
             if (leavesLifetimeOpen(result)) continue
-            unusableResult(result)?.let { return unusable(it) }
+            unusableResult(result, oneFault.first { it.faults.single() == faults.first() })?.let { return it }
             if (result.broken.isNotEmpty()) {
                 return counterexample(
                     listOf(result),
@@ -181,6 +198,9 @@ internal class WriteSearch<A>(
             histories++
             lastApp = it.app
             builtNothingNew = builtNothingNew || it.builtNothingNew
+            behindUnknown = behindUnknown || it.behindUnknown
+            anyStop = anyStop || it.fired.keys.any { fault -> fault.kind in stops }
+            it.waitedInVain?.let { wait -> if (wait.time > (waitedInVain?.time ?: Duration.ZERO)) waitedInVain = wait }
         }
 
     private suspend fun counted(faults: List<PlannedFault>, clean: HistoryResult): HistoryResult {
@@ -217,7 +237,7 @@ internal class WriteSearch<A>(
     }
 
     private fun without(faults: List<PlannedFault>, clean: HistoryResult): String =
-        "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString()}."
+        "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString { commits[it] ?: it }}."
 
     private fun cannotBegin(one: KeptHistory, faults: List<PlannedFault>, clean: HistoryResult): String =
         "the kept history ${one.file} can no longer begin. It is \"${one.replay}\", and ${without(faults, clean)} If the application or the " +
@@ -227,8 +247,9 @@ internal class WriteSearch<A>(
     private fun unusableScenario(clean: HistoryResult): String? = when {
         plan.effectsOnly && !ownDatabase && clean.gotDatabase ->
             "the database that stopping(...) gave saw no commit, so there is no point to stop at. The service most likely uses another DataSource: " +
-                "give it what stopping(...) returns, not the one you passed in; in a framework put it in place of the DataSource bean. If it has the " +
-                "right one, let a call of the scenario change something in it, or leave stopping(...) out."
+                "give it what stopping(...) returns, not the one you passed in; in a framework put it in place of the DataSource bean, or, where JTA " +
+                "commits below that bean, below its pool as the JDBC driver. If it has the right one, let a call of the scenario change something in " +
+                "it, or leave stopping(...) out."
         plan.effectsOnly && !ownDatabase && !wrapsCalls ->
             "there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached an actBlocking(...). One of " +
                 "the two is enough. If it writes to its own database, hand it that through stopping: ${plan.code.appOnDatabase}. " +
@@ -255,19 +276,57 @@ internal class WriteSearch<A>(
         return result.lifetimeUnsaid
     }
 
-    private fun unusableResult(result: HistoryResult): String? = result.misuse ?: result.faults.firstOrNull { it !in result.fired }?.let {
-        "the scenario does not go the same way each time: ${it.event}#${it.nth} came in one history and not in the next. Script the " +
-            "model with FakeModel.byRound or byPrompt, and use no random choice and no shared state between histories."
+    private fun unusableResult(result: HistoryResult, base: HistoryResult): SearchReport? {
+        result.misuse?.let { return unusable(it, result) }
+        val missing = result.faults.firstOrNull { it !in result.fired } ?: return null
+        val event = "${missing.event}#${missing.nth}"
+        return unusable("the scenario does not go the same way each time: ${base.commits[event] ?: event} came in one history and not in the next.${differences(base, result)}")
     }
 
     private fun notTheSame(one: HistoryResult, other: HistoryResult): String {
         val at = one.events.zip(other.events).indexOfFirst { (a, b) -> a != b }.let { if (it < 0) minOf(one.events.size, other.events.size) else it }
-        return "the scenario does not go the same way each time, even without a fault: event ${at + 1} was ${one.events.getOrNull(at) ?: "missing"} " +
-            "and then ${other.events.getOrNull(at) ?: "missing"}. Build everything the application keeps inside ${plan.code.app}, script the " +
-            "model with FakeModel.byRound or byPrompt, and use no random choice."
+        fun event(of: HistoryResult) = of.events.getOrNull(at)?.let { of.commits[it] ?: it } ?: "missing"
+        return "the scenario does not go the same way each time, even without a fault: event ${at + 1} was ${event(one)} and then ${event(other)}." +
+            differences(one, other)
     }
 
-    private fun unusable(why: String): SearchReport = SearchReport(true, "${first}${plan.entry} cannot search: $why", histories)
+    /** What the callers were told first in [other] that they were not told in [one], the step where the two parted, and what to look for. */
+    private fun differences(one: HistoryResult, other: HistoryResult): String = buildString {
+        fun sideBySide(what: String, a: String?, b: String?) {
+            appendLine()
+            appendLine("$what:")
+            appendLine("  before:  ${a ?: "nothing more"}")
+            append("  now:     ${b ?: "nothing more"}")
+        }
+        fun firstDifference(a: List<String>, b: List<String>): Int? = (0 until maxOf(a.size, b.size)).firstOrNull { a.getOrNull(it) != b.getOrNull(it) }
+        firstDifference(one.heard, other.heard)?.let { sideBySide("The first answer that differs", one.heard.getOrNull(it), other.heard.getOrNull(it)) }
+        // The answer that a step ends in is in the lines above.
+        fun went(of: HistoryResult) = of.steps.map { it.replace(answered, "") }
+        firstDifference(went(one), went(other))?.let { sideBySide("The first step that differs, number ${it + 1}", one.steps.getOrNull(it), other.steps.getOrNull(it)) }
+        appendLine()
+        append("What to look for: ")
+        if (anyStop) {
+            append(
+                "a process was stopped in an earlier history, and something of it may still be there: a transaction or a session that is open on this " +
+                    "thread, a static field, or work that goes on after the call has answered. ",
+            )
+        }
+        append("Build everything the ${if (plan.effectsOnly) "service" else "application"} keeps inside ${plan.code.app}. ")
+        append(
+            if (plan.effectsOnly) {
+                "Let the stand-in for its model give the same reply to the same request, and use no random choice."
+            } else {
+                "Script the model with FakeModel.byRound or byPrompt, and use no random choice."
+            },
+        )
+    }
+
+    /** [why] nothing can be said, with the exception that [of] met and how it came to it. */
+    private fun unusable(why: String, of: HistoryResult? = null): SearchReport {
+        val cause = of?.misuseCause
+        val steps = if (cause == null || of.steps.isEmpty()) "" else of.steps.withIndex().joinToString("\n", "\nHow it went:\n") { (at, step) -> "  ${at + 1}. ${ended(step)}" }
+        return SearchReport(true, "${first}${plan.entry} cannot search: $why$steps", histories, cause = cause)
+    }
 
     // ---- The report ----
 
@@ -291,14 +350,13 @@ internal class WriteSearch<A>(
             appendLine("Found: ${broken.found.trimEnd('.')}.")
             told(shortest)?.let { appendLine(it) }
             appendLine("What to do: ${broken.advice}")
-            broken.accept?.let { appendLine(it) }
             folder?.changedSettings(cleanConfigurations?.documents)?.forEach { appendLine(it) }
             if (shortest.faults.isNotEmpty()) {
                 appendLine(
                     where?.says
                         ?: "${plan.code.addReplay(id(shortest), plan.entry)} and leave it there: it runs first, and the search goes on after it.",
                 )
-                appendLine("To run it alone, change no code: $REPLAY_VARIABLE=\"${id(shortest)}\" ./gradlew test --rerun --tests \"<this test>\"")
+                appendLine("To run it alone, change no code: ${test.commandWith(REPLAY_VARIABLE, "\"${id(shortest)}\"")}")
             } else {
                 appendLine("It needs no fault: every run of the scenario breaks this rule.")
             }
@@ -306,6 +364,7 @@ internal class WriteSearch<A>(
             if (here.isNotEmpty()) appendLine("The same history breaks ${if (here.size == 1) "another rule" else "${here.size} other rules"}:")
             here.forEach { appendLine("  - ${it.rule}. ${whose(it)} It broke after step ${it.after}. Found: ${it.found.trimEnd('.')}.") }
             steps.forEach { appendLine(it) }
+            broken.accept?.let { appendLine(it) }
             val others = byRule.filter { (_, other) -> shortest.broken.none { it.rule == other.rule } }
             if (others.isNotEmpty()) appendLine("Also broken, each with its shortest history:")
             for ((history, other) in others) {
@@ -313,15 +372,20 @@ internal class WriteSearch<A>(
                 appendLine("Found: ${other.found.trimEnd('.')}.")
                 told(history)?.let { appendLine(it) }
                 appendLine("What to do: ${other.advice}")
-                other.accept?.let { appendLine(it) }
                 historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
+                other.accept?.let { appendLine(it) }
             }
             established(found.first()).forEach { appendLine(it) }
+            waitedInVain?.let { appendLine(waitedFor(it)) }
             appendLine(searched)
             append(notSearchedText(null))
         }
-        return SearchReport(true, text, histories)
+        return SearchReport(true, text, histories, cause = broken.cause)
     }
+
+    private fun waitedFor(wait: WaitInVain): String =
+        "Slow: \"${wait.call}\" waited ${wait.time} for an answer after the process had stopped on another thread, \"${wait.thread}\", and the search could not end " +
+            "that wait. Give the client in the call a short time limit: what it waits for never comes."
 
     private fun told(history: HistoryResult): String? = "Told at last: ${history.told}.".takeIf { history.stopsAtCommits && history.told.isNotEmpty() }
 
@@ -348,6 +412,7 @@ internal class WriteSearch<A>(
                 appendLine("Faults in them:")
                 kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
             }
+            waitedInVain?.let { appendLine(waitedFor(it)) }
             if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")
             if (withFewerEffects > 0) {
                 appendLine(
@@ -395,7 +460,7 @@ internal class WriteSearch<A>(
 
     /** The first line of a pass: what was played, and which search answers the question it leaves open. */
     private fun played(clean: HistoryResult, singles: Int): String {
-        if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun."
+        if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it${test.again}."
         if (nothing != null) {
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
@@ -454,7 +519,8 @@ internal class WriteSearch<A>(
     private fun notRebuilt(): String {
         val block = if (plan.restart == null) plan.code.appCall else plan.code.restart
         val left = if (builtNothingNew) "the application itself: it gave back the same object, whose memory outlived every stop" else "static fields, files, threads and other systems"
-        return "Not rebuilt by $block: $left."
+        return "Not rebuilt by $block: $left." +
+            if (behindUnknown) " It gave a proxy that does not say which object is behind it: check that a new process gets a new one." else ""
     }
 
     /** Whether no part of the application runs on Kait, as far as its store shows. */
@@ -462,7 +528,13 @@ internal class WriteSearch<A>(
 
     private fun historyLines(result: HistoryResult, steps: List<String>): List<String> =
         listOf("The history${if (result.faults.isEmpty()) "" else ", ${id(result)}"}:") +
-            steps.mapIndexed { index, step -> "  ${index + 1}. ${step.removeSuffix("...")}${if (step.endsWith("...")) "..." else "."}" }
+            steps.mapIndexed { index, step -> "  ${index + 1}. ${ended(step)}" }
+
+    /** [step] with the full stop it ends in, unless it was cut. */
+    private fun ended(step: String): String = if (step.endsWith("...")) step else "$step."
+
+    /** [faults] as a history is named, with what the commits among them did. */
+    private fun named(faults: List<PlannedFault>): String = faults.joinToString(" + ") { "$it" + commits["${it.event}#${it.nth}"]?.let { did -> did.substring(did.indexOf(" ")) }.orEmpty() }
 
     private fun id(result: HistoryResult): String = if (result.faults.isEmpty()) "no fault" else result.faults.joinToString(" + ")
 
@@ -505,5 +577,7 @@ internal class WriteSearch<A>(
         const val OTHER_ORDERS = "Other orders of calls: searchMoves."
         const val COMMIT_NOT_PLAYED = "a commit through stopping(...) that fails or whose answer is lost"
         const val SHOWN = 8
+        val answered = Regex(", which (returns|throws) .*")
+        val stops = setOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StopAfterAnswer, FaultKind.StopInFlight)
     }
 }

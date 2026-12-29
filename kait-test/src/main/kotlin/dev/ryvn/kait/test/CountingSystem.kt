@@ -3,6 +3,7 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.awaitCancellation
 import java.io.IOException
+import java.sql.SQLException
 import java.util.concurrent.Callable
 import javax.sql.DataSource
 
@@ -160,9 +161,9 @@ public class CountingSystem {
         CountedDatabase(source, countedRows(source, rows), commits, watch?.running, every = false).dataSource()
 
     /** [source] for [process], which stops before and after each commit, with the committed [rows] counted as [database] does. */
-    internal fun stopping(source: DataSource, rows: String?, process: ProcessLife): DataSource {
+    internal fun stopping(source: DataSource, rows: String?, name: String?, process: ProcessLife): DataSource {
         watch?.stopsAtEveryCommit()
-        return CountedDatabase(source, rows?.let { countedRows(source, it) }, commits, process, every = true).dataSource()
+        return CountedDatabase(source, rows?.let { countedRows(source, it) }, commits, process, every = true, name).dataSource()
     }
 
     /** Whether rows of a database are counted here. */
@@ -178,9 +179,13 @@ public class CountingSystem {
             keys.forEach { effect(it, "committed") }
         }
 
-        override fun stopPoint(carryOut: () -> List<String>) {
-            watch?.commits?.let { return it.stopPoint(carryOut) }
+        override fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>) {
+            watch?.commits?.let { return it.stopPoint(work, database, carryOut) }
             carryOut().forEach { effect(it, "committed") }
+        }
+
+        override fun refused(sql: String?, error: SQLException) {
+            watch?.commits?.refused(sql, error)
         }
     }
 

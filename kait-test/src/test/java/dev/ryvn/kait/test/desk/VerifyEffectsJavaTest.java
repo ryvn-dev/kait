@@ -79,7 +79,7 @@ class VerifyEffectsJavaTest {
         var search = VerifyEffects.of(process -> new FrankDesk(database(process))).call("cancel", desk -> desk.cancel("b1"));
         assertContains(
             found(search),
-            "\nIf both answers are true, say so in the scenario: " +
+            "\nOnly if both answers are true, say so in the scenario, and the search takes them for the same: " +
                 ".sameAnswer(\"cancel\", (first, repeat) -> repeat.equals(\"Booking b1 was already cancelled.\"))\n");
         var pass = passed(VerifyEffects.of(process -> new FrankDesk(database(process)))
             .call("cancel", desk -> desk.cancel("b1"))

@@ -71,7 +71,8 @@ What to do: The application took "not found" for "did not happen" while the firs
 at startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, [...]
 Add  replay = listOf("late@act#1")  to verifyWrites(...) and leave it there: it runs first, and the search goes on
 after it.
-To run it alone, change no code: KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "<this test>"
+To run it alone, change no code: KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest.no
+payout is made twice"
 The history, late@act#1:
   1. The caller calls "request".
   2. Run "p1" stores a request for a person's approval of step "tool-call:0:0".
@@ -182,8 +183,11 @@ event. Then the test fails and says so.
 **To run one history alone**, change no code. Set the environment variable `KAIT_VERIFY_REPLAY` for one run of the test:
 
 ```bash
-KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest"
+KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest" # with Gradle
+KAIT_VERIFY_REPLAY="late@act#1" ./mvnw test -Dtest="PayoutsTest"              # with Maven
 ```
+
+The report prints this command with the name of the test, for the build it finds in the folder the test runs in.
 
 Only that history runs then, whatever `replay`, `budget` and the kept files say, and its steps are printed even when it
 passes. Several go with commas between them. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was searched".
@@ -254,7 +258,7 @@ verifyWrites: a promise of this application got looser: a person has to approve 
     agent payouts  tool pay  approval  always -> conditional
 What to do: undo the change of the code, unless somebody decided it. Then accept it with the reason, which the file
 keeps for the review:
-  KAIT_VERIFY_ACCEPT="<who decided this, and why>" ./gradlew test --rerun --tests "<this test>"
+  KAIT_VERIFY_ACCEPT="<who decided this, and why>" ./gradlew test --rerun --tests "PayoutsTest.no payout is made twice"
 That writes src/test/resources/kait/payouts/promises.txt; commit it with the change of the code.
 ```
 
@@ -495,9 +499,11 @@ class BookingDeskTest {
 
 The search stops the process just before each commit, right after it, and after each `call` that was answered. Then it
 builds the service again on the same database, and a caller who got no answer asks again. After a stop the database holds
-what was committed and nothing else: what was open is rolled back, and the stopped code gets an exception from every
-connection it still has. A framework that catches this exception, wraps it, or makes a text for a model of it changes
-nothing: the search knows that it stopped the process, and nobody is told what the stopped process says.
+what was committed and nothing else: what was open is rolled back, and the stopped code gets an `SQLException` from every
+connection it still has, as after a lost connection. So a pool and a transaction manager clean up as they do then, and the
+next process finds no transaction of the last one on its thread. A framework that catches this exception, wraps it, or
+makes a text for a model of it changes nothing: the search knows that it stopped the process, and nobody is told what the
+stopped process says.
 
 **What it finds.** The first answer of a call has to be the one it gives without a stop. Three faults it shows:
 
@@ -512,26 +518,37 @@ The report for the first of them:
 ```text
 verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. This is a rule of
 Kait. Replay it with replay = listOf("stop-after@commit#1")
-Found: The process stopped right after commit#1. After that "cancel" was refused to the end, 8 days later, with
-NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
+Found: The process stopped right after commit#1 (DELETE FROM bookings). After that "cancel" was refused to the end,
+8 days later, with NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
 Told at last: "cancel" was refused with NoSuchElementException: there is no booking b1.
 What to do: What the call did was committed before its answer got out, and the repeat does not know that it was
 done. Store what was done where the repeat finds it, such as a status in place of a deleted row, [...]
 [...]
 The history, stop-after@commit#1:
   1. The caller calls "cancel".
-  2. The database carries out commit#1.
+  2. The database carries out commit#1 (DELETE FROM bookings).
   3. The process stops right after commit#1 [stop-after@commit#1].
   4. A new process starts.
   5. The caller calls "cancel" again.
-  6. The database carries out commit#2.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
   7. "cancel" throws NoSuchElementException: there is no booking b1.
   [...]
   14. 10m, then 1h, then 1d, then 7d pass, and each time the same happens.
 ```
 
+**What to do** depends on what was committed when the process stopped, and the report says which of these it was:
+
+| Committed | The repeat | What to do |
+|---|---|---|
+| all that the call does | does not know that it was done | Store what was done where the repeat finds it, in the same transaction, and answer from there. |
+| only a part, such as a mark that the work has begun | is turned away, and the work is never done | Commit both in one transaction, or let the start of the application or a time limit take the mark back. |
+| nothing | went another way all the same | Look for what outlived the stop: a static field, a file, another system. |
+
 **What counts as a commit:** `commit()`; a statement or a batch in auto-commit mode, unless it only reads; `setAutoCommit(true)`
-after a statement; and `COMMIT` as a statement.
+after a statement; and `COMMIT` as a statement. The commits are counted, and beside its number each has what it did, by the
+verb and the table: `commit#3 (INSERT INTO bookings, UPDATE rooms)`. No value of a statement is printed. A transaction that
+wrote nothing is `(only reads)`, and a change that met no row says `: 0 rows`. For a service with two databases give each a
+name, `stopping(kept { newDatabase() }, rows = null, name = "payments")`, and it is `commit#3 in payments (...)`.
 
 **Your own rules** over the rows go into `invariant`. It runs at the end of every history on the service that runs then, so
 what it keeps only in memory counts too. To count a row for each write in `system.effects`, name the query that returns
@@ -552,8 +569,10 @@ answer and asks again; two callers at once. Not rebuilt by app { }: static field
 An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
 
 **Another answer that is as true.** A desk may tell a guest who asks again "Booking b1 was already cancelled." The search
-cannot know that this is true, so it reports it, and the finding ends with the line that accepts it. Put that line into the
-scenario only when both answers are true:
+cannot know that this is true, so it reports it, and under the history stands the line that accepts it. Put that line into
+the scenario only when both answers are true. The report leaves it out when it knows better: when the work was not done, when
+the call only deletes, which leaves nothing to know it by, or when the answer passes on what the database said as it refused
+the repeat:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#same-answer -->
 ```kotlin
@@ -676,8 +695,10 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 | The message says | What to do |
 |---|---|
 | there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. |
-| the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean. |
-| the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. |
+| the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean, or below its pool as the JDBC driver where JTA commits below that bean. |
+| the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. A proxy of a container may be the same each time, when the object behind it is new. |
+| a call throws without any fault | The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it. |
+| the scenario does not go the same way each time | The report has the first answer and the first step that differ, side by side. Look for a random choice, or for something that an earlier history left behind: an open transaction, a static field, work that goes on after an answer. |
 | after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
 
 An `OutOfMemoryError`, a `LinkageError` and any other error after which the JVM may not go on end the test as they are. Every
@@ -840,8 +861,11 @@ wrong.
 ## What it cannot show
 
 - The search tries no more than two faults at once, and no pairs beyond the budget. The report counts what it left out.
-- It does not really kill the process. The stopped code still unwinds here, so its `finally` blocks run. Keep one test
-  that kills a process.
+- It does not really kill the process. The stopped code still unwinds here, so its `finally` and `catch` blocks run. They
+  no longer reach the database or a wrapped call. Keep one test that kills a process.
+- When the process stops on another thread than the one of the call, such as that of a server, nobody may answer the client
+  in the call. After a second the search interrupts it. A client that no interrupt reaches, such as one that reads from a
+  plain socket, waits until its own time limit, and the report says how long. Give it a short one.
 - It does not run two processes, or two calls, at the same time. One call runs after the other.
 - It makes no outside call that takes effect after the lease of its write, so it does not notice a recovery that believes
   "not found" too soon after the lease. Yours has to add the time the outside system takes.

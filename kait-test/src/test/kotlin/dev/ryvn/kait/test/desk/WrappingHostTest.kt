@@ -95,7 +95,7 @@ class WrappingHostTest {
                 """
                 The history, stop-after@commit#1:
                   1. The caller calls "chat".
-                  2. The database carries out commit#1.
+                  2. The database carries out commit#1 (UPDATE bookings).
                   3. The process stops right after commit#1 [stop-after@commit#1].
                   4. A new process starts.
                   5. The caller calls "chat" again.
@@ -120,6 +120,7 @@ class WrappingHostTest {
             search({ WrappingHost(OnToolFailure.TellTheModel, DeletingDesk(database())::cancel) }) { call("chat") { it.chat("Please cancel b1") } }
         }.message.orEmpty()
         assertContains(told, "After that \"chat\" was told \"Sorry, I could not do that.\". Without a stop it is told \"Done: cancelled.\"")
+        assertFalse("both answers are true" in told, "a deleted row leaves nothing to know it by: $told")
     }
 
     @Test

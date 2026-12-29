@@ -1,6 +1,7 @@
 package dev.ryvn.kait.test
 
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Duration
 
 /**
  * What [verifyWrites] lets go wrong; [id] is its name in a history, [says] its line in the report, and [ofEffects] the line in
@@ -58,8 +59,8 @@ internal class Candidate(val fault: PlannedFault, val position: Int, val sameAsB
  * One rule that a history broke. [advice] says what usually causes it and what to do; [after] counts the steps until
  * then; the report shows the rule with the lowest [rank] first.
  */
-internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int) {
-    /** How the test says that what was found is no fault; null when it cannot. */
+internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int, val cause: Throwable? = null) {
+    /** How the test says that what was found is no fault; null when what is known of it says that it is one. */
     var accept: String? = null
 }
 
@@ -112,10 +113,22 @@ internal class HistoryResult(
     val told: String = "",
     /** Whether the application asked for a database through `stopping`. */
     val gotDatabase: Boolean = false,
-    /** The application at the end. */
+    /** The application at the end, or what stands behind it when a container gave a proxy. */
     val app: Any? = null,
     /** The calls that a stop gave another answer, which the scenario says is the same. */
     val calledTheSame: Set<String> = emptySet(),
+    /** What each call committed, or did through a wrapped call, by verb and table, in order. */
+    val work: Map<String, List<Done>> = emptyMap(),
+    /** The commits of the history by their events, such as `commit#1`, with what each did. */
+    val commits: Map<String, String> = emptyMap(),
+    /** What the callers were told, call by call in order, as far as a process answered them. */
+    val heard: List<String> = emptyList(),
+    /** Whether the proxy that a container gave does not say what is behind it, so that nobody knows whether that is new. */
+    val behindUnknown: Boolean = false,
+    /** The exception that [misuse] tells of. */
+    val misuseCause: Throwable? = null,
+    /** The longest time that a call waited for a process that had stopped on another thread, when it could not be ended. */
+    val waitedInVain: WaitInVain? = null,
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)
@@ -123,3 +136,9 @@ internal class HistoryResult(
     /** The [nth] run that the call named [call] started, which is the same run in two histories whatever its id is. */
     data class RunPlace(val call: String, val nth: Int)
 }
+
+/** A [change] that a call made, by verb and table, and how a report shows where: the commit it was in. */
+internal class Done(val change: String, val shown: String)
+
+/** The call named [call] waited [time] for an answer after the process had stopped on the thread [thread]. */
+internal class WaitInVain(val call: String, val time: Duration, val thread: String)

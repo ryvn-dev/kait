@@ -138,7 +138,7 @@ internal suspend fun <A> searchHistories(
     val folder = plan.keep?.let { KeptFolder(it, plan.entry, keeping) }
     folder?.usedBy(plan.inShort)
     val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null, folder = folder).run()
-    if (report.failed) throw AssertionError(report.text)
+    if (report.failed) throw AssertionError(report.text, report.cause)
     print(report.text)
     plan.baseline?.let { print(checkBaseline(it, mode ?: baselineMode(System.getenv(BASELINE_VARIABLE)), report.searched!!)) }
     folder?.let { print(it.check(report.searched!!)) }

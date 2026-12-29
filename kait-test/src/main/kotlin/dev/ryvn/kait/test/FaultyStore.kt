@@ -56,6 +56,7 @@ public enum class StorePoint {
  * The process of a [FaultyStore] stopped here. It is a [VirtualMachineError] so that nothing handles it as a failure of
  * the store or of a tool: Kait passes such an error on at once, without a retry, a tool result or an `afterAgent` hook,
  * and `catch (e: Exception)` does not see it. Expect it with `assertFailsWith<ProcessStopped> { agent.start(...) }`.
+ * Only a database from [HostProcess.stopping] throws an SQLException, with this as its cause.
  */
 @ExperimentalKaitApi
 public class ProcessStopped internal constructor(message: String) : VirtualMachineError(message)

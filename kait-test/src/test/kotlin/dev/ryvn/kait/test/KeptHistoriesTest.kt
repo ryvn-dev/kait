@@ -253,7 +253,7 @@ class KeptHistoriesTest {
               looser: nobody has to approve "refund" any more
                 line $line of $promises:  agent payouts  tool refund  approval  always -> none
             What to do: undo the change of the code, unless somebody decided it. Then accept it with the reason, which the file keeps for the review:
-              KAIT_VERIFY_ACCEPT="<who decided this, and why>" ./gradlew test --rerun --tests "<this test>"
+              KAIT_VERIFY_ACCEPT="<who decided this, and why>" ./gradlew -p kait-test test --rerun --tests "KeptHistoriesTest.an approval that is gone fails, says so in words with the line, and is accepted only with a reason"
             That writes $promises; commit it with the change of the code.
             """.trimIndent(),
             message,
@@ -297,7 +297,7 @@ class KeptHistoriesTest {
 
         val message = failure { search { refunding() } }
         assertContains(message.lines().first(), "verifyWrites: a promise of this application changed: a person has to approve every call of \"refund\" now.")
-        assertContains(message, "KAIT_VERIFY_ACCEPT=yes ./gradlew test")
+        assertContains(message, "KAIT_VERIFY_ACCEPT=yes ./gradlew -p kait-test test --rerun --tests \"KeptHistoriesTest.a promise that gets tighter fails too, and needs no reason\"")
         search(here("yes")) { refunding() }
 
         assertFalse("accepted 2026" in promises.readText())

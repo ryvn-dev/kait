@@ -179,8 +179,8 @@ class VerifyEffectsTest {
         )
         assertContains(
             report,
-            "answer from there.\nIf both answers are true, say so in the scenario: " +
-                "sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }\nAdd  replay = ",
+            "  7. \"cancel\" returns \"Booking b1 was already cancelled.\".\nOnly if both answers are true, say so in the scenario, and the search takes them " +
+                "for the same: sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }\nSearched: ",
         )
     }
 
@@ -216,7 +216,7 @@ class VerifyEffectsTest {
             sameAnswer("cancel") { _, _ -> true }
         }
         assertFound(refused, stopRule, "stop-after@commit#1")
-        assertFalse("If both answers are true" in refused, refused)
+        assertFalse("both answers are true" in refused, refused)
         val twice = found({ RefundDesk(database(), payments()) }) {
             call("refund") { it.refund("o1", 50) }
             sameAnswer("refund") { _, _ -> true }
@@ -232,7 +232,7 @@ class VerifyEffectsTest {
             invariant("a confirmed cancellation holds") { assertEquals("cancelled", it.status("b1")) }
         }
         assertContains(report, "After that \"look\" was told \"booked\".")
-        assertFalse("If both answers are true" in report, report)
+        assertFalse("both answers are true" in report, report)
     }
 
     @Test
@@ -414,7 +414,8 @@ class VerifyEffectsTest {
         assertEquals(
             "verifyEffects cannot search: the database that stopping(...) gave saw no commit, so there is no point to stop at. The service most likely " +
                 "uses another DataSource: give it what stopping(...) returns, not the one you passed in; in a framework put it in place of the " +
-                "DataSource bean. If it has the right one, let a call of the scenario change something in it, or leave stopping(...) out.",
+                "DataSource bean, or, where JTA commits below that bean, below its pool as the JDBC driver. If it has the right one, let a call of the " +
+                "scenario change something in it, or leave stopping(...) out.",
             report,
         )
     }

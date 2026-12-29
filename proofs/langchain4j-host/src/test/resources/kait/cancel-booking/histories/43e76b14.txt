@@ -4,9 +4,9 @@ verifyEffects  stop-after@commit#1
 
 The history, stop-after@commit#1:
   1. The caller calls "cancel".
-  2. The database carries out commit#1.
+  2. The database carries out commit#1 (DELETE FROM bookings).
   3. The process stops right after commit#1 [stop-after@commit#1].
   4. A new process starts.
   5. The caller calls "cancel" again.
-  6. The database carries out commit#2.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
   7. "cancel" returns "There is no booking b1.".

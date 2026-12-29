@@ -45,7 +45,7 @@ class FrankDeskTest {
         }.message.orEmpty()
         assertContains(
             report,
-            "If both answers are true, say so in the scenario: " +
+            "Only if both answers are true, say so in the scenario, and the search takes them for the same: " +
                 "sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }",
         )
         // region same-answer
