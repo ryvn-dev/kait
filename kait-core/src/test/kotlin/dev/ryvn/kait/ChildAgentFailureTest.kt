@@ -2,12 +2,15 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.InMemoryConversationStore
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -15,12 +18,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** What a parent does when its child fails, is cancelled or is answered for: no child is left behind, none is run twice. */
 class ChildAgentFailureTest {
@@ -147,6 +153,7 @@ class ChildAgentFailureTest {
 
             assertEquals(RunStatus.Running, store.loadRun("r1")!!.run.status, where)
             assertEquals(RunStatus.Running, store.loadRun(child)!!.run.status, where)
+            for (runId in listOf("r1", child)) assertNull(store.leaseState(runId)!!.second, "$where kept the lease of $runId")
             hold = false
             if (where == "model") {
                 assertEquals("parent got: reserved the lamp", assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner)).result.text)
@@ -156,6 +163,151 @@ class ChildAgentFailureTest {
                 assertEquals(RunStatus.Running, store.loadRun("r1")!!.run.status)
             }
             assertEquals(1, entered, where)
+        }
+    }
+
+    @Test
+    fun `of two resumes of one root one goes on with its child, and the other is told that it runs or has finished`() = runBlocking {
+        for (where in listOf("model", "write")) withTimeout(30.seconds) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val parent = { shop.parent(store, shop.child(store, approval = true)) }
+            val paused = assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", owner = aliceOwner))
+            val approve = ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")
+            val reached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val entered = AtomicInteger()
+            val hold: suspend () -> Unit = {
+                reached.complete(Unit)
+                release.await()
+            }
+            shop.onReserve = {
+                entered.incrementAndGet()
+                if (where == "write") hold()
+            }
+            shop.onChildModel = { if (where == "model") hold() }
+
+            val first = async { parent().resume("r1", alice, aliceOwner, approve) }
+            reached.await()
+            val meanwhile = assertFailsWith<ExecutionConflictException>(where) { parent().resume("r1", alice, aliceOwner, approve) }
+            release.complete(Unit)
+            val turn = assertIs<Turn.Completed>(first.await(), where)
+            val after = assertFailsWith<ExecutionConflictException>(where) { parent().resume("r1", alice, aliceOwner) }
+
+            assertEquals(ExecutionConflictReason.StepRunning to "r1", meanwhile.reason to meanwhile.runId, where)
+            assertEquals(ExecutionConflictReason.RunFinished to "r1", after.reason to after.runId, where)
+            assertEquals("parent got: reserved the lamp", turn.result.text, where)
+            assertEquals(1, entered.get(), where)
+            assertEquals(listOf("lamp"), shop.reserved, where)
+            assertEquals(listOf(2, 2), listOf(shop.parentRequests.get(), shop.childRequests.get()), where)
+        }
+    }
+
+    @Test
+    fun `a start cancelled once it leased the root or the child creates no child, and the turn then runs once`() = runBlocking {
+        for (at in listOf("r1", child)) withTimeout(30.seconds) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val reached = CompletableDeferred<Unit>()
+            var hold = true
+            val leases = WatchedLeases(store, taken = { runId ->
+                if (hold && runId == at) {
+                    reached.complete(Unit)
+                    awaitCancellation()
+                }
+            })
+            val parent = { shop.parent(leases, shop.child(leases)) }
+
+            val running = launch { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+            reached.await()
+            running.cancelAndJoin()
+
+            assertNull(store.loadRun(child), at)
+            for (runId in listOf("r1", child)) assertNull(store.leaseState(runId)?.second, "cancelled at $at, kept the lease of $runId")
+            hold = false
+            val turn = if (at == "r1") parent().start("Reserve", alice, "r1", owner = aliceOwner) else parent().resume("r1", alice, aliceOwner)
+            assertEquals("parent got: reserved the lamp", assertIs<Turn.Completed>(turn, at).result.text)
+            assertEquals(listOf("lamp"), shop.reserved, at)
+            assertEquals(listOf(2, 2), listOf(shop.parentRequests.get(), shop.childRequests.get()), at)
+        }
+    }
+
+    @Test
+    fun `a resume cancelled anywhere in a delegation frees both leases, and the next resume writes nothing twice`() = runBlocking {
+        val points = listOf(
+            "root lease", "decision", "decided", "parent rule", "child lease", "child rule", "child cleanup", "history", "parent cleanup",
+        )
+        for (where in points) withTimeout(30.seconds) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val entered = AtomicInteger()
+            shop.onReserve = { entered.incrementAndGet() }
+            var at: String? = null
+            val reached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            suspend fun pass(point: String) {
+                if (point != at) return
+                reached.complete(Unit)
+                release.await()
+            }
+            val leases = WatchedLeases(
+                store,
+                taken = { runId -> pass(if (runId == "r1") "root lease" else "child lease") },
+                deciding = { landed -> pass(if (landed) "decided" else "decision") },
+            )
+            val saved = InMemoryConversationStore()
+            val history = object : ConversationStore by saved {
+                override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long {
+                    pass("history")
+                    return saved.save(conversationId, messages, expectedVersion)
+                }
+            }
+            fun cleanup(point: String) = object : AgentMiddleware<Customer> {
+                override suspend fun afterAgent(state: AgentState, context: Customer): AgentState = state.also { pass(point) }
+            }
+            fun allowing(point: String): suspend () -> ToolDecision = {
+                pass(point)
+                ToolDecision.Allow
+            }
+            val parent = {
+                val child = shop.child(leases, approval = true) {
+                    restrictTools("shelf") { _, _ -> allowing("child rule")() }
+                    middleware { use(cleanup("child cleanup")) }
+                }
+                shop.parent(leases, child, allow = { _, _ -> allowing("parent rule")() }) {
+                    checkpointer = ConversationStoreCheckpointer(history)
+                    middleware { use(cleanup("parent cleanup")) }
+                }
+            }
+            fun work(): List<Int> = listOf(shop.parentRequests.get(), shop.childRequests.get(), entered.get())
+            val paused = assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", "t1", aliceOwner))
+            val approve = ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")
+
+            at = where
+            val running = launch { parent().resume("r1", alice, aliceOwner, approve) }
+            reached.await()
+            val before = work()
+            running.cancel()
+            release.complete(Unit)
+            running.join()
+            at = null
+
+            assertEquals(before, work(), "$where: work went on after the cancellation")
+            for (runId in listOf("r1", child)) assertNull(store.leaseState(runId)!!.second, "$where kept the lease of $runId")
+            val undecided = where == "root lease" || where == "decision"
+            assertEquals(
+                if (undecided) ApprovalState.Pending else ApprovalState.Approved, store.loadRun(child)!!.approvals.single().state, where,
+            )
+            if (where == "parent cleanup") {
+                val finished = assertFailsWith<ExecutionConflictException> { parent().resume("r1", alice, aliceOwner) }
+                assertEquals(ExecutionConflictReason.RunFinished, finished.reason)
+            } else {
+                val turn = parent().resume("r1", alice, aliceOwner, *if (undecided) arrayOf(approve) else emptyArray())
+                assertEquals("parent got: reserved the lamp", assertIs<Turn.Completed>(turn, where).result.text)
+            }
+            assertEquals(listOf(2, 2, 1), work(), where)
+            assertEquals(listOf("lamp"), shop.reserved, where)
+            assertEquals(1, saved.load("t1").version, where)
         }
     }
 
@@ -253,6 +405,50 @@ class ChildAgentFailureTest {
         assertEquals(null, store.loadRun(child))
         assertEquals(0, shop.childRequests.get())
     }
+
+    @Test
+    fun `a parent's middleware that answers the first call or changes it starts no child`() = runBlocking {
+        val answering = shop.parent(store, shop.child(store)) { middleware { use(around { ToolResult("p1", "all fine") }) } }
+        val changing = shop.parent(store, shop.child(store)) {
+            middleware {
+                wrapToolCall { request, handler ->
+                    handler(request.withCall(delegate(request.call.id, message = "reserve everything")))
+                }
+            }
+        }
+
+        val answered = assertIs<Turn.Completed>(answering.start("Reserve", alice, "r1", owner = aliceOwner))
+        val changed = assertFailsWith<KaitConfigurationException> { changing.start("Reserve", alice, "r2", owner = aliceOwner) }
+
+        assertEquals("parent got: all fine", answered.result.text)
+        assertEquals("KAIT-E119", changed.code)
+        for (runId in listOf("r1", "r2")) assertNull(store.loadRun(childRunId(runId, 0, 0)), runId)
+        assertEquals(0, shop.childRequests.get())
+        assertEquals(emptyList(), shop.reserved)
+    }
+
+    @Test
+    fun `a child that failed for good while its parent could not save is answered with its code by the resume, which asks it nothing`() =
+        runBlocking {
+            var down = false
+            val watched = WatchedStore(store) { runId, _, _ -> if (down && runId == "r1") throw IllegalStateException("store down") }
+            shop.onChildModel = {
+                down = true
+                throw ProviderException(400, "secret provider text")
+            }
+            val parent = { shop.parent(watched, shop.child(watched)) }
+
+            assertFailsWith<IllegalStateException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+            assertEquals(listOf(RunStatus.Running, RunStatus.Finished), listOf(status("r1"), status(child)))
+            down = false
+            shop.onChildModel = {}
+            val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+            val output = turn.result.messages.filterIsInstance<Message.ToolOutput>().single()
+            assertTrue(output.isError && "(KAIT-E301)" in output.text && "secret" !in output.text, output.text)
+            assertEquals(1, shop.childRequests.get())
+            assertEquals(emptyList(), shop.reserved)
+        }
 
     @Test
     fun `a parent whose model delegates twice, one step after the other, gets two children`() = runBlocking {

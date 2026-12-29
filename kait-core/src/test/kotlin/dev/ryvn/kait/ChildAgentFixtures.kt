@@ -147,6 +147,41 @@ internal class WatchedStore(
 }
 
 /**
+ * [store] as a worker sees it that runs [taken] first under each run lease it takes, [givenUp] once it gave the lease up,
+ * and [deciding] before a decision is recorded and again after it landed.
+ */
+internal class WatchedLeases(
+    val store: InMemoryExecutionStore,
+    val taken: suspend (runId: String) -> Unit = {},
+    val givenUp: (runId: String) -> Unit = {},
+    val deciding: suspend (landed: Boolean) -> Unit = {},
+) : RunLeases by store {
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T {
+        var held = false
+        return try {
+            store.withRunLease(runId) {
+                held = true
+                taken(runId)
+                block()
+            }
+        } finally {
+            if (held) givenUp(runId)
+        }
+    }
+
+    override suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
+    ): ApprovalRecord? {
+        deciding(false)
+        return store.decideApproval(runId, approvalId, approved, decidedBy, approvers).also { deciding(true) }
+    }
+}
+
+/**
  * [store] with a cut: once its [cutAt]th write committed, [job] is cancelled at that point, as a process that stops
  * right after the write; the next worker then resumes from what was written.
  */
