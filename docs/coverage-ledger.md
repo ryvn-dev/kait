@@ -794,6 +794,10 @@ fails when this list and the annotations in the tree differ.
 - `RetryVetoTest.kt`:
   `veto - a tool attempt that ended because its thread was interrupted is not retried`.
   An `InterruptedException` is retried like any other failure of a handler.
+- `NextActionOrderTest.kt` (`examples/doc-snippets`):
+  `of an uncertain write and a live lease the record names the one the page puts first` and
+  `of a finished run and a live lease the record names the one the page puts first`.
+  `docs/durable-steps.md` lists the answers of `next` in another order than the record gives them.
 
 ### Skipped on every machine
 
