@@ -23,4 +23,14 @@ dependencies {
     implementation(project(":kait-core"))
     implementation(project(":kait-openai"))
     implementation(libs.ktor.client.cio)
+
+    testImplementation(libs.kotlin.test.junit5)
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
 }

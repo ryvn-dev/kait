@@ -75,7 +75,7 @@ Run one from the repository root:
 ./gradlew :examples:ktor-chat:test
 ```
 
-`live-test` runs a real endpoint through invoke, streaming, tool calls and structured output; see
+`live-test` runs a real endpoint through invoke, streaming, tool calls, structured output, a picture and a PDF; see
 [Models](../docs/guide/models.md#check-your-endpoint).
 
 ## Using an example in your own project

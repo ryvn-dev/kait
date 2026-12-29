@@ -11,6 +11,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.http.Url
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import kotlin.system.exitProcess
 
 @Serializable
 data class WeatherInput(val city: String)
@@ -19,6 +20,7 @@ data class WeatherInput(val city: String)
 data class Sentiment(val label: String, val score: Double)
 
 fun main() = runBlocking {
+    val steps = stepsIn(System.getenv("KAIT_LIVE_STEPS"))
     val apiKey = ApiKey.fromEnv() ?: error("OPENAI_API_KEY is not set.")
     val modelId = System.getenv("KAIT_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna"
     val baseUrl = System.getenv("OPENAI_BASE_URL")?.takeIf { it.isNotBlank() }
@@ -58,6 +60,7 @@ fun main() = runBlocking {
     println("API: $api")
     println("Base URL: $baseUrl")
     println("Proxy: ${if (proxy != null) "configured" else "none"}")
+    println("Steps: ${steps.sorted().joinToString()}")
     println()
 
     val agent = createAgent {
@@ -70,39 +73,57 @@ fun main() = runBlocking {
         }
     }
 
-    println("== 1. Simple invoke ==")
-    val simple = agent.invoke("Explain Kotlin coroutines in one sentence.")
-    println(simple.text)
-    println("usage: ${simple.usage}, finish: ${simple.finishReason}")
-    println()
-
-    println("== 2. Streaming ==")
-    agent.stream("Write a haiku about Kotlin.").collect { event ->
-        when (event) {
-            is AgentEvent.Token -> print(event.text)
-            is AgentEvent.ToolStarted -> println("\n[calling ${event.name}]")
-            is AgentEvent.ToolFinished -> println("[tool result: ${event.result}]")
-            is AgentEvent.Completed ->
-                println("\nusage: ${event.usage}, finish: ${event.finishReason}")
-            else -> Unit
-        }
+    if (1 in steps) {
+        println("== 1. Simple invoke ==")
+        val simple = agent.invoke("Explain Kotlin coroutines in one sentence.")
+        println(simple.text)
+        println("usage: ${simple.usage}, finish: ${simple.finishReason}")
+        println()
     }
-    println()
 
-    println("== 3. Tool calling ==")
-    val weather = agent.invoke("What's the weather in Taipei right now?")
-    println(weather.text)
-    println("usage: ${weather.usage}, finish: ${weather.finishReason}")
-    println()
+    if (2 in steps) {
+        println("== 2. Streaming ==")
+        agent.stream("Write a haiku about Kotlin.").collect { event ->
+            when (event) {
+                is AgentEvent.Token -> print(event.text)
+                is AgentEvent.ToolStarted -> println("\n[calling ${event.name}]")
+                is AgentEvent.ToolFinished -> println("[tool result: ${event.result}]")
+                is AgentEvent.Completed ->
+                    println("\nusage: ${event.usage}, finish: ${event.finishReason}")
+                else -> Unit
+            }
+        }
+        println()
+    }
 
-    println("== 4. Structured output ==")
-    val sentiment = agent.invoke<Sentiment>(
-        "Classify the sentiment of: 'Kotlin makes me happy'. " +
-            "label is one of positive/negative/neutral, score is 0.0 to 1.0.",
-    )
-    println(sentiment)
-    println()
+    if (3 in steps) {
+        println("== 3. Tool calling ==")
+        val weather = agent.invoke("What's the weather in Taipei right now?")
+        println(weather.text)
+        println("usage: ${weather.usage}, finish: ${weather.finishReason}")
+        println()
+    }
 
-    println("Live test finished.")
+    if (4 in steps) {
+        println("== 4. Structured output ==")
+        val sentiment = agent.invoke<Sentiment>(
+            "Classify the sentiment of: 'Kotlin makes me happy'. " +
+                "label is one of positive/negative/neutral, score is 0.0 to 1.0.",
+        )
+        println(sentiment)
+        println()
+    }
+
+    val ends = fileSteps().filterKeys { it in steps }.map { (number, step) ->
+        println("== $number. ${step.title} ==")
+        runFileStep(agent, step).also { println() }
+    }
+
     httpClient.close()
+    fun count(end: FileStepEnd): Int = ends.count { it == end }
+    println(
+        "Live test finished. Steps with a file: ${count(FileStepEnd.Ok)} ok, ${count(FileStepEnd.Mismatch)} mismatched, " +
+            "${count(FileStepEnd.Failed)} failed, ${count(FileStepEnd.Skipped)} skipped.",
+    )
+    if (ends.any { it == FileStepEnd.Mismatch || it == FileStepEnd.Failed }) exitProcess(1)
 }

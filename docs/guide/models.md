@@ -207,14 +207,16 @@ in `use { }`. It closes only a client Kait created.
 
 ## Check your endpoint
 
-`examples/live-test` runs invoke, streaming, tool calling, and structured output against a real endpoint. Run it from a
-clone of this repository:
+`examples/live-test` runs invoke, streaming, tool calling, structured output, a picture and a PDF against a real endpoint.
+Run it from a clone of this repository:
 
 ```bash
 OPENAI_API_KEY=... ./gradlew :examples:live-test:run
 ```
 
 It reads `KAIT_MODEL` (default `gpt-6-luna`), `KAIT_API` (`chat` by default, or `responses`), `OPENAI_BASE_URL`, and
-`HTTPS_PROXY` from the environment. The same probe runs against either API.
+`HTTPS_PROXY` from the environment. The same probe runs against either API. `KAIT_LIVE_STEPS=5,6` runs only the steps
+with those numbers: 1 to 4 are the calls without a file, 5 is the picture and 6 the PDF. The program ends with a non-zero
+exit code when the answer about a file does not have the expected word or its call fails.
 
 A failing call names its `KAIT-E` code. For what each means and what to do, see the [error reference](../errors.md).
