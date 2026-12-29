@@ -45,7 +45,8 @@ on the tool:
   KAIT-E113.
 - A write retries it only under `Transient`, with the same idempotency key, arguments and operation.
 - Any other write that runs over ends as `UnknownToolOutcomeException` (KAIT-E123) with the timeout as its cause, because
-  it may have landed. It is never run again, and in a durable turn it leaves its step started.
+  it may have landed. Kait does not run it again on its own; the model can still ask for it again
+  ([when a write can run twice](#when-a-write-can-run-twice)). In a durable turn it leaves its step started.
 
 The run's `timeout`, cancelling the caller and a lost lease end the call as they would without the bound, even when they
 come at the same instant. A timeout the handler runs into itself stays the tool's own failure.
@@ -945,16 +946,19 @@ of the key Kait hands it, in a run the operation id, as `sha256:<hex>` in the `t
 the server. That is a Kait convention, not part of MCP, so the server tells a repeated call from a new one only if it
 reads that key, as a tool exported with `kaitTools` does.
 
-A write tool runs more than once in these cases:
+A write can be made more than once in these cases:
 
 | Case | What runs again | `WriteRepeat.NewWrite` key on the repeat | Key function's key on the repeat |
 |---|---|---|---|
 | The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again | the handler, at a later model step | new: the step changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy needs a key function (KAIT-E209) | the same on every attempt |
+| The HTTP client in your handler sends a request again by itself, as some do after a connection failure | the request, inside one run of the handler: Kait does not see it | the same, if the request carries it | the same, if the request carries it |
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
 | A plain `tools.call(...)` in an experimental run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
 | A reconciler records a result for a Started (experimental) durable step whose owner is still running it, and the work is run again after that record (`SqliteLiveOwnerReconcileTest`) | the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it | new: a new step version gets a new operation id | the same, when derived from the same input: the other system deduplicates |
+
+Turn off such repeats of the HTTP client for writes, or send the key in a form that the other system honours.
 
 A write that completed is not reported as failed, so the model is not invited to repeat it. `toolOutputLimitMiddleware`
 keeps a completed write successful whatever the size of its output, with a notice that says the write happened
