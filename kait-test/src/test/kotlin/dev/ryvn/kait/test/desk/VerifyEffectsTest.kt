@@ -119,7 +119,7 @@ class VerifyEffectsTest {
         assertFalse("lease" in report, report)
 
         val pass = search({ RefundDesk(database(), payments()) }, keyLifetime = 24.hours) { call("refund") { it.refund("o1", 50) } }
-        assertContains(pass, " x lost: a wrapped call takes effect and its answer is lost")
+        assertContains(pass, " x lost: a commit or a wrapped call takes effect and its answer is lost")
     }
 
     @Test
@@ -191,7 +191,7 @@ class VerifyEffectsTest {
             sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
         }
         assertContains(report, "no counterexample found")
-        assertContains(report, " of them a caller was told something else than without a stop, which sameAnswer of the scenario accepts: \"cancel\".")
+        assertContains(report, " of them a caller was told something else than without a fault, which sameAnswer of the scenario accepts: \"cancel\".")
         assertFalse("sameAnswer" in search({ BookingDesk(database()) }) {
             call("cancel") { it.cancel("b1") }
             sameAnswer("cancel") { _, _ -> error("asked about answers that are equal") }
@@ -324,7 +324,8 @@ class VerifyEffectsTest {
             search({ RefundDesk(database(), payments()) }, replay = listOf("late@act#1")) { call("refund") { it.refund("o1", 50) } }
         }
         assertEquals(
-            "verifyEffects cannot replay \"late@act#1\": it does not play late. It plays stop-before, stop-after, stop-after-answer, lost; verifyWrites plays the rest.",
+            "verifyEffects cannot replay \"late@act#1\": it does not play late. It plays stop-before, stop-after, stop-after-answer, lost, and unsent at a commit; " +
+                "verifyWrites plays the rest.",
             refused.message,
         )
     }
@@ -370,16 +371,16 @@ class VerifyEffectsTest {
         val booking = search({ BookingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
         assertEquals(
             "verifyEffects, effects only: no record of the service was read. Stopped before and after each commit (1), and after " +
-                "each answer (1), then started again; callers without an answer asked again. Not played: a commit through stopping(...) that " +
-                "fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a caller who has an answer and " +
-                "asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.",
+                "each answer (1), then started again; callers without an answer asked again. Lost the answer of each commit (1), and each commit (1) " +
+                "before it arrived. Not played: a commit that the database refuses; a write outside the database, which actBlocking(...) would wrap; a " +
+                "caller who has an answer and asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.",
             booking.lines().first(),
         )
         assertFalse("verifyWrites" in booking, booking)
         assertFalse("Not established" in booking, booking)
         val refund = search({ RefundDesk(database(), payments()) }, 24.hours) { call("refund") { it.refund("o1", 50) } }.lines().first()
         assertContains(refund, "Stopped before and after each commit (1) and each wrapped call (1), and after each answer (1), then started again")
-        assertContains(refund, "Lost the answer of each wrapped call (1). Not played: ")
+        assertContains(refund, "Lost the answer of each commit (1) and each wrapped call (1), and each commit (1) before it arrived. Not played: ")
         assertContains(refund, "; a wrapped call that never arrives or takes effect late; ")
     }
 

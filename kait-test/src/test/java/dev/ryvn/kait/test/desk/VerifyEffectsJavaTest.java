@@ -88,6 +88,18 @@ class VerifyEffectsJavaTest {
     }
 
     @Test
+    void aCommitWhoseAnswerIsLostIsFoundInADeskThatBlamesItAndNotInOneThatLooksAgain() {
+        var report = found(VerifyEffects.of(process -> new BlamingDesk(database(process))).call("cancel", desk -> desk.cancel("b1")));
+        assertEquals(
+            "verifyEffects found a counterexample. Broken rule: A commit that reports a failure misleads no caller. This is a rule of Kait. " +
+                "Replay it with .replay(\"lost@commit#1\")",
+            report.lines().findFirst().orElseThrow());
+        assertContains(report, "say so in the scenario: .sameAnswer(\"cancel\", (first, repeat) -> repeat.equals(\"That did not work. b1 is not cancelled.\"))\n");
+        var pass = passed(VerifyEffects.of(process -> new LookingDesk(database(process))).call("cancel", desk -> desk.cancel("b1")));
+        assertContains(pass, " x unsent: a commit fails and never arrives\n");
+    }
+
+    @Test
     void theLifetimeOfAKeyIsADurationOfJava() {
         VerifyEffects.App<RefundDesk> app = process -> new RefundDesk(
             database(process), (order, cents, key) -> process.getSystem().actBlocking(key, () -> "receipt for " + order));

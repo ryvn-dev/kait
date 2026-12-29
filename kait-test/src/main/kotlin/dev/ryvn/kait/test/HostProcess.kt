@@ -35,9 +35,9 @@ public open class HostProcess internal constructor(
 
     /**
      * [source], a database of the application, for this process. In [verifyEffects] and [verifyWrites] the process stops
-     * before and after each commit through it, the event `commit`, and also after each call that was answered. A statement in
-     * auto-commit mode is a commit, and so is a batch. Give the result to the application in place of [source]; its own code
-     * does not change:
+     * before and after each commit through it, the event `commit`, and also after each call that was answered; and the
+     * connection breaks at each commit while the process goes on. A statement in auto-commit mode is a commit, and so is a
+     * batch. Give the result to the application in place of [source]; its own code does not change:
      *
      * `app = { BookingDesk(stopping(kept { newDatabase() })) }`
      *
@@ -46,6 +46,10 @@ public open class HostProcess internal constructor(
      * committed and nothing else, and a pool or a transaction manager cleans up as it does then. So call this again for each
      * process, and build on the result what uses it. A commit through the driver's own connection, got with `unwrap`, is
      * not seen.
+     *
+     * A connection that breaks at a commit throws an SQLException with the state 08006, the same whether the database carried
+     * the commit out or never got it, as the driver of PostgreSQL does. That connection is of no use after it, also for a
+     * rollback, and a new one works.
      *
      * In [CrashTest.atEveryPoint] a commit is no point to stop at, and a stop of the store ends the connections too.
      */

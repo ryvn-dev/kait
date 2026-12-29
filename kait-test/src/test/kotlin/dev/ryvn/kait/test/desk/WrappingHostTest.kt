@@ -7,6 +7,7 @@ import dev.ryvn.kait.test.EffectScenario
 import dev.ryvn.kait.test.HostProcess
 import dev.ryvn.kait.test.verifyEffectsIn
 import kotlinx.coroutines.test.runTest
+import java.sql.SQLException
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -72,15 +73,37 @@ class WrappingHostTest {
     private fun HostProcess.database(): DataSource = stopping(kept { newDatabase() })
 
     private fun HostProcess.refundHost(onFailure: OnToolFailure): WrappingHost {
-        val desk = RefundDesk(database(), { order, cents, key -> system.actBlocking(key) { "receipt for $cents of $order" } })
-        return WrappingHost(onFailure) { order -> desk.refund(order, 50) }
+        val database = database()
+        val desk = RefundDesk(database, { order, cents, key -> system.actBlocking(key) { "receipt for $cents of $order" } })
+        return WrappingHost(onFailure) { order ->
+            try {
+                desk.refund(order, 50)
+            } catch (failure: SQLException) {
+                if (order in database.requests()) "refunded" else throw failure
+            }
+        }
     }
 
     @Test
     fun `a desk that is right passes behind every host`() = runTest {
         for (onFailure in OnToolFailure.entries) {
-            val report = search({ WrappingHost(onFailure, BookingDesk(database())::cancel) }) { call("chat") { it.chat("Please cancel b1") } }
+            val report = search({ WrappingHost(onFailure, LookingDesk(database())::cancel) }) { call("chat") { it.chat("Please cancel b1") } }
             assertContains(report, "no counterexample found", message = "$onFailure")
+        }
+    }
+
+    /** Without a host the exception reaches the guest, who asks again. A host that makes an answer of it says "no" to a guest whose booking is cancelled. */
+    @Test
+    fun `a failed commit that the tool lets out is found only behind a host that makes an answer of it`() = runTest {
+        for (onFailure in OnToolFailure.entries) {
+            suspend fun report() = search({ WrappingHost(onFailure, BookingDesk(database())::cancel) }) { call("chat") { it.chat("Please cancel b1") } }
+            if (onFailure == OnToolFailure.TellTheModel) {
+                val report = assertFailsWith<AssertionError>("$onFailure") { report() }.message.orEmpty()
+                assertContains(report.lines().first(), "lost@commit#1", message = "$onFailure")
+                assertContains(report, "After that \"chat\" was told \"Sorry, I could not do that.\". Without a fault it is told \"Done: cancelled.\"", message = "$onFailure")
+            } else {
+                assertContains(report(), "no counterexample found", message = "$onFailure")
+            }
         }
     }
 

@@ -21,7 +21,8 @@ internal interface CommitWatch {
 
     /**
      * Makes any commit with [carryOut], which returns the keys of the rows it added, and counts them; or stops before or after
-     * it. [work] is what is committed, complete once [carryOut] has run, and [database] the name that the test gave the database.
+     * it, or throws a [brokenConnection] in place of either. [work] is what is committed, complete once [carryOut] has run, and
+     * [database] the name that the test gave the database.
      */
     fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>)
 
@@ -35,6 +36,15 @@ internal interface CommitWatch {
  * leaves open on the thread is what the next process would then trip on.
  */
 internal class StoppedDatabase(stop: ProcessStopped) : SQLException(stop.message, "08006", stop)
+
+internal const val CONNECTION_BROKE = "The connection to the database broke during the commit."
+internal const val CONNECTION_CLOSED = "This connection is closed."
+
+/**
+ * What the driver says when the connection breaks during a commit. It says the same whether the database carried the commit out
+ * or never got it, as the driver of PostgreSQL does, so no code can tell the two apart by it.
+ */
+internal fun brokenConnection() = SQLException(CONNECTION_BROKE, "08006")
 
 /** The keys that the query [rows] returns, of which those that were there at first or were counted are not new. */
 internal class CountedRows(private val rows: String, source: DataSource) {
@@ -65,6 +75,8 @@ internal class CountedRows(private val rows: String, source: DataSource) {
  * What [process] opened through it ends when that process stops: it is rolled back and closed at once, and from then on each
  * statement, commit and new connection throws [StoppedDatabase]. So nothing the stopped code still does reaches a connection
  * that a pool has handed to the next process.
+ *
+ * A connection that [watch] breaks at a commit ends too, and only that one: a new connection works.
  */
 internal class CountedDatabase(
     private val source: DataSource,
@@ -78,19 +90,19 @@ internal class CountedDatabase(
     private val refusals = AtomicInteger()
 
     init {
-        process?.whenStopped { open.forEach { it.end() } }
+        process?.whenStopped { open.forEach { it.end(State.Ended) } }
     }
 
     fun dataSource(): DataSource = proxy(DataSource::class.java) { method, args ->
         if (method.name == "getConnection") {
             process?.checkAlive()
-            Session(method.on(source, args) as Connection).also { if (process?.stopped == true) it.end() }.self
+            Session(method.on(source, args) as Connection).also { if (process?.stopped == true) it.end(State.Ended) }.self
         } else {
             method.on(source, args)
         }
     }
 
-    private enum class State { Open, Closed, Ended }
+    private enum class State { Open, Closed, Ended, Broken }
 
     private inner class Session(private val connection: Connection) {
         private val autoCommitAtFirst = connection.autoCommit
@@ -113,9 +125,10 @@ internal class CountedDatabase(
             open += this
         }
 
-        fun end() {
+        /** Rolls back what is open, gives the connection back, and lets nothing through from here on. */
+        fun end(how: State) {
             if (state != State.Open) return
-            state = State.Ended
+            state = how
             open -= this
             quietly {
                 if (begunInSql) connection.createStatement().use { it.execute("ROLLBACK") }
@@ -159,15 +172,23 @@ internal class CountedDatabase(
             }
         }
 
-        /** What a call on a connection or statement does that was closed, or whose process stopped. */
-        private fun whenOver(method: Method): Any? = when (method.name) {
-            "close", "rollback", "abort" -> null
-            "isClosed" -> true
-            "isValid" -> false
+        /** What a call on a connection or statement does that was closed, or that broke, or whose process stopped. */
+        private fun whenOver(method: Method): Any? = when {
+            method.name == "close" || method.name == "abort" || method.name == "rollback" && state != State.Broken -> null
+            method.name == "isClosed" -> true
+            method.name == "isValid" -> false
             else -> {
                 if (state == State.Ended) process?.checkAlive()
-                throw SQLException("This connection is closed.", "08003")
+                throw SQLException(CONNECTION_CLOSED, "08003")
             }
+        }
+
+        /** Makes a commit of [work] with [carryOut] where the process can stop and the connection can break. */
+        private fun stopPoint(work: SqlWork, carryOut: () -> List<String>) = try {
+            watch.stopPoint(work, name, carryOut)
+        } catch (failed: SQLException) {
+            if (failed.message == CONNECTION_BROKE) end(State.Broken)
+            throw failed
         }
 
         private fun statement(statement: Statement, type: Class<*>, prepared: String?): Any {
@@ -223,7 +244,7 @@ internal class CountedDatabase(
                 else -> {
                     var result: Any? = null
                     val making = if (begunInSql) work else SqlWork().apply { runs(sql) }
-                    watch.stopPoint(making, name) {
+                    stopPoint(making) {
                         result = run()
                         making.ended(sql, result)
                         begunInSql = false
@@ -255,7 +276,7 @@ internal class CountedDatabase(
         private fun commit() {
             process?.checkAlive()
             if (every) {
-                return watch.stopPoint(work, name) {
+                return stopPoint(work) {
                     val new = counted?.newOn(connection).orEmpty()
                     committed(new)
                     new

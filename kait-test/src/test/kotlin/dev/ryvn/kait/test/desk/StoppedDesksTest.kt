@@ -79,7 +79,7 @@ class StoppedDesksTest {
         )
         assertFalse("Not established" in report, report)
         assertEquals(
-            report.substringBefore("Searched: "),
+            report.substringBefore("Also broken, "),
             found({ DeletingDesk(stopping(kept { newDatabase() })) }, listOf("stop-after@commit#1")) { call("cancel") { it.cancel("b1") } }
                 .substringBefore("It was replayed"),
         )
@@ -137,7 +137,7 @@ class StoppedDesksTest {
         val report = search({ BookingDesk(stopping(kept { newDatabase() })) }) { cancelAndLook() }
         assertEquals(
             "Stopped before and after each commit (1) and after each answer (2), then started again; callers without an answer asked again. " +
-                "Not played: a commit through stopping(...) that fails or whose answer is lost; two callers at once. " +
+                "Lost the answer of each commit (1), and each commit (1) before it arrived. Not played: a commit that the database refuses; two callers at once. " +
                 "Not rebuilt by app { }: static fields, files, threads and other systems.",
             report.lines().first(),
         )

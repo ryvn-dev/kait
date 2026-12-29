@@ -180,7 +180,27 @@ internal class WriteHistory<A>(
     private val stopsMade = mutableListOf<String>()
     private val commitsMade = LinkedHashMap<String, String>()
 
-    /** What each call committed or had the outside system do, and whether the call that a stop cut had done any of it by then. */
+    /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
+    private val commitsBroken = mutableListOf<String>()
+
+    /** The calls, by their numbers, in which the last commit lost its answer, and in which the last one did not arrive. */
+    private var answerLostIn = 0
+    private var notArrivedIn = 0
+
+    /** The step at which the connection first broke in a call, by the number of the call. */
+    private val brokeAt = mutableMapOf<Int, Int>()
+
+    /** The last call in which the connection broke a second time: it may have looked what became of the first commit, and got no answer. */
+    private var brokeAgainIn = 0
+
+    /** Whether a caller may be told something else from here on, and truly: a call or recover failed, and nothing was changed by it. */
+    private var excused = false
+
+    /** Whether a call answered as usual although a commit of it had not arrived, and whether the finding is the answer of a call that lost one. */
+    private var hidFailure = false
+    private var toldWhereItBroke = false
+
+    /** What each call committed or had the outside system do, and whether the call that was cut had done any of it by then. */
     private val work = LinkedHashMap<String, MutableList<Done>>()
     private var doneAtStop = false
 
@@ -262,6 +282,7 @@ internal class WriteHistory<A>(
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
+            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(),
         )
     }
 
@@ -334,7 +355,11 @@ internal class WriteHistory<A>(
                         return
                     }
                 }
-                is Outcome.Threw -> if (!life.stopped) {
+                is Outcome.Threw -> if (!life.stopped && (answerLostIn == callNumber || notArrivedIn == callNumber)) {
+                    life.end("$thisProcess ended, as it could not start")
+                    say("The application does not start on a broken connection, and its process ends")
+                    stopSaid = true
+                } else if (!life.stopped) {
                     if (clean == null) {
                         misuse = "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
                         misuseCause = outcome.error
@@ -1009,12 +1034,13 @@ internal class WriteHistory<A>(
     override fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>) {
         val (commit, fault) = synchronized(lock) {
             life.checkAlive()
-            val at = arrive("commit", change = true)
+            val at = arrive(PlannedFault.COMMIT, change = true)
             if (misuse != null) life.stopNow("This history was given up")
-            offer(at, FaultKind.StopBefore, FaultKind.StopAfter)
-            val commit = Commit("commit#${at.nth}", database, work)
+            // The answer to a commit that changed nothing tells nothing: to lose it is the same as a commit that did not arrive.
+            if (work.changes.isEmpty()) offer(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.Unsent) else offer(at, *atCommit)
+            val commit = Commit("${PlannedFault.COMMIT}#${at.nth}", database, work)
             commitsMade[commit.number] = "$commit"
-            commit to faultAt(at, FaultKind.StopBefore, FaultKind.StopAfter)
+            commit to faultAt(at, *atCommit)
         }
         if (fault == FaultKind.StopBefore) {
             synchronized(lock) {
@@ -1022,6 +1048,13 @@ internal class WriteHistory<A>(
                 stops("The process stops just before $commit, and what it had not committed is rolled back")
             }
             life.stopNow("$thisProcess stopped before a commit in the application's database")
+        }
+        if (fault == FaultKind.Unsent) {
+            synchronized(lock) {
+                sayFault("The connection breaks before $commit arrives, which rolls it back: the application sees an SQLException, and the process goes on")
+                breaksAt("The connection broke before $commit arrived", arrived = false)
+            }
+            throw brokenConnection()
         }
         val keys = try {
             carryOut()
@@ -1035,12 +1068,26 @@ internal class WriteHistory<A>(
             say("The database carries out $commit" + if (keys.isEmpty()) "" else ", which adds ${quoted(keys)}")
             val write = runningWrite()
             keys.forEach { rowTakesEffect(it, write) }
-            if (fault != null) {
+            if (fault == FaultKind.StopAfter) {
                 stopsMade += "right after $commit"
                 stops("The process stops right after ${commit.number}")
+            } else if (fault == FaultKind.Lost) {
+                sayFault("The answer to ${commit.number} is lost: the application sees an SQLException, and the process goes on")
+                breaksAt("The answer to $commit was lost", arrived = work.changes.isNotEmpty())
             }
         }
-        if (fault != null) life.stopNow("$thisProcess stopped after a commit in the application's database")
+        if (fault == FaultKind.StopAfter) life.stopNow("$thisProcess stopped after a commit in the application's database")
+        if (fault == FaultKind.Lost) throw brokenConnection()
+    }
+
+    /** Notes that the connection broke at a commit, with [what] became of it; [arrived] when it had changed something by then. */
+    private fun breaksAt(what: String, arrived: Boolean) {
+        commitsBroken += what
+        if (brokeAt.putIfAbsent(callNumber, steps.size) != null) brokeAgainIn = callNumber
+        if (arrived) answerLostIn = callNumber else notArrivedIn = callNumber
+        if (callName == plan.recover?.name) excused = true
+        if (!work[callName].isNullOrEmpty()) doneAtStop = true
+        refusals += CONNECTION_BROKE.take(QUOTED)
     }
 
     override fun refused(sql: String?, error: SQLException): Unit = synchronized(lock) {
@@ -1107,7 +1154,8 @@ internal class WriteHistory<A>(
             breaks(
                 WriteRules.KEY_ONCE,
                 "a row with key \"$key\" was committed $times times" + if (write == null) "" else ", at last by $write",
-                "The change was made again after a commit that had gone through, which an exception or a stop hid. Record it in the same " +
+                (if (commitsBroken.isEmpty()) "" else "$READ_AGAIN ") +
+                    "The change was made again after a commit that had gone through, which an exception or a stop hid. Record it in the same " +
                     "transaction as the change, and look there first: transactionStep of kait-store-jdbc does both. A unique constraint on " +
                     "the key refuses the second row too." + otherCallHint(),
                 rank = 0,
@@ -1203,10 +1251,21 @@ internal class WriteHistory<A>(
     private suspend fun waitsForPerson(call: String): Boolean =
         workedOn[call].orEmpty().any { storage?.loadRun(it)?.run?.status == RunStatus.Waiting }
 
-    /** Whether stops at commits and after answers are all that went wrong, so that nothing excuses another answer. */
-    private fun onlyStopped(): Boolean = stopsMade.isNotEmpty() && stopsMade.size == fired.size
+    /**
+     * Whether stops, at commits and after answers, and connections that broke at a commit are all that went wrong. Then nothing
+     * excuses another answer: the service has its own database to look at.
+     */
+    private fun onlyCut(): Boolean = fired.isNotEmpty() && stopsMade.size + commitsBroken.size == fired.size
+
+    /** The rule that another answer breaks then. */
+    private val cutRule: String get() = if (commitsBroken.isEmpty()) WriteRules.STOP_CHANGES_NO_ANSWER else WriteRules.FAILED_COMMIT_MISLEADS_NOBODY
+
+    private val withoutIt: String get() = if (commitsBroken.isEmpty()) "Without a stop" else "Without a fault"
 
     private fun stopsSaid(): String = "The process stopped ${stopsMade.joinToString(" and ")}"
+
+    /** What the calls do without a fault. */
+    private fun usualWork(): List<Done> = clean?.work.orEmpty().filterKeys { it != START_UP }.values.flatten()
 
     private fun shown(done: List<Done>): String = done.map { it.shown }.distinct().joinToString(" and ")
 
@@ -1217,44 +1276,71 @@ internal class WriteHistory<A>(
     }
 
     /**
-     * What to do about a call that a stop made answer something else, or refuse. What was committed decides: nothing before the
-     * stop, or by now all that the calls up to [last] do without one, or only a part of it, such as a mark.
+     * What to do about a call that a stop or a broken connection made answer something else, or refuse. What was committed
+     * decides: nothing before it, or by now all that the calls up to [last] do without a fault, or only a part of it, such as a mark.
      */
-    private fun whatWasLost(last: String, refused: Boolean): String {
+    private fun whatWasLost(last: String, refused: Boolean, error: Throwable? = null): String {
         val usual = plan.calls.map { it.name }.takeWhile { it != last }.plus(last).flatMap { clean?.work?.get(it).orEmpty() }
         val undone = undone(usual)
         val part = usual - undone.toSet()
         val missing = undone.map { if (part.any { done -> done.change == it.change }) "another ${it.change}" else it.change }.distinct().joinToString(" and ")
+        val broke = commitsBroken.isNotEmpty()
+        val itself = !refused && answerLostIn == callNumber
         val cut = when {
-            stopsMade.all { it.startsWith(AFTER_ANSWER) } -> null
+            !broke && stopsMade.all { it.startsWith(AFTER_ANSWER) } -> null
+            broke && generateSequence(error) { it.cause }.take(10).any { it.message == CONNECTION_CLOSED } ->
+                "The service goes on with the connection that broke. Take a new one for each piece of work, from a pool that drops a broken one."
+            hidFailure && undone.isNotEmpty() ->
+                "A call answered as if all was done, although its commit had failed and never arrived. Still missing: $missing. Something kept the exception to " +
+                    "itself, such as a catch block. Let it pass, or make the change again on a new connection before the call answers."
+            !doneAtStop && broke ->
+                "Nothing that the call does was committed when the connection broke, and still a repeat did not go as the first call does. Look for what the " +
+                    "failed commit left in the process: the broken connection, which was never closed, a transaction that is still open on the thread, or a " +
+                    "note in memory that the work has begun."
             !doneAtStop ->
                 "Nothing that the call does was committed when the process stopped, and still a repeat did not go as the first call does. Look for what " +
                     "outlived the stop: a static field, a file, an object of kept that is no database, or a system that no actBlocking wraps."
+            undone.isEmpty() && itself -> null
             undone.isEmpty() ->
                 "What the call did was committed before its answer got out, and the repeat does not know that it was done. Store what was done " +
                     "where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
+            itself ->
+                "The work is not done. Only a part of it was committed: ${shown(part)}. Still missing: $missing. Commit both in one transaction, or go on with the rest."
             else ->
                 "The work is not done. Only a part of it was committed: ${shown(part)}. Still missing: $missing. The first part, " +
                     "which may be no more than a mark that the work has begun, ${if (refused) "refuses" else "turns away"} the repeat. Commit both in one " +
                     "transaction. If something outside the database comes between them, let the start of the application or a time limit take the " +
-                    "mark back: a stop cuts off the catch block that would."
+                    "mark back: a stop cuts off the catch block that would" + if (broke) ", and a broken connection stops it from doing so." else "."
         }
         val answered = "What the answer said was only in the memory of the stopped process. Store it in the database before the call answers, and read it from there."
-        return listOfNotNull(cut, answered.takeIf { stopsMade.any { it.startsWith(AFTER_ANSWER) } }).joinToString(" ")
+        return listOfNotNull(
+            READ_AGAIN.takeIf { answerLostIn > 0 },
+            cut,
+            answered.takeIf { stopsMade.any { it.startsWith(AFTER_ANSWER) } },
+        ).joinToString(" ")
     }
 
-    /** Compares the first answer of a call after a stop with the one it gives without a stop. */
+    /**
+     * Compares the first answer of a call after a stop, or after a connection broke at a commit, with the one it gives without.
+     * A call whose own commit did not arrive may say that it failed, and one that lost its connection twice that it does not know.
+     * What later calls are told follows from that, as it does from a call that is refused so far.
+     */
     private fun checkTold(call: String, answer: Answer) {
         val usual = clean?.answers?.get(call) ?: return
-        if (!onlyStopped() || call in answers || call in unsteady || usual.said == answer.said) return
+        if (notArrivedIn == callNumber || brokeAgainIn == callNumber) {
+            if (call in unsteady || !plan.isSame(call, usual, answer)) excused = true else if (notArrivedIn == callNumber) hidFailure = true
+        }
+        if (commitsBroken.isNotEmpty() && plan.calls.any { it.name != call && lastThrown[it.name] != null }) return
+        if (excused || !onlyCut() || call in answers || call in unsteady || usual.said == answer.said) return
         if (plan.isSame(call, usual, answer)) {
             calledTheSame += call
             return
         }
         toldOtherwise[call] = answer.text
+        if (answerLostIn == callNumber) toldWhereItBroke = true
         breaks(
-            WriteRules.STOP_CHANGES_NO_ANSWER,
-            "After that \"$call\" was told ${brief(answer.said, LONG)}. Without a stop it is told ${brief(usual.said, LONG)}",
+            cutRule,
+            "After that \"$call\" was told ${brief(answer.said, LONG)}. $withoutIt it is told ${brief(usual.said, LONG)}",
             whatWasLost(call, refused = false),
             rank = 1,
         )
@@ -1268,26 +1354,32 @@ internal class WriteHistory<A>(
     private fun sayHowToAccept() {
         val only = broken.singleOrNull() ?: return
         if (toldOtherwise.isEmpty() || system.effects.sorted() != clean?.effects?.sorted()) return
-        val usual = clean?.work.orEmpty().filterKeys { it != START_UP }
-        if (undone(usual.values.flatten()).isNotEmpty() || toldOtherwise.values.any { told -> refusals.any { it in told } }) return
-        if (toldOtherwise.keys.any { call -> usual[call].orEmpty().let { done -> done.isNotEmpty() && done.all { it.change.startsWith("DELETE FROM ") } } }) return
-        only.accept = "Only if both answers are true, say so in the scenario, and the search takes them for the same: " +
-            toldOtherwise.entries.joinToString(" and ") { (call, repeat) -> plan.code.sameAnswer(call, repeat) }
+        val partly = undone(usualWork()).isNotEmpty()
+        if (partly && !toldWhereItBroke || toldOtherwise.values.any { told -> refusals.any { it in told } }) return
+        val deletes = toldOtherwise.keys.any { call -> clean?.work?.get(call).orEmpty().let { done -> done.isNotEmpty() && done.all { it.change.startsWith("DELETE FROM ") } } }
+        if (deletes && !toldWhereItBroke) return
+        val condition = if (toldWhereItBroke) {
+            "Only if that answer is true although ${if (partly) "a part of " else ""}the change was stored, because it says no more than that the outcome is " +
+                "not known, or because the service took the change back, say so in the scenario: "
+        } else {
+            "Only if both answers are true, say so in the scenario, and the search takes them for the same: "
+        }
+        only.accept = condition + toldOtherwise.entries.joinToString(" and ") { (call, repeat) -> plan.code.sameAnswer(call, repeat) }
     }
 
-    /** The calls that are still [open] at the end were refused each time, although all that went wrong is a stop. */
+    /** The calls that are still [open] at the end were refused each time, although all that went wrong is a stop or a broken connection. */
     private fun checkAnswered(open: List<WritePlan.Call<A>>) {
-        if (!onlyStopped()) {
+        if (!onlyCut()) {
             if (plan.effectsOnly) checkRefused(open)
             return
         }
         for (call in open) {
             val error = lastThrown[call.name] ?: continue
             breaks(
-                WriteRules.STOP_CHANGES_NO_ANSWER,
-                "After that \"${call.name}\" was refused to the end, 8 days later, with ${thrown(error)}. Without a stop it is " +
+                cutRule,
+                "After that \"${call.name}\" was refused to the end, 8 days later, with ${thrown(error)}. $withoutIt it is " +
                     "told ${clean?.answers?.get(call.name)?.said?.let { brief(it, LONG) }}",
-                whatWasLost(plan.calls.last().name, refused = true),
+                whatWasLost(plan.calls.last().name, refused = true, error),
                 rank = 1,
                 cause = error,
             )
@@ -1397,7 +1489,7 @@ internal class WriteHistory<A>(
         for ((index, second) in effects.withIndex()) {
             val first = effects.take(index).filter { it.key != second.key }
             val same = first.firstOrNull { sameWork(it.from.write, second.from.write, clean) }
-            val again = if (same == null) first.lastOrNull { madeAgain(it.from, second.from, clean) } else null
+            val again = if (same == null && !afterFailedCommit(second)) first.lastOrNull { madeAgain(it.from, second.from, clean) } else null
             val other = same ?: again ?: continue
             val name = second.from.write?.work?.name
             breaks(
@@ -1438,6 +1530,9 @@ internal class WriteHistory<A>(
         return made.count { it.from.call == later.call && it.from.callNumber < later.callNumber } >= usual
     }
 
+    /** Whether [effect] followed a commit that failed in the same call: it may take back what the call did, and is no repeat of it. */
+    private fun afterFailedCommit(effect: Made): Boolean = brokeAt[effect.from.callNumber]?.let { effect.step > it } == true
+
     /**
      * What [invariant] throws on a new process that sees the outside system as [seen]; null when it holds. Where the process
      * stops after each answer it is asked on the one that runs, so that a stop is what shows that something was kept in memory.
@@ -1475,7 +1570,7 @@ internal class WriteHistory<A>(
                 "make the write later, or let the rule allow a write that is missing when the caller was told so."
             else -> "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
         }
-        broken += Broken(invariant.rule, afterStops(found), advice, turn?.step ?: steps.size, rank = 2)
+        broken += Broken(invariant.rule, afterCuts(found), advice, turn?.step ?: steps.size, rank = 2)
     }
 
     /** Names the first call that returned something else at the end of this history than without a fault; empty when none did. */
@@ -1520,11 +1615,14 @@ internal class WriteHistory<A>(
     }
 
     private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null) {
-        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterStops(found), advice, steps.size, rank, cause)
+        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause)
     }
 
-    /** [found] with the commit or answer at which the process stopped before it. */
-    private fun afterStops(found: String): String = if (stopsMade.isEmpty()) found else "${stopsSaid()}. ${found.replaceFirstChar(Char::uppercase)}"
+    /** [found] with the commit or answer at which the process stopped, or the connection broke, before it. */
+    private fun afterCuts(found: String): String {
+        val cuts = listOfNotNull(stopsSaid().takeIf { stopsMade.isNotEmpty() }) + commitsBroken
+        return if (cuts.isEmpty()) found else "${cuts.joinToString(". ")}. ${found.replaceFirstChar(Char::uppercase)}"
+    }
 
     /** What the caller of each call heard last. */
     private fun told(): String = plan.calls.mapNotNull { call ->
@@ -1547,7 +1645,13 @@ internal class WriteHistory<A>(
             "started and report it as unknown. A later resume throws StepRunning until the lease is over, at leaseUntil, and then " +
             "StepOutcomeUnknown with startedHere false: ask again there."
 
-        const val CALLED_AGAIN = "The call was made again after a stop or a lost answer had hidden that it went through. Send the same idempotency key " +
+        /** What a stop at a commit and a broken connection at one can be. */
+        val atCommit = arrayOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.Lost, FaultKind.Unsent)
+
+        const val READ_AGAIN = "A commit that fails may have been carried out all the same, and the driver does not say which. Read your own row, or the " +
+            "mark that the work was done, again on a new connection before anyone is told that it failed, and before anything is taken back or made again."
+
+        const val CALLED_AGAIN = "The call was made again after a stop, a lost answer or a failed commit had hidden that it went through. Send the same idempotency key " +
             "each time, one made from the business id, or look at what is stored before the call: whether it was made, or was begun and " +
             "has to be asked about."
 

@@ -69,6 +69,11 @@ internal class WriteSearch<A>(
     private var lastApp: Any? = null
     private var stopsAtCommits = false
 
+    /** Whether some history broke the connection at a commit, and the first that hid it from its caller. */
+    private var brokeCommits = false
+    private var withHiddenCommit = 0
+    private var hidden: HistoryResult? = null
+
     /** Whether a process stopped in some history: what that left behind can change every later one. */
     private var anyStop = false
     private var behindUnknown = false
@@ -132,8 +137,13 @@ internal class WriteSearch<A>(
         return search(clean)
     }
 
+    private fun breaksCommit(fault: PlannedFault): Boolean = stopsAtCommits && fault.breaksCommit
+
+    /** The faults that can happen in [clean], those that break a connection last: a budget too small for all of them holds the stops first. */
+    private fun singlesOf(clean: HistoryResult): List<Candidate> = clean.candidates.sortedBy { breaksCommit(it.fault) }
+
     private suspend fun search(clean: HistoryResult): SearchReport {
-        val singles = clean.candidates.map { listOf(it.fault) }
+        val singles = singlesOf(clean).map { listOf(it.fault) }
         val oneFault = mutableListOf<HistoryResult>()
         for (faults in singles.take(budget)) {
             val result = counted(faults, clean)
@@ -175,22 +185,27 @@ internal class WriteSearch<A>(
 
     /**
      * Every pair whose second fault comes after the first, and leaves another state than the event before it. [seed]
-     * shuffles the pairs of two kinds, and the kinds take turns, so a small budget still holds some of each.
+     * shuffles the pairs of two kinds, and the kinds take turns, so a small budget still holds some of each. The pairs in
+     * which a connection breaks at a commit come after all others.
      */
     private fun pairsOf(oneFault: List<HistoryResult>): List<List<PlannedFault>> {
-        val byKinds = LinkedHashMap<Pair<FaultKind, FaultKind>, MutableList<List<PlannedFault>>>()
+        val pairs = mutableListOf<List<PlannedFault>>()
         for (first in oneFault) {
             val fault = first.faults.single()
             val at = first.fired.getValue(fault)
             if (first.candidates.any { it.fault == fault && it.sameAsBefore }) continue
             for (second in first.candidates) {
                 if (second.position <= at || second.sameAsBefore) continue
-                byKinds.getOrPut(fault.kind to second.fault.kind) { mutableListOf() } += listOf(fault, second.fault)
+                pairs += listOf(fault, second.fault)
             }
         }
         val random = Random(seed)
-        val queues = byKinds.values.map { it.shuffled(random) }.shuffled(random)
-        return (0 until (queues.maxOfOrNull { it.size } ?: 0)).flatMap { round -> queues.mapNotNull { it.getOrNull(round) } }
+        fun inTurns(some: List<List<PlannedFault>>): List<List<PlannedFault>> {
+            val queues = some.groupBy { (one, two) -> one.kind to two.kind }.values.map { it.shuffled(random) }.shuffled(random)
+            return (0 until (queues.maxOfOrNull { it.size } ?: 0)).flatMap { round -> queues.mapNotNull { it.getOrNull(round) } }
+        }
+        val (broken, others) = pairs.partition { it.any(::breaksCommit) }
+        return inTurns(others) + inTurns(broken)
     }
 
     private suspend fun history(faults: List<PlannedFault>, clean: HistoryResult?): HistoryResult =
@@ -206,6 +221,11 @@ internal class WriteSearch<A>(
     private suspend fun counted(faults: List<PlannedFault>, clean: HistoryResult): HistoryResult {
         val result = history(faults, clean)
         for (kind in faults.map { it.kind }.toSet()) kinds[kind] = (kinds[kind] ?: 0) + 1
+        brokeCommits = brokeCommits || faults.any(::breaksCommit)
+        if (result.hidFailedCommit) {
+            withHiddenCommit++
+            if (hidden == null) hidden = result
+        }
         if (result.broken.isEmpty() && result.effects.size < clean.effects.size) {
             withFewerEffects++
             if (faults.size == 1) fewerWithOneFault += faults
@@ -333,7 +353,7 @@ internal class WriteSearch<A>(
     private fun counterexample(found: List<HistoryResult>, searched: String): SearchReport {
         val byRule = found.flatMap { history -> history.broken.map { history to it } }.groupBy { (_, broken) -> broken.rule }.values
             .map { same -> same.minBy { (_, broken) -> broken.after } }
-        val (shortest, broken) = byRule.minWith(compareBy({ (_, broken) -> broken.rank }, { (_, broken) -> broken.after }))
+        val (shortest, broken) = byRule.minWith(compareBy({ (_, broken) -> broken.rank }, { (history, _) -> history.faults.any(::breaksCommit) }, { (_, broken) -> broken.after }))
         val steps = stepsUntilBroken(shortest)
         val where = if (shortest.faults.isEmpty()) null else folder?.keep(broken.rule, id(shortest), steps)
         val text = buildString {
@@ -429,8 +449,14 @@ internal class WriteSearch<A>(
             }
             if (withOtherAnswers > 0) {
                 appendLine(
-                    "In $withOtherAnswers of them a caller was told something else than without a stop, which sameAnswer of the scenario accepts: " +
+                    "In $withOtherAnswers of them a caller was told something else than without a fault, which sameAnswer of the scenario accepts: " +
                         "${calledTheSame.joinToString { "\"$it\"" }}.",
+                )
+            }
+            hidden?.let {
+                appendLine(
+                    "In $withHiddenCommit of them a call answered as usual although a commit of it had failed and never arrived, and no later call was told " +
+                        "otherwise. If that change matters, let a later call read it, or add ${plan.code.invariant}. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
                 )
             }
             if (clean.effectsOutsideWrites > 0 && !withoutKait(clean)) {
@@ -438,20 +464,23 @@ internal class WriteSearch<A>(
             }
             append(notSearchedText((allSingles - singles) to (allPairs - pairs)))
         }
-        val checked = if (plan.effectsOnly) {
-            WriteRules.ofEffects.filter { it != WriteRules.REFUSED_TOOK_NO_EFFECT || FaultKind.Lost in kinds }
+        val possible = if (plan.effectsOnly) {
+            WriteRules.ofEffects.filter { it != WriteRules.REFUSED_TOOK_NO_EFFECT || wrapsCalls && FaultKind.Lost in kinds }
         } else {
             (WriteRules.all - WriteRules.REFUSED_TOOK_NO_EFFECT).filter {
                 (it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds) && (it != WriteRules.STOP_CHANGES_NO_ANSWER || clean.stopsAtCommits)
             }
         }
+        val checked = possible.filter { it != WriteRules.FAILED_COMMIT_MISLEADS_NOBODY || brokeCommits }
+        val otherAnswers = plan.sameAnswers.keys.map { "other answers of $it" }.toSet()
         val rules = if (nothing != null) emptyList() else checked + plan.invariants.map { it.rule }
         val covered = Searched(
             clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
             1 + kept.size + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
             except = mapOf(
                 WriteRules.NOT_UNDER_TWO_KEYS to plan.repeatable,
-                WriteRules.STOP_CHANGES_NO_ANSWER to plan.sameAnswers.keys.map { "other answers of $it" }.toSet(),
+                WriteRules.STOP_CHANGES_NO_ANSWER to otherAnswers,
+                WriteRules.FAILED_COMMIT_MISLEADS_NOBODY to otherAnswers,
             ),
             cut = endedEarly,
         )
@@ -472,7 +501,7 @@ internal class WriteSearch<A>(
 
     private fun playedModel(clean: HistoryResult, singles: Int): String {
         if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no tool call of a model stored a write. $OTHER_ORDERS"
-        val ran = clean.candidates.take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
+        val ran = singlesOf(clean).take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
         val twice = when (ran) {
             clean.toolWrites -> "once more for each write"
             0 -> "for no write a second time"
@@ -485,7 +514,24 @@ internal class WriteSearch<A>(
     /** The first line of a pass of an application that was stopped at its own commits. */
     private fun playedStops(clean: HistoryResult, singles: Int): String =
         "Stopped before and after ${count(clean, singles, "commit", FaultKind.StopAfter, "commit")} and after ${count(clean, singles, "answer", FaultKind.StopAfterAnswer)}, " +
-            "then started again; callers without an answer asked again. Not played: $COMMIT_NOT_PLAYED; two callers at once${notCompared()}. ${notRebuilt()}"
+            "then started again; callers without an answer asked again.${playedLost(clean, singles)} Not played: $COMMIT_NOT_PLAYED; two callers at " +
+            "once${notCompared()}. ${notRebuilt()}"
+
+    /** The commits and wrapped calls that lost their answer, and the commits that did not arrive, as a sentence after another one. */
+    private fun playedLost(clean: HistoryResult, singles: Int): String {
+        fun all(kind: FaultKind, event: String) = clean.candidates.count { it.fault.kind == kind && it.fault.event == event }
+        val writing = all(FaultKind.Lost, PlannedFault.COMMIT)
+        val commit = if (writing == all(FaultKind.StopAfter, PlannedFault.COMMIT)) "commit" else "writing commit"
+        val answers = listOfNotNull(
+            count(clean, singles, commit, FaultKind.Lost, PlannedFault.COMMIT).takeIf { writing > 0 },
+            count(clean, singles, "wrapped call", FaultKind.Lost, "act").takeIf { wrapsCalls },
+        )
+        val lost = listOfNotNull(
+            "the answer of ${answers.joinToString(" and ")}".takeIf { answers.isNotEmpty() },
+            "${count(clean, singles, "commit", FaultKind.Unsent, PlannedFault.COMMIT)} before it arrived".takeIf { ownDatabase },
+        )
+        return if (lost.isEmpty()) "" else " Lost ${lost.joinToString(", and ")}."
+    }
 
     /** What the first line of a pass of [verifyEffects] says after its name: what was played, what was not, and what outlived a stop. */
     private fun playedEffects(clean: HistoryResult, singles: Int): String {
@@ -493,7 +539,6 @@ internal class WriteSearch<A>(
             count(clean, singles, "commit", FaultKind.StopAfter, "commit").takeIf { ownDatabase },
             count(clean, singles, "wrapped call", FaultKind.StopAfter, "act").takeIf { wrapsCalls },
         )
-        val lost = if (wrapsCalls) " Lost the answer of ${count(clean, singles, "wrapped call", FaultKind.Lost)}." else ""
         val left = listOfNotNull(
             COMMIT_NOT_PLAYED.takeIf { clean.gotDatabase },
             "a wrapped call that never arrives or takes effect late".takeIf { wrapsCalls },
@@ -502,13 +547,13 @@ internal class WriteSearch<A>(
             "two callers at once",
         )
         return "Stopped before and after ${points.joinToString(" and ")}, and after ${count(clean, singles, "answer", FaultKind.StopAfterAnswer)}, then started " +
-            "again; callers without an answer asked again.$lost Not played: ${left.joinToString("; ")}${notCompared()}. ${notRebuilt()}"
+            "again; callers without an answer asked again.${playedLost(clean, singles)} Not played: ${left.joinToString("; ")}${notCompared()}. ${notRebuilt()}"
     }
 
     /** How many of the places where [kind] can happen the search came to; [event] when only those of one event count. */
     private fun count(clean: HistoryResult, singles: Int, what: String, kind: FaultKind, event: String? = null): String {
         fun Candidate.counts() = fault.kind == kind && (event == null || fault.event == event)
-        val ran = clean.candidates.take(singles).count { it.counts() }
+        val ran = singlesOf(clean).take(singles).count { it.counts() }
         val all = clean.candidates.count { it.counts() }
         return if (ran == all) "each $what ($all)" else "$ran of $all ${what}s"
     }
@@ -560,7 +605,10 @@ internal class WriteSearch<A>(
         if (!virtualTime && !plan.effectsOnly) add("an outside call that is never answered; run the test in runTest for that")
         add("a real kill of the process: here finally blocks still run")
         add("two processes, or two calls, at the same time")
-        if (if (plan.effectsOnly) ownDatabase else stopsAtCommits) add("a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode")
+        if (if (plan.effectsOnly) ownDatabase else stopsAtCommits) {
+            add("a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode")
+            add("a commit that the database refuses, and a database that is still away after a connection to it broke")
+        }
         if (plan.effectsOnly) {
             add("a write that leaves the database and is in no actBlocking(...)")
             add("an outside call that never arrives, is never answered or takes effect late, an outside system that has forgotten a key, and a caller who has an answer and asks again")
@@ -575,7 +623,7 @@ internal class WriteSearch<A>(
     private companion object {
         val PROBE = 40.milliseconds
         const val OTHER_ORDERS = "Other orders of calls: searchMoves."
-        const val COMMIT_NOT_PLAYED = "a commit through stopping(...) that fails or whose answer is lost"
+        const val COMMIT_NOT_PLAYED = "a commit that the database refuses"
         const val SHOWN = 8
         val answered = Regex(", which (returns|throws) .*")
         val stops = setOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StopAfterAnswer, FaultKind.StopInFlight)

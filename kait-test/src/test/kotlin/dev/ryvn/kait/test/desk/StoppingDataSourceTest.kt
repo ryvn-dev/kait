@@ -4,6 +4,7 @@ package dev.ryvn.kait.test.desk
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.test.CommitWatch
+import dev.ryvn.kait.test.brokenConnection
 import dev.ryvn.kait.test.CountedDatabase
 import dev.ryvn.kait.test.CountedRows
 import dev.ryvn.kait.test.ProcessLife
@@ -25,8 +26,17 @@ import kotlin.test.assertTrue
 
 /** What counts as a commit of a data source, and what is left of a process that stopped at one. */
 class StoppingDataSourceTest {
-    /** The rows each commit added, for one process that stops just before commit [before] or right after commit [after]. */
-    private class Watched(source: DataSource, private val before: Int = 0, private val after: Int = 0) : CommitWatch {
+    /**
+     * The rows each commit added, for one process that stops just before commit [before] or right after commit [after], or whose
+     * connection breaks before commit [unsent] or after commit [lost].
+     */
+    private class Watched(
+        source: DataSource,
+        private val before: Int = 0,
+        private val after: Int = 0,
+        private val unsent: Int = 0,
+        private val lost: Int = 0,
+    ) : CommitWatch {
         val process = ProcessLife { it }
         val commits = mutableListOf<List<String>>()
         val database = CountedDatabase(source, CountedRows("SELECT id FROM requests", source), this, process, every = true).dataSource()
@@ -34,6 +44,7 @@ class StoppingDataSourceTest {
         /** What each commit says that it did. */
         val works = mutableListOf<String>()
         val refusals = mutableListOf<String>()
+        private var came = 0
 
         override fun commit(keys: List<String>, carryOut: () -> Unit): Unit = error("each commit here is a stop point")
 
@@ -43,9 +54,11 @@ class StoppingDataSourceTest {
 
         override fun stopPoint(work: SqlWork, database: String?, carryOut: () -> List<String>) {
             if (commits.size + 1 == before) process.stopNow("It stopped before a commit")
+            if (++came == unsent) throw brokenConnection()
             commits += carryOut()
             works += "$work"
             if (commits.size == after) process.stopNow("It stopped after a commit")
+            if (came == lost) throw brokenConnection()
         }
     }
 
@@ -203,6 +216,60 @@ class StoppingDataSourceTest {
                 }
             }
         }
+    }
+
+    /** Each way to commit the row "a". */
+    private val waysToCommit: List<Connection.() -> Unit> = listOf(
+        { autoCommit = false; note("a"); commit() },
+        { autoCommit = false; note("a"); autoCommit = true },
+        { note("a") },
+        { sql("BEGIN"); note("a"); sql("COMMIT") },
+    )
+
+    @Test
+    fun `a commit whose answer is lost is stored and one that did not arrive is not and both say the same`() {
+        for ((way, commitIt) in waysToCommit.withIndex()) for (arrives in listOf(true, false)) {
+            val source = newDatabase()
+            val desk = if (arrives) Watched(source, lost = 1) else Watched(source, unsent = 1)
+            val connection = desk.database.connection
+            val lost = assertFailsWith<SQLException>("way $way") { connection.commitIt() }
+            assertEquals("The connection to the database broke during the commit. 08006", "${lost.message} ${lost.sqlState}")
+            assertEquals(if (arrives) listOf("a") else emptyList(), source.requests(), "way $way, arrives $arrives")
+        }
+    }
+
+    @Test
+    fun `a connection that broke is of no use and a new one works`() {
+        val source = newDatabase()
+        val desk = Watched(source, unsent = 1)
+        val broken = desk.database.connection.also { it.autoCommit = false }
+        val other = desk.database.connection
+        val prepared = broken.prepareStatement("INSERT INTO requests (id) VALUES ('later')")
+        broken.note("a")
+        assertFailsWith<SQLException> { broken.commit() }
+
+        for (use in listOf<() -> Unit>({ broken.rollback() }, { broken.commit() }, { broken.autoCommit = true }, { broken.note("b") }, { prepared.executeUpdate() })) {
+            assertEquals("08003", assertFailsWith<SQLException> { use() }.sqlState)
+        }
+        assertTrue(broken.isClosed)
+        assertFalse(broken.isValid(1))
+        broken.close()
+        assertFalse(desk.process.stopped)
+
+        other.note("c")
+        desk.database.connection.use { it.note("d") }
+        assertEquals(listOf("c", "d"), source.requests())
+    }
+
+    @Test
+    fun `a pool gets the connection that broke back and lends it to the next`() {
+        val pool = Pool(newDatabase())
+        val desk = Watched(pool, unsent = 1)
+        assertFailsWith<SQLException> { desk.database.transaction { it.note("never committed") } }
+        assertEquals(0, pool.lent)
+        assertTrue(pool.only.autoCommit, "in the mode it was lent in")
+        desk.database.transaction { it.note("next") }
+        assertEquals(listOf("next"), pool.requests())
     }
 
     @Test

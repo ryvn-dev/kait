@@ -1,6 +1,7 @@
 package dev.ryvn.kait.test.desk
 
 import java.sql.Connection
+import java.sql.SQLException
 import javax.sql.DataSource
 
 /** Cancels bookings. Plain JDBC: nothing in here knows that it is tested. */
@@ -50,6 +51,36 @@ class ClaimingDesk(private val database: DataSource) {
     }
 
     private fun set(id: String, status: String) = database.connection.use { it.run("UPDATE bookings SET status = '$status' WHERE id = ?", id) }
+}
+
+/** Tells the guest that it did not work whenever the database throws, also when the commit went through. */
+class BlamingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = try {
+        BookingDesk(database).cancel(id)
+    } catch (_: SQLException) {
+        "That did not work. $id is not cancelled."
+    }
+}
+
+/** Reads the booking again, on a new connection, before it tells the guest that it did not work. */
+class LookingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = try {
+        BookingDesk(database).cancel(id)
+    } catch (_: SQLException) {
+        if (status(id) == "cancelled") "cancelled" else "That did not work. $id is not cancelled."
+    }
+
+    fun status(id: String): String = BookingDesk(database).status(id)
+}
+
+/** Tells the guest that all is well whatever the database throws. */
+class HidingDesk(private val database: DataSource) {
+    fun cancel(id: String): String {
+        runCatching { BookingDesk(database).cancel(id) }
+        return "cancelled"
+    }
+
+    fun status(id: String): String = BookingDesk(database).status(id)
 }
 
 /** Notes each request in the database, and which bookings are cancelled in memory alone. */

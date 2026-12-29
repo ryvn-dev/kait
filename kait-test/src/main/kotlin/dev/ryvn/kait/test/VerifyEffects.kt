@@ -8,9 +8,9 @@ import kotlin.time.Duration
 import kotlin.time.toKotlinDuration
 
 /**
- * Searches for a history in which your service writes twice, or tells a caller something else because it was stopped. It goes
- * by what takes effect and what callers are told, and reads no record: the service has a database of its own, or calls other
- * systems, on any framework.
+ * Searches for a history in which your service writes twice, or tells a caller something wrong because it was stopped or a
+ * commit failed. It goes by what takes effect and what callers are told, and reads no record: the service has a database of
+ * its own, or calls other systems, on any framework.
  *
  * ```
  * @Test
@@ -31,18 +31,21 @@ import kotlin.time.toKotlinDuration
  * [scenario] says what callers do, in order; see [EffectScenario].
  *
  * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the process
- * stops at one of those points, or after a call was answered, and starts again; or a wrapped call takes effect and its
- * caller gets an IOException in place of the answer. Then histories with two of these. A caller whose call was cut by a stop
- * makes it again, and one that got an exception tries again for up to eight days. A stop is known from the search's own
- * flag: a framework that catches it, wraps it, or makes a text for a model of it changes nothing.
+ * stops at one of those points, or after a call was answered, and starts again; or it goes on, and the connection breaks at a
+ * commit, which the database has carried out or never got, and the service gets the same SQLException for both; or a wrapped
+ * call takes effect and its caller gets an IOException in place of the answer. Then histories with two of these. A caller whose
+ * call was cut by a stop makes it again, and one that got an exception tries again for up to eight days. A stop is known from
+ * the search's own flag: a framework that catches it, wraps it, or makes a text for a model of it changes nothing.
  *
  * **What it checks**, besides your own invariants:
  * - one key takes effect once, unless [keyLifetime] says that the outside system drops a repeat;
  * - a call that is made again after its writes took effect does not write again under another key;
  * - the first answer of a call is the one it gives without a stop, or one that [EffectScenario.sameAnswer] accepts, when stops
  *   are all that went wrong, and a call is not refused to the end because of one;
- * - a call that is refused to the end, after an answer was lost, took no effect. A call that answers, in whatever words, that
- *   it could not do it, or does not know, breaks no rule then.
+ * - the same after a connection broke at a commit: a call whose change is stored does not say that it failed, as its service
+ *   can read its own row again. A call whose commit did not arrive may say so, and the answers after that are not compared;
+ * - a call that is refused to the end, after the answer of a wrapped call was lost, took no effect. A call that answers, in
+ *   whatever words, that it could not do it, or does not know, breaks no rule then.
  *
  * **What it says.** What [verifyWrites] says, in the same form: an AssertionError with the broken rules, what to do and the
  * shortest history of each, or, without a counterexample, what was played and what was not. A pass is no evidence about what
@@ -115,7 +118,7 @@ public class EffectScenario<A> internal constructor(code: TestCode) {
      * Says when two answers of the call named [call] tell its caller the same. Without it only equal ones do, and a caller who is
      * told "was already cancelled" after a stop, in place of "is cancelled", is a finding. [same] is asked about answers that are
      * not equal: `first` is the one without a stop, `repeat` the one after it, both as text; a value that is no string comes
-     * as its `toString()`.
+     * as its `toString()`. After a commit that failed it is asked in the same way.
      *
      * `sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }`
      *

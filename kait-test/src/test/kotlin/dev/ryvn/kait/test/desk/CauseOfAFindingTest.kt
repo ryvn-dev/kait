@@ -78,7 +78,8 @@ class CauseOfAFindingTest {
             call("cancel") { it.cancel("b1") }
             call("again") { it.cancel("b1") }
         }
-        assertContains(report, "of which 2 break a rule: stop-after@commit#1 (INSERT INTO requests), stop-after@commit#2 (INSERT INTO requests). Those with two")
+        assertContains(report, "of which 4 break a rule: stop-after@commit#1 (INSERT INTO requests), stop-after@commit#2 (INSERT INTO requests), " +
+            "lost@commit#1 (INSERT INTO requests), lost@commit#2 (INSERT INTO requests). Those with two")
     }
 
     // ---- What to do ----
