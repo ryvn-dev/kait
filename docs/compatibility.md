@@ -360,7 +360,8 @@ registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`, `HttpClientConfig.kaitMcpTimeouts`);
-`openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
+`openTelemetryListener` and `openTelemetryMetrics` in kait-otel;
+`AgentMiddleware.onToolRefused`, `AgentListener.onToolRefused`, `ToolRefusedBy` and `ToolRefusalRecord`; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; `codeTools`, `codeToolsContract`,
 `CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag,
 kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.

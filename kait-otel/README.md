@@ -3,7 +3,7 @@
 Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
 
 Reports a Kait agent to OpenTelemetry: one span per run, model call and tool call, with names, token counts and outcomes,
-never prompts, arguments, results or ids.
+and metrics of the same with a second listener, never prompts, arguments, results or ids.
 
 ## Add it
 
@@ -51,4 +51,6 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
 }
 ```
 
-The spans, their attributes and what they leave out: [Tracing with OpenTelemetry](../docs/guide/tracing.md).
+For metrics, pass `openTelemetryMetrics(meter, provider, agentName, model)` to a `listenerMiddleware`.
+
+The spans, the metrics, their attributes and what they leave out: [Tracing with OpenTelemetry](../docs/guide/tracing.md).

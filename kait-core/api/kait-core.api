@@ -141,6 +141,7 @@ public final class dev/ryvn/kait/core/ModelCallLimitMiddleware : dev/ryvn/kait/A
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRefused (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolRefusedBy;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -261,6 +262,7 @@ public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddl
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRefused (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolRefusedBy;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -337,6 +339,7 @@ public final class dev/ryvn/kait/core/ToolCallLimitMiddleware : dev/ryvn/kait/Ag
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRefused (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolRefusedBy;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

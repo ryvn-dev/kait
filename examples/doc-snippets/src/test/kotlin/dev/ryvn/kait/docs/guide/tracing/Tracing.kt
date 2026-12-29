@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.middleware.listenerMiddleware
 import dev.ryvn.kait.otel.openTelemetryListener
+import dev.ryvn.kait.otel.openTelemetryMetrics
 import io.opentelemetry.api.OpenTelemetry
 
 // region traced-agent
@@ -18,6 +19,25 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
             listenerMiddleware(
                 openTelemetryListener(
                     tracer = openTelemetry.getTracer("booking-service"),
+                    provider = "openai",
+                    agentName = "booking-agent",
+                    model = "gpt-6-luna",
+                ),
+            ),
+        )
+    }
+}
+// endregion
+
+// region measured-agent
+@OptIn(ExperimentalKaitApi::class)
+fun measuredAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = createAgent {
+    this.model = model
+    middleware {
+        use(
+            listenerMiddleware(
+                openTelemetryMetrics(
+                    meter = openTelemetry.getMeter("booking-service"),
                     provider = "openai",
                     agentName = "booking-agent",
                     model = "gpt-6-luna",

@@ -68,33 +68,37 @@ import kotlin.time.toJavaDuration
 public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String, model: String? = null): AgentListener<Any?> {
     requireFixedName("provider", provider)
     requireFixedName("agentName", agentName)
-    require(model == null || (model.isNotBlank() && model.length <= MAX_MODEL_LENGTH && model.none(Char::isISOControl))) {
-        "model must be 1 to $MAX_MODEL_LENGTH characters, not blank and without control characters: the id the chat model " +
-            "is built with, or null to report none; it names spans, so it must not carry a user's text or an id."
-    }
+    requireModelName(model)
     return OpenTelemetryListener(tracer, provider, agentName, model)
 }
 
 private const val MAX_MODEL_LENGTH = 200
 
-private val FIXED_NAME = Regex("[A-Za-z0-9_.-]{1,128}")
+internal val FIXED_NAME = Regex("[A-Za-z0-9_.-]{1,128}")
 
-private fun requireFixedName(parameter: String, value: String) = require(FIXED_NAME.matches(value)) {
+/** Refuses a [value] that is no fixed name; [names] is what it names in the telemetry. */
+internal fun requireFixedName(parameter: String, value: String, names: String = "spans"): Unit = require(FIXED_NAME.matches(value)) {
     "$parameter must be 1 to 128 ASCII letters, digits, '_', '.' or '-', the same for every run, such as " +
-        "\"openai\" or \"booking-agent\"; it names spans, so it must not carry a user's text or an id."
+        "\"openai\" or \"booking-agent\"; it names $names, so it must not carry a user's text or an id."
 }
 
-private val OPERATION = AttributeKey.stringKey("gen_ai.operation.name")
-private val AGENT = AttributeKey.stringKey("gen_ai.agent.name")
-private val PROVIDER = AttributeKey.stringKey("gen_ai.provider.name")
-private val MODEL = AttributeKey.stringKey("gen_ai.request.model")
+internal fun requireModelName(model: String?, names: String = "spans"): Unit =
+    require(model == null || (model.isNotBlank() && model.length <= MAX_MODEL_LENGTH && model.none(Char::isISOControl))) {
+        "model must be 1 to $MAX_MODEL_LENGTH characters, not blank and without control characters: the id the chat model " +
+            "is built with, or null to report none; it names $names, so it must not carry a user's text or an id."
+    }
+
+internal val OPERATION: AttributeKey<String> = AttributeKey.stringKey("gen_ai.operation.name")
+internal val AGENT: AttributeKey<String> = AttributeKey.stringKey("gen_ai.agent.name")
+internal val PROVIDER: AttributeKey<String> = AttributeKey.stringKey("gen_ai.provider.name")
+internal val MODEL: AttributeKey<String> = AttributeKey.stringKey("gen_ai.request.model")
 private val FINISH_REASONS = AttributeKey.stringArrayKey("gen_ai.response.finish_reasons")
 private val INPUT_TOKENS = AttributeKey.longKey("gen_ai.usage.input_tokens")
 private val OUTPUT_TOKENS = AttributeKey.longKey("gen_ai.usage.output_tokens")
-private val TOOL = AttributeKey.stringKey("gen_ai.tool.name")
-private val ERROR_TYPE = AttributeKey.stringKey("error.type")
+internal val TOOL: AttributeKey<String> = AttributeKey.stringKey("gen_ai.tool.name")
+internal val ERROR_TYPE: AttributeKey<String> = AttributeKey.stringKey("error.type")
 private val PROVIDER_ATTEMPTS = AttributeKey.longKey("kait.provider.attempts")
-private val TOOL_OUTCOME = AttributeKey.stringKey("kait.tool.outcome")
+internal val TOOL_OUTCOME: AttributeKey<String> = AttributeKey.stringKey("kait.tool.outcome")
 private val SEGMENT_INCOMPLETE = AttributeKey.booleanKey("kait.segment.incomplete")
 
 private class OpenTelemetryListener(
@@ -228,7 +232,7 @@ private fun Span.failed(errorType: String) {
     setStatus(StatusCode.ERROR)
 }
 
-private fun errorType(error: Throwable): String =
+internal fun errorType(error: Throwable): String =
     (error as? KaitException)?.code?.takeIf(FIXED_NAME::matches) ?: error.javaClass.name
 
 /** The convention's word for [reason], or null for a reason Kait did not recognise. */
@@ -241,7 +245,7 @@ private fun finishReasonName(reason: FinishReason): String? = when (reason) {
 }
 
 /** What failed [call], or null for none; a write its caller cancelled is no error, and its outcome says it is unknown. */
-private fun toolErrorType(call: ToolCallRecord): String? {
+internal fun toolErrorType(call: ToolCallRecord): String? {
     val error = call.error
     if (error is CancellationException && error !is TimeoutCancellationException) return null
     return error?.let(::errorType) ?: call.outcome.name.takeIf { call.isError && call.outcome != ToolCallOutcome.Cancelled }
