@@ -6,10 +6,10 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 ## Get started
 
-- [Quickstart](quickstart.md): from an empty directory to an agent and its test without a key, then a real model, a first
-  tool and streaming
-- [Use Kait with a coding agent](guide/coding-agents.md): let your coding agent read this documentation, with a server or
-  without one
+- [Quickstart](quickstart.md): a test for the service you already have, then from an empty directory to an agent and its test
+  without a key, a real model, a first tool and streaming
+- [Use Kait with a coding agent](guide/coding-agents.md): a prompt to paste, and how to let your coding agent read this
+  documentation, with a server or without one
 - [MCP server](mcp.md): one command that gives Claude Code, Cursor, VS Code, Codex or OpenCode a search of these pages
 - [Why Kait, and when not to use it](guide/why.md): the design, the status and the roadmap
 - [Modules and requirements](modules.md): what each artifact holds, and the JDK and Kotlin versions it needs

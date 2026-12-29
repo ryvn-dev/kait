@@ -21,6 +21,25 @@ https://kait-docs.ryvn-dev.workers.dev/mcp
 
 [The hosted server](../mcp.md#the-hosted-server) shows where the address goes for each client.
 
+## One prompt to paste
+
+For a service that exists, on any framework, paste this in its project. It uses `verifyEffects` (experimental):
+
+> Add a stop test to this service with `verifyEffects` from `io.github.ryvn-dev:kait-test`, or `VerifyEffects` in Java. Read
+> <https://ryvn-dev.github.io/kait/quickstart/index.md>, "Test the service you already have", first. When Quarkus or Spring
+> Boot opens the connections, read <https://ryvn-dev.github.io/kait/guide/quarkus-spring-boot/index.md> too. Add Kait to the
+> scope of the tests only. Write one test for one call that changes the database, run it, and show me what the report says
+> after "Found" and "What to do". Do not change the service before I have seen that. Then repair the service, not the test,
+> and keep the history with `keep(...)`.
+
+Not yet on Maven Central: `0.3.0-alpha.1` does not include `verifyEffects`, the next release publishes it, and these two
+addresses describe it from then on.
+
+To build an agent, paste this:
+
+> Add Kait (`io.github.ryvn-dev:kait`) to this Gradle project and write a first agent. Read
+> <https://ryvn-dev.github.io/kait/llms.txt> first and follow the links you need.
+
 ## Try it
 
 Ask your agent: "Use the kait server. What does KAIT-E133 mean, and what do I do about it?" The answer should say what
