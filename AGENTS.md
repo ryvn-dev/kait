@@ -176,7 +176,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
-  `openTelemetryListener`/`openTelemetryMetrics`, `onToolRefused` with
+  `openTelemetryListener`/`openTelemetryMetrics`/`GenAiMetricNames`, `onToolRefused` with
   `ToolRefusedBy`/`ToolRefusalRecord`, the SQL tools, `readChildren`/`Keep`, the file
   stores (`FileContentPart`/`FileStore`/`SavedFile`/`InMemoryFileStore`/
   `JdbcFileStore`/`FileStoreContract`/`FileStoreProvider`/the builder's

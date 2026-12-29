@@ -52,5 +52,6 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
 ```
 
 For metrics, pass `openTelemetryMetrics(meter, provider, agentName, model)` to a `listenerMiddleware`.
+For a dashboard built for the older metric names, also pass `names = GenAiMetricNames.V1_41`.
 
 The spans, the metrics, their attributes and what they leave out: [Tracing with OpenTelemetry](../docs/guide/tracing.md).

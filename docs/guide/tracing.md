@@ -162,3 +162,23 @@ large single calls are from the two token histograms. A call whose provider repo
 - A model call that a middleware makes itself with `KaitRun.callModel` is not recorded, and neither are its tokens. Nor is
   a model call that the cancellation of its run cut off.
 - A meter that throws does not change the run.
+
+### A dashboard built for the older names
+
+The conventions named these metrics differently up to version 1.41 of the OpenTelemetry semantic conventions. For a
+dashboard that reads those names, pass `names = GenAiMetricNames.V1_41` to `openTelemetryMetrics`. A listener records under
+the current names or the older ones, never under both.
+
+| Current name | Older name |
+|---|---|
+| `gen_ai.client.inference.duration` | `gen_ai.client.operation.duration` with `gen_ai.operation.name` = `chat` |
+| `gen_ai.execute_tool.duration` | `gen_ai.client.operation.duration` with `gen_ai.operation.name` = `execute_tool` |
+| `gen_ai.client.inference.operation.input_tokens` | `gen_ai.client.token.usage` with `gen_ai.token.type` = `input` |
+| `gen_ai.client.inference.operation.output_tokens` | `gen_ai.client.token.usage` with `gen_ai.token.type` = `output` |
+| `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.usage.output_tokens` | not recorded; the sum of `gen_ai.client.token.usage` has the same tokens |
+| `gen_ai.invoke_agent.duration`, `gen_ai.invoke_agent.inference_calls`, `gen_ai.invoke_agent.tool_calls` | not recorded |
+| `kait.tool.refusals` | `kait.tool.refusals`, unchanged |
+
+Both older metrics are histograms, in `s` and `{token}`, with `gen_ai.operation.name` and `gen_ai.provider.name`, and for a
+model call `gen_ai.request.model` when you pass `model`. A duration has `error.type` on a failure. A tool call has neither
+the tool's name nor its outcome there, so the older names do not tell you which tool is slow or fails.
