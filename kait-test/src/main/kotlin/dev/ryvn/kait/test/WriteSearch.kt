@@ -65,6 +65,7 @@ internal class WriteSearch<A>(
 
     /** The calls that answer something else in each run without a fault. */
     private var unsteady: Set<String> = emptySet()
+    private var differentAnswers: String? = null
     private var builtNothingNew = false
     private var lastApp: Any? = null
     private var stopsAtCommits = false
@@ -102,8 +103,10 @@ internal class WriteSearch<A>(
         unusableScenario(clean)?.let { return unusable(it) }
         val again = history(emptyList(), clean)
         if (plan.effectsOnly) again.misuse?.let { return unusable(it, again) }
-        if (again.events != clean.events) return unusable(notTheSame(clean, again))
+        otherWork(clean, again, plan.code)?.let { return unusable(it) }
+        if (again.events != clean.events) return unusable(notTheSame(clean, again) + commitThatOneHas(clean, again, plan.code))
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
+        differentAnswers = answersNotCompared(unsteady, clean, again)
 
         for ((faults, one) in keptFaults.zip(kept)) {
             val result = history(faults, clean)
@@ -273,7 +276,8 @@ internal class WriteSearch<A>(
         plan.effectsOnly && !ownDatabase && !wrapsCalls ->
             "there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached an actBlocking(...). One of " +
                 "the two is enough. If it writes to its own database, hand it that through stopping: ${plan.code.appOnDatabase}. " +
-                "If its write leaves the database, such as a payment or a mail, wrap that one call: ${plan.code.wrappedCall}."
+                "If its write leaves the database, such as a payment or a mail, wrap that one call: ${plan.code.wrappedCall}. " +
+                "Where a framework opens the connections, name ${StoppingDriver::class.java.name} as its JDBC driver in the configuration of the test."
         clean.stopsAtCommits && !ownDatabase && !plan.effectsOnly ->
             "the application committed nothing through the database of stopping(...), so there is no commit to stop at. Give the result of " +
                 "stopping(...) to all of the application that uses the database, and let a call change something."
@@ -415,7 +419,7 @@ internal class WriteSearch<A>(
 
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
-            appendLine(played(clean, singles))
+            appendLine(noRowChanged(clean, plan)?.let { "$it " }.orEmpty() + played(clean, singles))
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
                 val count = kept.size + replay.size
@@ -432,6 +436,8 @@ internal class WriteSearch<A>(
                 appendLine("Faults in them:")
                 kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
             }
+            differentAnswers?.let { appendLine(it) }
+            rowsNotCompared(clean)?.let { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
             if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")
             if (withFewerEffects > 0) {

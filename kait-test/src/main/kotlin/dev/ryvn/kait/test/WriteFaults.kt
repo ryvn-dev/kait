@@ -139,6 +139,8 @@ internal class HistoryResult(
     val waitedInVain: WaitInVain? = null,
     /** Whether a call answered as usual although a commit of it had not arrived, and nothing made that change later. */
     val hidFailedCommit: Boolean = false,
+    /** The commits of the history in order, with all that is known of what each did. */
+    val commitWork: List<CommitWork> = emptyList(),
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import java.util.Timer
 import java.util.TimerTask
+import kotlin.concurrent.schedule
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.time.Duration
@@ -35,6 +36,11 @@ internal class StoppedCall(private val job: Job) {
     var ended = false
         private set
 
+    /** Whether the call still went on [GRACE] after its wait was ended, so that ending it did not help. */
+    @Volatile
+    var wentOn = false
+        private set
+
     /** How long the call went on after the process had stopped on another thread; known once it is over. */
     @Volatile
     var waited: Duration = Duration.ZERO
@@ -60,9 +66,7 @@ internal class StoppedCall(private val job: Job) {
             if (over || stopped != null) return
             stopped = TimeSource.Monotonic.markNow()
             elsewhere = here.name
-            task = object : TimerTask() {
-                override fun run() = endWait()
-            }.also { timer.schedule(it, GRACE.inWholeMilliseconds) }
+            task = timer.schedule(GRACE.inWholeMilliseconds) { endWait() }
         }
     }
 
@@ -81,13 +85,14 @@ internal class StoppedCall(private val job: Job) {
                 interrupted = true
                 thread.interrupt()
             }
+            task = timer.schedule(GRACE.inWholeMilliseconds) { synchronized(lock) { wentOn = !over } }
         }
         job.cancel(CancellationException("The process stopped, and nobody answers this call any more."))
     }
 
     companion object {
         /** How long an exception of the stopped process may take to reach the caller by itself. */
-        val GRACE = 1.seconds
+        private val GRACE = 1.seconds
 
         private val timer by lazy { Timer("kait-test: calls to a stopped process", true) }
     }

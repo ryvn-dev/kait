@@ -53,5 +53,32 @@ class SqlWorkTest {
         assertEquals("INSERT INTO a", "${work("INSERT INTO a VALUES (1) RETURNING id" to true)}")
         assertEquals("a statement", "${work(null to null)}")
         assertEquals("CREATE TABLE a", "${work("CREATE TABLE a (id INT)" to 0)}")
+        assertEquals(listOf("INSERT INTO a", "CALL refund"), work("INSERT INTO a VALUES (1) RETURNING id" to true, "{call refund(?)}" to false, "CREATE TABLE a (id INT)" to 0).uncounted)
+    }
+
+    @Test
+    fun `the count of a WITH is that of its change only when it has one`() {
+        assertEquals("DELETE FROM a", "${work("WITH gone AS (DELETE FROM a RETURNING *) INSERT INTO b SELECT * FROM gone" to 0)}")
+        assertEquals("INSERT INTO b: 0 rows", "${work("WITH old AS (SELECT * FROM a) INSERT INTO b SELECT * FROM old" to 0)}")
+    }
+
+    @Test
+    fun `what the database refused is said`() {
+        val refused = SqlWork().apply { listOf("INSERT INTO a VALUES (1)", "INSERT INTO b VALUES (1); INSERT INTO c VALUES (1)").forEach { runs(it); refused(it) } }
+        assertEquals("INSERT INTO a: refused by the database, INSERT INTO b: rows not counted by the driver, INSERT INTO c: rows not counted by the driver", refused.besides(refused))
+    }
+
+    @Test
+    fun `what the other run did not do the same comes first`() {
+        val one = work("INSERT INTO a VALUES (1)" to 1, "UPDATE b SET x = 1" to 2, "UPDATE c SET x = 1" to 1)
+        val other = work("INSERT INTO a VALUES (1)" to 1, "UPDATE b SET x = 1" to 1, "UPDATE c SET x = 1" to 0)
+        assertEquals("UPDATE b: 2 rows, UPDATE c: 1 row, INSERT INTO a: 1 row", one.besides(other))
+    }
+
+    @Test
+    fun `the rows of a lease of Kait are not told as only the time decides them`() {
+        fun lease(rows: Int) = work("UPDATE a SET x = 1" to 1, "UPDATE kait_run_leases SET last_ms = 1" to rows, "UPDATE app.kait_run_leases SET last_ms = 1" to rows)
+        assertEquals("UPDATE a: 1 row, UPDATE kait_run_leases, UPDATE app.kait_run_leases", lease(1).besides(lease(0)))
+        assertEquals(lease(0).did, lease(1).did)
     }
 }

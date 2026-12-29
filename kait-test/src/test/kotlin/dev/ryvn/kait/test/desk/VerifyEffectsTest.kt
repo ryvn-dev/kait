@@ -400,7 +400,8 @@ class VerifyEffectsTest {
             "verifyEffects cannot search: there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached " +
                 "an actBlocking(...). One of the two is enough. If it writes to its own database, hand it that through stopping: " +
                 "app = { BookingDesk(stopping(kept { newDatabase() })) }. If its write leaves the database, such as a payment or a mail, wrap that " +
-                "one call: system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }.",
+                "one call: system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }. Where a framework opens the connections, name " +
+                "dev.ryvn.kait.test.StoppingDriver as its JDBC driver in the configuration of the test.",
             report,
         )
     }

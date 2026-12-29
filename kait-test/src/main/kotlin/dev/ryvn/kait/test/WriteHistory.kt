@@ -91,7 +91,7 @@ internal class WriteHistory<A>(
     private val virtualTime: Boolean,
     private val unsteady: Set<String> = emptySet(),
     private val earlierApp: Any? = null,
-) : StoreWatch, OutsideWatch, CommitWatch {
+) : StoreWatch, OutsideWatch, CommitWatch, RunningSearch.Told {
     private class Over : Exception()
 
     /** A commit of the application's database: its number, its database when it has a name, and what it did. */
@@ -179,6 +179,7 @@ internal class WriteHistory<A>(
     private var gotDatabase = false
     private val stopsMade = mutableListOf<String>()
     private val commitsMade = LinkedHashMap<String, String>()
+    private val commitWork = mutableListOf<CommitWork>()
 
     /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
     private val commitsBroken = mutableListOf<String>()
@@ -256,7 +257,17 @@ internal class WriteHistory<A>(
     private var recoveries = 0
     private var busyRecoveries = 0
 
-    suspend fun run(): HistoryResult {
+    suspend fun run(): HistoryResult = try {
+        play()
+    } finally {
+        RunningSearch.over(this)
+    }
+
+    override fun cannotGoOn(why: String) {
+        misuse = misuse ?: why
+    }
+
+    private suspend fun play(): HistoryResult {
         storage = plan.createStore?.invoke(clock)
         system.watch = this
         try {
@@ -282,7 +293,7 @@ internal class WriteHistory<A>(
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
-            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(),
+            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork,
         )
     }
 
@@ -343,6 +354,7 @@ internal class WriteHistory<A>(
             life = store?.life ?: ProcessLife { where -> "$where: $VERIFY_EFFECTS plays a stop here, and what still uses this process gets this error." }
             stoppedBefore = life
             process = processOn(store, system)
+            RunningSearch.runs(this, process)
             stopSaid = false
             begin(START_UP)
             when (val outcome = outcomeOf { (plan.restart?.takeIf { hasComeUp } ?: plan.app).invoke(process) }) {
@@ -361,7 +373,7 @@ internal class WriteHistory<A>(
                     stopSaid = true
                 } else if (!life.stopped) {
                     if (clean == null) {
-                        misuse = "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
+                        misuse = misuse ?: "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
                         misuseCause = outcome.error
                     } else if (!usesWhatStopped(outcome)) {
                         breaks(
@@ -538,7 +550,8 @@ internal class WriteHistory<A>(
         if (!stopsAtCommits || life.stopped || !oldProcessUsed && generateSequence(thrown) { it.cause }.take(10).none { it is ProcessStopped }) return false
         misuse = misuse ?: "after a stop the application still uses the database of the process that stopped" +
             (oldUse?.let { ", at $it" }.orEmpty()) + ". Build it again for each process: call " +
-            "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database."
+            "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database." +
+            (if (RunningSearch.opened) " With StoppingDriver there is no stopping(...) to call: a pool outlived the stop. Turn it off in the test, or start the framework again in that block." else "")
         return true
     }
 
@@ -653,13 +666,16 @@ internal class WriteHistory<A>(
         throw Over()
     }
 
-    /** Says that [call] still waited for a process that had stopped on another thread, when it did so for longer than it takes to hear of it. */
+    /**
+     * Says that the search ended the wait of [call] for a process that had stopped on another thread, or could not. What the timer
+     * of [call] noted decides, and not how long the call waited: that is measured with another clock than the one the timer reads.
+     */
     private fun sayWait(call: StoppedCall) {
         val thread = call.elsewhere ?: return
-        if (call.waited < StoppedCall.GRACE) return
+        if (!call.ended) return
         // The name of the thread may differ from run to run, and a history that is kept has these steps in it.
         val waits = "\"$callName\" still waits for an answer: the process stopped on another thread than the one of the call"
-        if (call.waited < StoppedCall.GRACE * 2) {
+        if (!call.wentOn) {
             say("$waits. Nobody answers it any more, so the search ends the wait")
         } else {
             // To the nearest second: a wait of 2.99 s is three seconds to the reader, and so to a test on a fast machine.
@@ -1041,6 +1057,7 @@ internal class WriteHistory<A>(
             if (work.changes.isEmpty()) offer(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.Unsent) else offer(at, *atCommit)
             val commit = Commit("${PlannedFault.COMMIT}#${at.nth}", database, work)
             commitsMade[commit.number] = "$commit"
+            commitWork += CommitWork(commit.number, database, callName.takeIf { it != START_UP }, work)
             commit to faultAt(at, *atCommit)
         }
         if (fault == FaultKind.StopBefore) {

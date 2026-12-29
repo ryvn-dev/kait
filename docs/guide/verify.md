@@ -614,7 +614,35 @@ actBlocking(...) would wrap; a caller who has an answer and asks again; two call
 static fields, files, threads and other systems.
 ```
 
-An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
+An answer that is another one in each run, such as one with a time in it, is not compared. That line names the call, and a line
+of its own shows the two answers: see that it is an id or a time, and not a desk that found its work done.
+
+**Each history has to begin with the same rows.** The scenario runs twice without a fault, and the search compares what each
+commit of the two did: the verb and the table of each change, and how many rows it touched. When a commit differs it cannot
+search, and it shows both:
+
+```text
+verifyEffects cannot search: commit#1 did not do the same in two runs without a fault, so a run with a stop has
+nothing to be compared with.
+The first commit that differs:
+  first run:   commit#1 (DELETE FROM bookings: 1 row)
+  second run:  commit#1 (DELETE FROM bookings: 0 rows)
+[...]
+```
+
+Most often one database then serves every history, and the second run met the rows as the first one left them. Make the
+database new for each history, as `kept { newDatabase() }` does above. Where a framework has one database for all of them, put
+every row back to its start inside `kept { }`: delete it and insert it again. A seed with `ON CONFLICT DO NOTHING` passes over
+the row that an earlier history changed.
+
+A service in which the time decides how many rows a change touches, such as an update of what is older than now, needs a clock
+that the test sets.
+
+A pass begins with `this pass may say little` when no call changed a row, and none reached a wrapped call or ran an agent of
+Kait. An earlier run of the test may have left the row changed.
+
+When the driver gives no number of rows, as for `DELETE ... RETURNING` or a stored procedure, only the verb and the name are
+compared, and a line of the pass names that change.
 
 **Another answer that is as true.** A desk may tell a guest who asks again "Booking b1 was already cancelled." The search
 cannot know that this is true, so it reports it, and under the history stands the line that accepts it. Put that line into
@@ -806,6 +834,7 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 | the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean, or below its pool as the JDBC driver where JTA commits below that bean. |
 | the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. A proxy of a container may be the same each time, when the object behind it is new. |
 | a call throws without any fault | The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it. |
+| a commit did not do the same in two runs without a fault | The report has the two commits side by side. Put every row back to its start inside `kept { }`, or give each history its own database. |
 | the scenario does not go the same way each time | The report has the first answer and the first step that differ, side by side. Look for a random choice, or for something that an earlier history left behind: an open transaction, a static field, work that goes on after an answer. |
 | after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
 

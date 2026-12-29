@@ -373,6 +373,17 @@ public final class dev/ryvn/kait/test/SearchMovesKt {
 	public static synthetic fun searchMoves-8zoS6qQ$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;ZLjava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/test/StoppingDriver : java/sql/Driver {
+	public fun <init> ()V
+	public fun acceptsURL (Ljava/lang/String;)Z
+	public fun connect (Ljava/lang/String;Ljava/util/Properties;)Ljava/sql/Connection;
+	public fun getMajorVersion ()I
+	public fun getMinorVersion ()I
+	public fun getParentLogger ()Ljava/util/logging/Logger;
+	public fun getPropertyInfo (Ljava/lang/String;Ljava/util/Properties;)[Ljava/sql/DriverPropertyInfo;
+	public fun jdbcCompliant ()Z
+}
+
 public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {
 	public static final field ApprovalDecision Ldev/ryvn/kait/test/StorePoint;
 	public static final field ApprovalRequest Ldev/ryvn/kait/test/StorePoint;
