@@ -108,7 +108,28 @@ A store with run leases, such as the two of Kait, refuses step 9 with `StepRunni
 (`VerifyWritesTest`). What the outside system still does after that lease it cannot know, so the recovery has to
 ([a recovery that passes](#a-recovery-that-passes)).
 
-Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a passing test prints:
+**Where to read it.** Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a
+passing test prints. So the class says what happened, and the report is also a file in the build folder:
+
+```text
+BookingDeskTest > a guest who cancels is told so wherever the desk stops() FAILED
+    dev.ryvn.kait.test.RuleBrokenByCounterexampleError at BookingDeskTest.kt:18
+```
+
+| Build | The file |
+|---|---|
+| Gradle | `build/kait/counterexamples/<test class>.<test>.txt` |
+| Maven | `target/kait/counterexamples/<test class>.<test>.txt` |
+
+- **The first line** of the file is the broken rule, and the whole report comes after it.
+- **The name** has a `-` for each space or other sign, and a long one is cut and ends in a few characters of its hash.
+- **The next run** of the test deletes the file before it searches, so it says what the last run of that test found.
+- **Where `CI` is set** no file is written, and none where the search finds no build folder. When the file cannot be written,
+  the test fails with the whole report all the same, and its last line says why there is no file.
+- **`RuleBrokenByCounterexampleError`** is an AssertionError; catch it as that. A search that could not be made, or a promise
+  that changed, comes as a plain AssertionError.
+
+To have the report on the console too, ask Gradle for it:
 
 <!-- illustrative: Gradle test options, not compiled code. -->
 ```kotlin

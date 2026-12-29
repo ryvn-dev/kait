@@ -60,7 +60,8 @@ import kotlin.time.Duration
  *   it may say so, and the answers after that are not compared.
  *
  * **What it says.** It throws AssertionError with each broken rule, what to do, and its shortest history as numbered steps.
- * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay.
+ * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay. The same report is
+ * written to `kait/counterexamples` in the build folder, in a file with the name of the test, but not where `CI` is set.
  * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
  * Both name what was not searched: a pass is no evidence about that.
  *
@@ -138,7 +139,11 @@ internal suspend fun <A> searchHistories(
     val alone = historiesIn(replayVariable)
     val folder = plan.keep?.let { KeptFolder(it, plan.entry, keeping) }
     folder?.usedBy(plan.inShort)
-    val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null, folder = folder).run()
+    val test = ThisTest.here()
+    val file = CounterexampleFile(test, keeping.ci)
+    file.forgetEarlierRun()
+    val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null, folder = folder, test = test).run()
+    report.rule?.let { throw file.error(it, report.text, report.cause) }
     if (report.failed) throw AssertionError(report.text, report.cause)
     print(report.text)
     plan.baseline?.let { print(checkBaseline(it, mode ?: baselineMode(System.getenv(BASELINE_VARIABLE)), report.searched!!)) }

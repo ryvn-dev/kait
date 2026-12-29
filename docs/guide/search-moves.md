@@ -124,7 +124,8 @@ searchMoves(
 
 ## What it prints
 
-A sequence that breaks a rule comes as an AssertionError. This one is from a desk that asks for a person when one refund
+A sequence that breaks a rule comes as an AssertionError, and as a file in the build folder, which
+[the page on `verifyWrites`](verify.md#a-counterexample) describes. This one is from a desk that asks for a person when one refund
 is over 100, with the rule of the test above:
 
 ```text

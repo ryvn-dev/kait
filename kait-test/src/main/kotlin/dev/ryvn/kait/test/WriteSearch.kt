@@ -13,8 +13,16 @@ import kotlin.time.TimeSource
 /**
  * What a search came to: [text] is for the screen, and [failed] says whether it holds a counterexample or a usage error.
  * [searched] is what a search without a counterexample covered, for the baseline, and [cause] the exception that a failure tells of.
+ * [rule] is the first broken rule of a counterexample, and null without one.
  */
-internal class SearchReport(val failed: Boolean, val text: String, val histories: Int, val searched: Searched? = null, val cause: Throwable? = null)
+internal class SearchReport(
+    val failed: Boolean,
+    val text: String,
+    val histories: Int,
+    val searched: Searched? = null,
+    val cause: Throwable? = null,
+    val rule: String? = null,
+)
 
 /**
  * Searches the histories of [plan] breadth first: [replay], the one without a fault, every one with one fault, then those
@@ -404,7 +412,7 @@ internal class WriteSearch<A>(
             appendLine(searched)
             append(notSearchedText(null))
         }
-        return SearchReport(true, text, histories, cause = broken.cause)
+        return SearchReport(true, text, histories, cause = broken.cause, rule = broken.rule)
     }
 
     private fun waitedFor(wait: WaitInVain): String =

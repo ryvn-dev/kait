@@ -363,6 +363,7 @@ test/CheckPromises.settle agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Che
 test/CountedDatabase.CONNECTION_BROKE agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt 8a7b47c80614 not measured
 test/CountedDatabase.CONNECTION_CLOSED agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt f0e6608a0e10 not measured
 test/CountedDatabase.proxy agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountedDatabase.kt 861fde076e6f not measured
+test/Counterexample.error agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Counterexample.kt f45581d06755 not measured
 test/CountingSystem.act agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt fbff7532099a not measured
 test/CountingSystem.around agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt 3b4b5ad9d50a not measured
 test/CountingSystem.assertEffects agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CountingSystem.kt f6b46536b468 not measured

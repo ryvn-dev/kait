@@ -51,7 +51,8 @@ import kotlin.time.Duration
  * says that the limit is for each order.
  *
  * **What it says.** It throws AssertionError with the rule and the shortest sequence that breaks it, as numbered steps:
- * the move, what the application answered, what the outside system holds. With [paths] above 1 it goes on until it has
+ * the move, what the application answered, what the outside system holds. The report is also written to `kait/counterexamples` in
+ * the build folder, but not where `CI` is set. With [paths] above 1 it goes on until it has
  * that many sequences, none of which holds an earlier one or differs from it only in its values. When it finds none, it
  * prints what was tried: in the first line what was played and which search answers the rest, then the moves, the events,
  * how many sequences of each length, and what it never tries. That it found nothing is no evidence beyond that.
@@ -106,7 +107,10 @@ public suspend fun <A> searchMoves(
     withoutTools: Set<String> = emptySet(),
     scenario: MoveScenario<A>.() -> Unit,
 ) {
+    val file = CounterexampleFile(ThisTest.here(), isCi(System.getenv(CI_VARIABLE)))
+    file.forgetEarlierRun()
     val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools, scenario = scenario)
+    report.found.firstOrNull()?.let { throw file.error(it.rule, report.text) }
     if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }

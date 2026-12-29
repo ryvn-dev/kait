@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
+import java.nio.file.Path
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -148,6 +150,10 @@ class SearchMovesTest {
         }
 
         assertContains(thrown.message.orEmpty(), "searchMoves: a sequence of 2 moves breaks the rule")
+        assertTrue(thrown is RuleBrokenByCounterexampleError, "${thrown.javaClass}")
+        val file = Path.of("build/kait/counterexamples/${ThisTest.here().fileName}.txt")
+        if (isCi(System.getenv(CI_VARIABLE))) return@runTest
+        assertEquals("Broken rule: an order gets no more than 100 back without a person\n\n${thrown.message}\n", file.readText())
     }
 
     @Test

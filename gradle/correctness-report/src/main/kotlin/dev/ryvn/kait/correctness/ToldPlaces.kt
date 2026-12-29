@@ -67,7 +67,7 @@ internal val toldPlaces: List<ToldPlace> = listOf(
     model("$SQL/SqliteDatabase.kt", "explain"),
 
     listOf(
-        "CheckPromises", "CountedDatabase", "CountingSystem", "CrashTest", "HostProcess", "KeptHistories", "MoveSearch", "PromiseDirection",
+        "CheckPromises", "Counterexample", "CountedDatabase", "CountingSystem", "CrashTest", "HostProcess", "KeptHistories", "MoveSearch", "PromiseDirection",
         "Promises", "SameWork", "SearchMoves", "SqlWork", "StoppedCall", "StoppingDriver", "StoredSteps", "TestCode", "ThisTest", "VerifyWrites",
         "WhereThrown", "WriteBaseline", "WriteFaults", "WriteHistory", "WriteKeys", "WriteSearch",
     ).map { ToldPlace(ToldReader.Agent, "$TEST/$it.kt") },
