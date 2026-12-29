@@ -324,6 +324,12 @@ In tests:
   commit names a later one now.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
+- `docs/guide/quarkus-spring-boot.md` tests a service whose framework
+  opens its connections: the settings for Quarkus and Spring Boot, what a
+  new process is on each, and what to do when the search cannot go on.
+- The README, the quickstart, the home page of the site and `llms.txt`
+  begin with a test for a service you already have. The first agent comes
+  second. `docs/guide/coding-agents.md` has one prompt to paste.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
   (experimental) wrap one call that your test makes, such as a payment,
   and return what it returns. `verifyEffects` and `verifyWrites` stop the
@@ -422,6 +428,7 @@ In tests:
 
 ### Changed
 
+- The POMs name the developer's e-mail, organization and its address.
 - `ApprovalCall` (experimental) has a third case, `Unknown`, for a write
   that may have taken effect; it was `Done` with the outcome `Unknown`.
   An exhaustive `when` over it no longer compiles. Add
