@@ -13,6 +13,7 @@ import dev.ryvn.kait.core.recordedWrite
 import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.testlogging.CapturedLogs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -20,6 +21,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.slf4j.event.Level
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -143,6 +145,7 @@ class RepeatAfterUnknownTest {
             assertEquals(expected(result.runId), sent, "$tool")
             assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model), "$tool")
             assertEquals(listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Completed), result.toolCalls.map { it.outcome }, "$tool")
+            assertEquals(emptyList(), denied, "$tool")
         }
         assertEquals(emptyList(), open())
     }
@@ -297,6 +300,85 @@ class RepeatAfterUnknownTest {
         assertIs<Turn.Completed>(agent(Tool.Keyed, model).start("Send the receipt", Unit, "r2", owner = null))
 
         assertEquals(listOf("receipt refund:o-7"), read(model))
+    }
+
+    @Test
+    fun `within one run an open refund does not hold up another tool that has the same key`() = runBlocking {
+        val model = FakeModel.ofSteps(refund, FakeStep.toolCall("receipt", buildJsonObject { put("id", "o-7") }), FakeStep.reply("done"))
+
+        assertStopped(runCatching { agent(Tool.Keyed, model).start("Refund o-7", Unit, "r1", owner = null) }, "r1")
+
+        assertEquals(listOf(TOLD_UNKNOWN, "receipt refund:o-7"), read(model))
+        assertEquals(emptyList(), denied)
+    }
+
+    @Test
+    fun `a new run does not send a refund that is open in a run that waits for a person`() = runBlocking {
+        val waiting = createAgent<Unit> {
+            model = FakeModel.ofSteps(refund, FakeStep.toolCall("voucher", buildJsonObject { put("id", "o-7") }))
+            executionStore = store
+            maxRetries = 0
+            tools {
+                val allow = { _: Refund, _: Unit -> ToolDecision.Allow }
+                writeTool<Refund>("refund", "Refunds an order.", allow = allow, idempotencyKey = { it, _ -> "refund:${it.id}" }) { _, _, sentAs -> send(sentAs) }
+                writeTool<Refund>(
+                    "voucher", "Sends a voucher.", allow = allow, idempotencyKey = { it, _ -> "voucher:${it.id}" },
+                    approval = requireApproval(
+                        principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
+                        approvers = { _, by -> by == "manager" }, expiresIn = 30.minutes,
+                    ),
+                ) { _, _, sentAs -> "voucher $sentAs" }
+            }
+        }
+        assertIs<Turn.AwaitingApproval>(waiting.start("Refund o-7", Unit, "r1", owner = owner))
+        assertEquals(RunStatus.Waiting, store.loadRun("r1")!!.run.status)
+
+        assertNotSentAgain(turn(Tool.Keyed, "r2"), over = "r1")
+
+        assertEquals(listOf("refund:o-7"), sent)
+    }
+
+    @Test
+    fun `a key with a NUL character is not looked for in other runs, so the next run sends the refund again`() = runBlocking {
+        val id = "o" + Char(0)
+        suspend fun refunded(runId: String) = runCatching {
+            val model = FakeModel.ofSteps(FakeStep.toolCall("refund", buildJsonObject { put("id", id) }), FakeStep.reply("done"))
+            agent(Tool.Keyed, model).start("Refund it", Unit, runId, owner = null)
+        }
+        assertStopped(refunded("r1"), "r1")
+
+        assertIs<Turn.Completed>(refunded("r2").getOrThrow())
+
+        assertEquals(listOf("refund:$id", "refund:$id"), sent)
+    }
+
+    @Test
+    fun `a store that fails over its setup while it looks for a key stops the turn, and nothing is sent`() = runBlocking {
+        val misconfigured = object : ExecutionStore by store {
+            override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> =
+                throw KaitConfigurationException("KAIT-E999", "The table of the runs is missing.")
+        }
+
+        val (stopped, _) = turn(Tool.Keyed, "r1", saved = misconfigured)
+
+        assertEquals("KAIT-E999", assertIs<KaitConfigurationException>(stopped.exceptionOrNull(), "$stopped").code)
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `a refund that is not sent again is logged with its run, step and tool and with the open request`() = runBlocking {
+        assertStopped(turn(Tool.Keyed, "r1").first, "r1")
+        CapturedLogs.clear()
+
+        val model = FakeModel.ofSteps(FakeStep.toolCall("receipt", buildJsonObject { put("id", "o-7") }), refund, FakeStep.reply("done"))
+        assertIs<Turn.Completed>(agent(Tool.Keyed, model).start("Refund o-7", Unit, "r2", owner = null))
+
+        val line = CapturedLogs.from("dev.ryvn.kait").single { it.level == Level.WARN }
+        assertContains(line.message, "A write was not sent: an earlier request for it has no recorded end.")
+        assertEquals(
+            mapOf<String, Any?>("runId" to "r2", "step" to "tool-call:1:0", "tool" to "refund", "earlierRunId" to "r1", "earlierStep" to "tool-call:0:0"),
+            line.keyValues,
+        )
     }
 
     @Test
