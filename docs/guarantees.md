@@ -552,7 +552,13 @@ durable step with no recorded end, stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
 retry or second process runs it. A store failure while the start is
 recorded counts the same way: unless the store refused the start, the
-write is `Unknown`, although its handler never ran.
+write is `Unknown`, although its handler never ran. A turn of `start`,
+`resume` or `streamTurn` also does not send a new call of a write tool
+while an earlier request for it is open: one of an earlier model step
+of the same run with the same arguments or the same key of the tool's
+own key function, or one of another run that is not finished with the
+same such key. The model reads that the earlier request is being
+checked.
 
 **Enforcement boundary.** `kait-core`,
 [`Settlement.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt):
@@ -562,6 +568,9 @@ unknown.
 `transition()` has no move out of `Unknown`.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `startedConflict()` answers a started step with no end.
+[`UnsettledRequests.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/UnsettledRequests.kt):
+`unsettledRequest()` looks for an open earlier request right before a
+turn records the start of a write.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports,
 and once a middleware left the handler running.
@@ -593,7 +602,9 @@ try got through.
 `CancelledBeforeRecordTest`, `ListenerCutOffToolTest`,
 `SqliteConnectionLossTest`, `PostgresConnectionLossTest`,
 `InMemoryRecordedWritesTest`, `SqliteRecordedWritesTest`,
-`PostgresRecordedWritesTest`.
+`PostgresRecordedWritesTest`, `RepeatAfterUnknownTest`,
+`McpRepeatAfterUnknownTest`, `SqliteRepeatAfterUnknownTest`,
+`PostgresRepeatAfterUnknownTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.
@@ -606,8 +617,13 @@ key is what keeps that safe, if the system it calls drops a repeated
 one. A `durableStep` given `ToolRetryPolicy.Transient` runs its block
 again in the same way, inside one recorded start, and the block's own
 key is what keeps that safe. The model calling the tool again is a
-new operation. Reconciling an unknown outcome is the application's. A
-write of a run scope outside any step whose lost end is reported
+new operation, and it is sent beside an open one in `invoke` and
+`stream`, when a person approved it, when two turns start the same
+write at the same moment, when one reply holds the same call twice,
+under `WriteRepeat.NewWrite` with other arguments or in another run, and
+in another run when the store does not find runs by a key (KAIT-E245).
+Reconciling an unknown outcome is the application's. A write of a run
+scope outside any step whose lost end is reported
 `Completed` ([limitations](limitations.md#tools-and-concurrency)). A
 call after approval whose start the store took before it refused the
 run's status ends `Failed`, though its step stays started and is not run

@@ -407,6 +407,11 @@ handler always receives it as its third parameter, so your repository can dedupl
 The key is stable only as far as your function is deterministic for the same logical call. Never put a request, message
 or run id in the key: the same write asked again in a new request then runs twice.
 
+A turn of `start`, `resume` or `streamTurn` (experimental) also uses this key to see that an earlier request is still
+unsettled. It then does not send the write, whatever the other arguments are, and the model reads that the earlier request
+is being checked ([after an unknown outcome](../durable-steps.md#reconciling-a-started-step)). So put the tenant in the key:
+equal keys of two tenants hold each other up.
+
 Under `repeat = WriteRepeat.NewWrite`, the key is the operation id `runId:step:index`: the run id, the model step (from
 0) and the call's position in that step (from 0). In the run id, `%`, `:` and `@` are written `%25`, `%3A` and `%40`, so
 two runs never share a key. Each `invoke` and `stream` mints a new run id, so a retried turn gets a new key and the write
@@ -657,10 +662,15 @@ An imported write sends its Kait idempotency key in the `_meta` of the `tools/ca
 reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
 if it reads that key. A tool exported with `kaitTools` does. Read calls send no key.
 
-The key is new for every call the model makes, and so in every turn. A server that reads it recognises only a replay of the same
-run. When a write ends with an unknown outcome and the user asks for it again in the next turn, the server gets a new key and
-can make the write a second time. [When a write can run twice](../production.md#when-a-write-can-run-twice) names what guards
-against that. An imported tool takes neither guard: write a tool of your own that calls the server inside a `recordedWrite`.
+By default the key is new for every call the model makes, and so in every turn. A server that reads it recognises only a
+replay of the same run. When a write ends with an unknown outcome and the user asks for it again in the next turn, the server
+gets a new key and can make the write a second time. To send the same key when the same thing is asked for again, give the
+write a key function by its name: `idempotencyKeys = mapOf("create_booking" to { arguments, guest -> ... })` of `mcpTools` or
+`pinnedMcpTools`. The server then gets the hash of that key, and a turn of `start` does not send the write while an earlier
+request under that key is unsettled (`McpRepeatAfterUnknownTest`). A name that is no imported write is refused at setup
+(KAIT-E211). `invoke` and `stream` send it again, under the same key.
+[When a write can run twice](../production.md#when-a-write-can-run-twice) names two more guards. An imported tool takes
+neither: for those, write a tool of your own that calls the server inside a `recordedWrite`.
 
 If the server is a Kait server too and the write may have taken effect there, its error result says so in `_meta`
 (`dev.ryvn.kait/outcome` = `unknown`). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
@@ -672,7 +682,8 @@ leaves its outcome unknown, with the server's words in the exception and the log
 refused at setup (KAIT-E211).
 
 To [settle such a write](../durable-steps.md#reconciling-a-started-step), ask the server by the key it got. A stored turn
-and `openWrites` name the operation id, such as `run-7:0:0`: the server got `sha256:` and the hex SHA-256 of it.
+and `openWrites` name the operation id, such as `run-7:0:0`: the server got `sha256:` and the hex SHA-256 of it. With
+`idempotencyKeys` they name your key instead, and the server got the hash of that.
 
 The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
 audio or resources. For each kind it leaves out, the text ends with a line such as `[image/png content not shown]` or
