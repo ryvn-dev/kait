@@ -189,12 +189,18 @@ internal class CountedDatabase(
             }
         }
 
-        /** Makes a commit of [work] with [carryOut] where the process can stop and the connection can break. */
-        private fun stopPoint(work: SqlWork, carryOut: () -> List<String>) = try {
-            watch.stopPoint(work, name, carryOut)
-        } catch (failed: SQLException) {
-            if (failed.message == CONNECTION_BROKE) end(State.Broken)
-            throw failed
+        /** Makes a commit of [work] with [carryOut] where the process can stop and the connection can break, unless the test prepares. */
+        private fun stopPoint(work: SqlWork, carryOut: () -> List<String>) {
+            if (process?.prepares == true) {
+                carryOut()
+                return
+            }
+            try {
+                watch.stopPoint(work, name, carryOut)
+            } catch (failed: SQLException) {
+                if (failed.message == CONNECTION_BROKE) end(State.Broken)
+                throw failed
+            }
         }
 
         private fun statement(statement: Statement, type: Class<*>, prepared: String?): Any {

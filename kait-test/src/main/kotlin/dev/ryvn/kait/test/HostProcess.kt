@@ -28,10 +28,10 @@ public open class HostProcess internal constructor(
      * every later process of the same history gets that one. Call it in the same order each time the application is built.
      */
     @JvmSynthetic
-    public fun <T : Any> kept(create: () -> T): T = kept.next(create)
+    public fun <T : Any> kept(create: () -> T): T = kept.next { life.preparing(create) }
 
     /** [kept] for a caller in Java, whose [create] may throw a checked exception. */
-    public fun <T : Any> kept(create: Callable<T>): T = kept.next(create::call)
+    public fun <T : Any> kept(create: Callable<T>): T = kept.next { life.preparing(create::call) }
 
     /**
      * [source], a database of the application, for this process. In [verifyEffects] and [verifyWrites] the process stops
@@ -89,6 +89,20 @@ internal class ProcessLife(private val saying: (where: String) -> String) {
     var usedAfterStop: () -> Unit = {}
 
     val stopped: Boolean get() = stop != null
+
+    /** True while the test makes what outlives a stop. What is committed then is how the history begins, and no point to stop at. */
+    @Volatile
+    var prepares = false
+        private set
+
+    fun <T> preparing(create: () -> T): T {
+        prepares = true
+        try {
+            return create()
+        } finally {
+            prepares = false
+        }
+    }
 
     /** Stops the process here; [where] is the first half of the sentence it throws. */
     fun stopNow(where: String): Nothing {
