@@ -8,10 +8,19 @@ requests come at once: for the first two use [`verifyWrites`](verify.md), and us
 moves of a model `verifyWrites` plays one, the same write asked for [once more](verify.md#when-the-model-asks-twice);
 other calls and other orders are played here. The rule is your reading of the policy, and the search cannot tell a gap
 from a policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for
-each order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build.
+each order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#test -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.CountingSystem
+import dev.ryvn.kait.test.searchMoves
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+
 @Test
 fun `an order gets no more than 100 back without a person`() = runTest {
     searchMoves(
@@ -92,6 +101,8 @@ against it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#rules -->
 ```kotlin
+import dev.ryvn.kait.test.MoveEvent
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDeskByCall(model, store, payments(system)) },
@@ -144,6 +155,8 @@ One line in the scenario names a folder in your repository, one for each test. C
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#keep -->
 ```kotlin
+import java.nio.file.Path
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDesk(model, store, payments(system)) },
@@ -240,6 +253,8 @@ new effect, and the report says that this bound had no value:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#time -->
 ```kotlin
+import kotlin.time.Duration.Companion.hours
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDeskByKey(model, store, payments(system)) },
@@ -380,6 +395,21 @@ requests:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDesk.kt#application -->
 ```kotlin
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.WriteRepeat
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.days
+
 @Serializable
 class Refund(val order: String, val amount: Int)
 
