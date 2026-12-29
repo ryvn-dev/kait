@@ -1,6 +1,7 @@
 # Tracing with OpenTelemetry
 
-`kait-otel` (experimental) reports each run to an OpenTelemetry `Tracer` as spans that carry no content. Add
+`kait-otel` (experimental) reports each run to an OpenTelemetry `Tracer` as spans that carry no content, and to a `Meter`
+as [metrics](#metrics). Add
 `implementation("io.github.ryvn-dev:kait-otel:$kaitVersion")`, at the version of your other Kait modules.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tracing/Tracing.kt#traced-agent -->
@@ -53,6 +54,7 @@ control characters. Kait does not read it from the model, so without it the span
 | [Read the spans](#what-you-see) | One span per run, per model call, and per tool call that passed its check. |
 | [Find a failure](#how-a-failure-shows) | A failure sets the span's status to ERROR, and `error.type`. |
 | [Know what stays out](#what-is-never-exported) | Prompts, replies, tool arguments and results stay out. Tool names are exported. |
+| [Fill a dashboard](#metrics) | Add `openTelemetryMetrics`: calls, durations, tokens, error rates and runs. |
 | [Know the limits](#what-to-expect) | The listener only observes: do not use the spans as an audit record. |
 
 ## What you see
@@ -103,3 +105,51 @@ A run that [pauses for approval](../approval-in-the-loop.md) ends its span at th
 `kait.segment.incomplete = true`. The resumed part has no run span. Its calls are reported under the context current
 then. A [delegation](delegation.md) that pauses has no span at the pause. It has one `execute_tool` span when it ends,
 for the time it took in the last resume.
+
+## Metrics
+
+`openTelemetryMetrics` (experimental) is a second listener. Use it alone, or beside `openTelemetryListener` in a
+`listenerMiddleware` of its own. It takes a `Meter` and the same [names](#the-names-you-pass).
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tracing/Tracing.kt#measured-agent -->
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+fun measuredAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = createAgent {
+    this.model = model
+    middleware {
+        use(
+            listenerMiddleware(
+                openTelemetryMetrics(
+                    meter = openTelemetry.getMeter("booking-service"),
+                    provider = "openai",
+                    agentName = "booking-agent",
+                    model = "gpt-6-luna",
+                ),
+            ),
+        )
+    }
+}
+```
+
+| Metric | Instrument, unit | Recorded | Attributes |
+|---|---|---|---|
+| `gen_ai.client.inference.duration` | histogram, `s` | once per model call, its retries inside it | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model` when you pass `model`, `error.type` on a failure |
+| `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.usage.output_tokens` | counter, `{token}` | the tokens of a model call, when the provider reports them | those of the model call without `error.type`, and `gen_ai.token.modality`, always `unknown` |
+| `gen_ai.execute_tool.duration` | histogram, `s` | once per tool call that has a span | `gen_ai.agent.name`, `gen_ai.tool.name`, `kait.tool.outcome`, `error.type` on a failure |
+| `gen_ai.invoke_agent.duration` | histogram, `s` | once per run that ended | `gen_ai.operation.name`, `gen_ai.agent.name`, `error.type` on a failure |
+| `gen_ai.invoke_agent.inference_calls`, `gen_ai.invoke_agent.tool_calls` | histogram, `{inference_call}` and `{tool_call}` | once per run that ended: how many model calls and tool calls it made | `gen_ai.operation.name`, `gen_ai.agent.name` |
+
+A histogram also counts, so the number of calls and the share that failed come from the durations: for tools, the count of
+`gen_ai.execute_tool.duration` with an `error.type` over the count of all.
+
+> **Note:** The `gen_ai` names, units and bucket boundaries follow release v0.1.0 of the OpenTelemetry semantic conventions
+> for generative AI. The conventions are still in development, so the names may change.
+
+- `error.type` has the values it has [on a span](#how-a-failure-shows). A cancelled run has none.
+- No attribute holds a prompt, a reply, a tool's arguments or result, an error message, or the id of a run, conversation
+  or call. A tool name that is not 1 to 128 ASCII letters, digits, `_`, `.` or `-` is left off, and the call is still
+  measured.
+- A run that [pauses for approval](../approval-in-the-loop.md) records its model and tool calls, before the pause and after
+  it, and none of the three `gen_ai.invoke_agent` metrics.
+- A model call that a middleware makes itself with `KaitRun.callModel` is not recorded, and neither are its tokens.
+- A meter that throws does not change the run.

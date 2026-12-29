@@ -121,7 +121,7 @@ None of these is on unless you add it.
 - If the agent has dozens of tools, add `toolSearchMiddleware` (experimental): the model finds the rarer ones with a
   search ([Many tools](tool-search.md)).
 - For numbers or an audit log, add `listenerMiddleware`. It reports each model call of the loop, each tool call and the
-  run's end to your `AgentListener` ([rules](../production.md#run-observability)). For spans, see
+  run's end to your `AgentListener` ([rules](../production.md#run-observability)). For spans and metrics, see
   [Tracing with OpenTelemetry](tracing.md).
 - To know what a stopped run did, call `store.runRecord(runId)` (experimental) for a turn or run scope over an execution
   store. It says which writes may have taken effect and what to do next

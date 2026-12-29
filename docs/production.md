@@ -819,7 +819,8 @@ next ([What happened to this run?](durable-steps.md#what-happened-to-this-run)).
 execution store keeps.
 
 To send runs, model calls and tool calls to OpenTelemetry as spans without content, pass `openTelemetryListener`
-(experimental, in `kait-otel`) to `listenerMiddleware`. See [Tracing with OpenTelemetry](guide/tracing.md).
+(experimental, in `kait-otel`) to `listenerMiddleware`. For metrics, pass `openTelemetryMetrics` (experimental, in the
+same module). See [Tracing with OpenTelemetry](guide/tracing.md).
 
 Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line

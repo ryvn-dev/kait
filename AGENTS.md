@@ -96,9 +96,10 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   write-gated deny-by-default. Published from 0.3.0-alpha.1, not in
   the default artifact. The SDK is 0.x and brings kotlin-stdlib 2.4, so
   a consumer needs a Kotlin 2.3 compiler.
-- `kait-otel`: experimental `openTelemetryListener` for
-  `listenerMiddleware`; OpenTelemetry API only on the main classpath
-  (`checkOpenTelemetryBudget`), never content in a span.
+- `kait-otel`: experimental `openTelemetryListener` (spans) and
+  `openTelemetryMetrics` for `listenerMiddleware`; OpenTelemetry API
+  only on the main classpath (`checkOpenTelemetryBudget`), never
+  content in a span or a metric.
   Published from 0.3.0-alpha.1, not in the default artifact.
 - `kait-rag`: experimental retrieval: `searchTools` over a
   `PassageSearch` (ranked and exact search, list, read by id and by
@@ -175,7 +176,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
-  `openTelemetryListener`, the SQL tools, `readChildren`/`Keep`, the file
+  `openTelemetryListener`/`openTelemetryMetrics`, the SQL tools, `readChildren`/`Keep`, the file
   stores (`FileContentPart`/`FileStore`/`SavedFile`/`InMemoryFileStore`/
   `JdbcFileStore`/`FileStoreContract`/`FileStoreProvider`/the builder's
   `fileStore` and file limits/`toolFile`/`ToolFiles`/`AgentResult.files`/
