@@ -96,8 +96,9 @@ ConfigurableApplicationContext open() {
   beans are new. Static fields stay.
 - **The pool** may stay on when the context makes it: each context then has a new one.
 - **Each history starts the application** once, and once more after each stop. A search takes that many starts.
-- **What fills the database at the start** commits too, and each of these commits is a point to stop at. Turn it off for this
-  test, such as `spring.sql.init.mode=always`, and fill the database in `kept`.
+- **What fills the database at the start** commits too, and each of these commits is a point to stop at. When your
+  application has a setting such as `spring.sql.init.mode=always`, set it to `never` for this test, and fill the database in
+  `kept`.
 
 **The version of the coroutines.** Spring Boot manages the version of kotlinx-coroutines. `kait-test` needs the one that the
 POM of `kait-api` names, or a newer one. When Spring Boot sets an older one, name the version yourself, in Maven:
