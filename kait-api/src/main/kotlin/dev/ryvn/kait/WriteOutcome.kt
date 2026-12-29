@@ -63,8 +63,10 @@ public sealed interface WriteOutcome<out T> {
     }
 
     /**
-     * The write began, and nobody can say yet whether it took effect. It is not made again under these ids. Do not make it
-     * under other ids: ask the other system by [key], and record what it says.
+     * The write began, and nobody can say yet whether it took effect. `recordedWrite` and `transactionStep` do not make it a
+     * second time under the same ids, and a resume does not run its step again. A new call of a write tool does run: Kait does
+     * not look for an earlier unknown one. Do not make the write under other ids: ask the other system by [key], and record
+     * what it says.
      */
     @ExperimentalKaitApi
     public class Unknown(

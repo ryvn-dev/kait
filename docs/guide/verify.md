@@ -803,7 +803,9 @@ it gets the result of a completed write, makes the same call under a new call id
 Nothing in the test changes for this. The steps of `byRound`, `byPrompt` and `ofSteps`, and a handler, are asked as if
 the second call had not been made; `FakeModel.requests` holds it. Another model double does not ask twice, and neither
 does a `FakeModel` that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
-not asked for again, and neither is one whose key the outside system has forgotten by then. The write of the second call
+not asked for again, and neither is one whose key the outside system has forgotten by then. So the search does not play a user
+who reads "not known" and insists on the write in a later turn
+([what happens then](../production.md#when-a-write-can-run-twice)). The write of the second call
 starts at once: a process that loses the turn there, and one that goes on with it after `keyLifetime`, are not searched.
 
 When the second call writes again, the test fails. When the key was the same both times and the test passes no
