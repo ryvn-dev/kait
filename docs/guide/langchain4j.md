@@ -81,20 +81,21 @@ The test fails, and the report says what a guest goes through:
 
 ```text
 verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. [...]
-Found: The process stopped right after commit#1. After that "cancel" was told "There is no booking b1.". Without a stop it
-is told "Booking b1 is cancelled.".
+Found: The process stopped right after commit#1 (DELETE FROM bookings). After that "cancel" was told "There is no booking
+b1.". Without a stop it is told "Booking b1 is cancelled.".
 [...]
 The history, stop-after@commit#1:
   1. The caller calls "cancel".
-  2. The database carries out commit#1.
+  2. The database carries out commit#1 (DELETE FROM bookings).
   3. The process stops right after commit#1 [stop-after@commit#1].
   4. A new process starts.
   5. The caller calls "cancel" again.
-  6. The database carries out commit#2.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
   7. "cancel" returns "There is no booking b1.".
 ```
 
-The booking was cancelled, and the guest who asks again hears that there never was one.
+The booking was cancelled, and the guest who asks again hears that there never was one. Beside each commit stands what it did:
+the second one deleted nothing, as the row was gone.
 
 ## Repair it
 
@@ -169,7 +170,7 @@ With `keep(...)` the search writes what it found into a folder of your repositor
 
 ```text
 src/test/resources/kait/cancel-booking/
-  histories/a6be24b3.txt   the history above, played first in every run
+  histories/43e76b14.txt   the history above, played first in every run
   promises.txt             the rules and faults that were searched
 ```
 
