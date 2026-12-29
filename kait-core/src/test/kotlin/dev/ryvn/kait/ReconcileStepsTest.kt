@@ -134,6 +134,57 @@ class ReconcileStepsTest {
         assertEquals(0, handlers.get())
     }
 
+    /** A turn whose refund lost its answer; its model asks for the refund once more after reading [settled] when [asksAgain]. */
+    private suspend fun refundSettledWith(settled: String, repeat: WriteRepeat?, asksAgain: Boolean): Refunded {
+        val keys = mutableListOf<String>()
+        val read = mutableListOf<Message.ToolOutput>()
+        val turns = InMemoryExecutionStore()
+        val handler: suspend (RoomOrder, Unit, String) -> String = { _, _, key ->
+            keys += key
+            if (keys.size == 1) throw IOException("reset") else "refunded"
+        }
+        val desk = createAgent {
+            executionStore = turns
+            model = FakeModel { request ->
+                val outputs = request.messages.filterIsInstance<Message.ToolOutput>()
+                read += outputs
+                val asks = outputs.isEmpty() || asksAgain && outputs.size == 1 && outputs.single().text == settled
+                val call = ToolCall("c${outputs.size}", "refund", buildJsonObject { put("room", "12") })
+                ModelResponse(if (asks) Message.Assistant("", listOf(call)) else Message.Assistant("done"))
+            }
+            tools {
+                val allow: suspend (RoomOrder, Unit) -> ToolDecision = { _, _ -> ToolDecision.Allow }
+                if (repeat == null) {
+                    writeTool<RoomOrder>("refund", "Refunds a room.", allow, { order, _ -> "refund:${order.room}" }, handler = handler)
+                } else {
+                    writeTool<RoomOrder>("refund", "Refunds a room.", allow, repeat, handler = handler)
+                }
+            }
+        }
+        assertFailsWith<ExecutionConflictException> { desk.start("Refund room 12", runId = "r1", owner = null) }
+        turns.reconcileCompleted("r1", turns.loadRun("r1")!!.outcomeUnknown.single().step, settled)
+
+        assertIs<Turn.Completed>(desk.resume("r1", owner = null))
+        return Refunded(keys, read.first { it.text == settled })
+    }
+
+    private class Refunded(val keys: List<String>, val read: Message.ToolOutput)
+
+    @Test
+    fun `a write settled as done with a sentence for its answer is read so, and is not made again`() = runTest {
+        val settled = "The bank has this refund; its receipt is not known."
+        for (repeat in listOf(null, WriteRepeat.NewWrite)) {
+            val refund = refundSettledWith(settled, repeat, asksAgain = false)
+            assertEquals(1 to false, refund.keys.size to refund.read.isError, "$repeat")
+        }
+
+        val underKey = refundSettledWith(settled, repeat = null, asksAgain = true).keys
+        assertEquals(listOf("refund:12", "refund:12"), underKey, "the bank tells the second request by its key")
+
+        val declaredNew = refundSettledWith(settled, WriteRepeat.NewWrite, asksAgain = true).keys
+        assertEquals(2, declaredNew.toSet().size, "NewWrite says that a second request is a second refund")
+    }
+
     @Test
     fun `a step that ended is refused and its record stays`() = runTest {
         book("done") { RoomBooking("H-1") }
