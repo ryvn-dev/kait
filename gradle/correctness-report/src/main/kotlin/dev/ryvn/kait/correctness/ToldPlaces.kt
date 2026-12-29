@@ -18,6 +18,7 @@ private const val PDF = "kait-rag-pdf/src/main/kotlin/dev/ryvn/kait/rag/pdf"
 private const val CODE = "kait-tools-code/src/main/kotlin/dev/ryvn/kait/tools/code"
 private const val SHEETS = "kait-tools-sheets/src/main/kotlin/dev/ryvn/kait/tools/sheets"
 private const val SQL = "kait-tools-sql/src/main/kotlin/dev/ryvn/kait/tools/sql"
+private const val OPENAI = "kait-openai/src/main/kotlin/dev/ryvn/kait/openai"
 private const val TEST = "kait-test/src/main/kotlin/dev/ryvn/kait/test"
 
 /** The texts that reach a model through a value or a function of their own, and the files that write a test report. */
@@ -55,6 +56,8 @@ internal val toldPlaces: List<ToldPlace> = listOf(
 
     model("$MCP/McpTools.kt", "quoted", "modelText", "readOn", "exported", "named", "kaitTools"),
     modelPhrases("$MCP/McpTools.kt", "register", "MCP error", "MCP tool", "The HTTP client"),
+
+    model("$OPENAI/UserMessageFiles.kt", "goneLine"),
 
     model("$RAG/SearchTools.kt"),
     model("$RAG/Sources.kt"),

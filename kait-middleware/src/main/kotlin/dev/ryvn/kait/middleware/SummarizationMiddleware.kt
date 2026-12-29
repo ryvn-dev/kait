@@ -6,6 +6,7 @@ import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
@@ -43,7 +44,8 @@ private val cutShort = setOf(FinishReason.Length, FinishReason.ContentFilter)
  * the overload with `maxSummaryInputTokens` sets another bound. A [triggerTokens] or [keepMessages] of 0 or less, or a blank
  * [summaryPrompt], throws IllegalArgumentException; an empty summary, or one whose finish reason is `Length` or
  * `ContentFilter`, throws `ProviderException` (KAIT-E301) and replaces nothing. Only these two finish reasons are refused:
- * a summary with `Unknown` is used.
+ * a summary with `Unknown` is used. The files of a message that is replaced are named to [model] by name, type and size, not
+ * sent: what they show is in the summary only when the conversation said it, and later calls no longer carry them.
  */
 public fun <C> summarizationMiddleware(
     model: ChatModel,
@@ -170,7 +172,10 @@ internal class SummarizationMiddleware<C>(
 
     private fun entry(message: Message): String = when (message) {
         is Message.System -> "System: ${message.text}"
-        is Message.User -> "User: ${message.text}"
+        is Message.User -> buildString {
+            append("User: ${message.text}")
+            for (part in message.parts) if (part is FileContentPart) append("\n${fileLine(part)}")
+        }
         is Message.Assistant -> buildString {
             append("Assistant: ${message.text}")
             for (call in message.toolCalls) append("\nAssistant called tool ${call.name} with ${call.arguments}")
@@ -178,3 +183,7 @@ internal class SummarizationMiddleware<C>(
         is Message.ToolOutput -> if (message.isError) "Tool error: ${message.text}" else "Tool result: ${message.text}"
     }
 }
+
+/** The line a tool's file has in its text. */
+private fun fileLine(file: FileContentPart): String =
+    "[file${file.name?.let { " $it" }.orEmpty()}, ${file.mediaType}, ${file.bytes} bytes]"

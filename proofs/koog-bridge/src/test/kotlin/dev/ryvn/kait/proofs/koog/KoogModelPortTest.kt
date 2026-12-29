@@ -8,6 +8,7 @@ import ai.koog.prompt.message.MessagePart
 import ai.koog.prompt.params.LLMParams
 import ai.koog.prompt.streaming.StreamFrame
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPort
@@ -350,6 +351,19 @@ class KoogModelPortTest {
         assertEquals("koog.part", part.type)
         val resent = executor.calls[1].prompt.messages[1].parts
         assertEquals(listOf(MessagePart.Text("Answer."), reasoning), resent)
+    }
+
+    @Test
+    fun aFileOfAUserMessageFailsBeforeAnyKoogCallAndIsNotDropped() = runTest {
+        val executor = ScriptedPromptExecutor()
+        val picture = FileContentPart("a".repeat(64), 9, "image/png", "receipt.png")
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            KoogModelPort(executor, testModel).send(listOf(Message.User("What is this?", listOf(picture))))
+        }
+
+        assertTrue("'file'" in error.message!!)
+        assertTrue(executor.calls.isEmpty())
     }
 
     @Test

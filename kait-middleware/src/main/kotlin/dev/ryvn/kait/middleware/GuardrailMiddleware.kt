@@ -37,11 +37,11 @@ public sealed interface GuardrailResult {
 }
 
 /**
- * Checks the text of the latest user message with [check] before the run; content parts are not checked. A run that
- * starts with no user message, such as a run scope, checks instead the latest user message of each model call's request
- * before it is sent, each distinct text once per run, and skips a request with none. A [GuardrailResult.Tripwire]
- * throws [GuardrailTripwireException] (stage [GuardrailStage.Input]) before the model call; a blank [name] throws
- * IllegalArgumentException.
+ * Checks the text of the latest user message with [check] before the run; content parts are not checked, so what a picture,
+ * PDF or sound file of the message says reaches the model unchecked. A run that starts with no user message, such as a run
+ * scope, checks instead the latest user message of each model call's request before it is sent, each distinct text once per
+ * run, and skips a request with none. A [GuardrailResult.Tripwire] throws [GuardrailTripwireException] (stage
+ * [GuardrailStage.Input]) before the model call; a blank [name] throws IllegalArgumentException.
  */
 public fun <C> inputGuardrailMiddleware(
     name: String,

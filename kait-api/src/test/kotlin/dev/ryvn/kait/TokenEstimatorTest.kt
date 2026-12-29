@@ -1,9 +1,12 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class TokenEstimatorTest {
 
@@ -22,6 +25,16 @@ class TokenEstimatorTest {
     fun `approximate rounds a partial token up`() {
         assertEquals(1, TokenEstimator.Approximate.estimate(listOf(Message.User("a"))))
         assertEquals(2, TokenEstimator.Approximate.estimate(listOf(Message.User("abcde"))))
+    }
+
+    @Test
+    fun `a user message with a file counts more than its text alone`() {
+        val alone = TokenEstimator.Approximate.estimate(listOf(Message.User("What is this?")))
+        for (type in listOf("image/png", "application/pdf", "audio/wav", "audio/mpeg")) {
+            val file = FileContentPart("a".repeat(64), 5_000_000, type)
+            val withFile = TokenEstimator.Approximate.estimate(listOf(Message.User("What is this?", listOf(file))))
+            assertTrue(withFile > alone + 1_000, "$type: $withFile over $alone")
+        }
     }
 
     @Test

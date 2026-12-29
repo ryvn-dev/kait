@@ -290,6 +290,23 @@ class InputFileTest {
     }
 
     @Test
+    fun `a child agent gets the text it was sent and not the files of the message`() = runBlocking {
+        val asked = CopyOnWriteArrayList<ModelRequest>()
+        val shop = Shop()
+        val store = InMemoryExecutionStore()
+        val child = shop.child(store, model = FakeModel { request -> asked += request; shop.childModel().complete(request) }) { fileStore = files }
+        val parent = shop.parent(store, child) { fileStore = files }
+
+        val input = UserInput("Order what the picture shows", listOf(InputFile.of(receiptPng)))
+        val turn = parent.start(input, Customer("ann"), runId = "r1", owner = TurnOwner("ann", "acme"))
+
+        assertEquals(listOf("lamp"), shop.reserved.toList())
+        assertEquals(1, assertIs<Turn.Completed>(turn).result.messages.filterIsInstance<Message.User>().single().parts.size)
+        assertTrue(asked.isNotEmpty())
+        assertEquals(emptyList(), asked.flatMap { it.userParts() })
+    }
+
+    @Test
     fun `messageFile outside a model call - KAIT-E265 that says how to ask`() = runBlocking<Unit> {
         val part = FileContentPart(sha256(receiptPng), 3, "image/png", "a.png", "r1")
         val refused = assertFailsWith<KaitConfigurationException> { messageFile(part) }
