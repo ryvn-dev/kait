@@ -791,6 +791,9 @@ fails when this list and the annotations in the tree differ.
   `a principal resolver that times out by itself answers 500` and
   `a tenant resolver that times out by itself answers 500`.
   The routes pass on every `CancellationException` of a resolver, its own time limit included, and Ktor answers 504.
+- `RetryVetoTest.kt`:
+  `veto - a tool attempt that ended because its thread was interrupted is not retried`.
+  An `InterruptedException` is retried like any other failure of a handler.
 
 ### Skipped on every machine
 

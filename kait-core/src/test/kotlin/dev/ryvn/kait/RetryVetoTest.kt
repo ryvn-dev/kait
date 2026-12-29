@@ -20,6 +20,7 @@ import java.net.SocketTimeoutException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -126,6 +127,14 @@ class RetryVetoTest {
                 assertEquals(0L, waited, name)
             }
         }
+    }
+
+    @Test
+    @Ignore("Defect: it is retried up to maxAttempts, since retryVetoed knows InterruptedIOException only.")
+    fun `veto - a tool attempt that ended because its thread was interrupted is not retried`() = runTest {
+        val (attempts, waited) = toolAttempts { InterruptedException("sleep interrupted") }
+        assertEquals(1, attempts)
+        assertEquals(0L, waited)
     }
 
     @Test
