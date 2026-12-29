@@ -654,9 +654,11 @@ abstract class JdbcStoredContentTest {
                         assertTrue(part in refused.message!!, refused.message)
                     }
                 } else {
-                    assertEquals(1, reader.loadRun(run)!!.steps.size)
+                    assertEquals(case.text, (reader.loadRun(run)!!.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
                 }
+                assertEquals(case.text, reader.stopRequest(run)!!.reason)
             }
+            for (reader in listOf(conversations(null), conversations(codec))) assertEquals(listOf(Message.User(case.text)), reader.load(run).messages)
         }
         val looks = cases.indexOfFirst { it.text == "kait-codec:x:eA==" }
         val prefix = storage.database.prefix
@@ -671,6 +673,24 @@ abstract class JdbcStoredContentTest {
         for (reader in listOf(executions(null), executions(codec))) {
             assertEquals(answers("kait-codec:x:eA=="), PlainContent.read(reader, "old-$looks", PlainContent.sha256("kait-codec:x:eA==")))
             assertEquals(1, reader.loadRun("old-$looks")!!.steps.size)
+        }
+    }
+
+    @Test
+    fun `what a codec leaves as it is reads the same to the last release, to a store without a codec and to one with it`(): Unit = runBlocking {
+        val last = last("last")
+        for ((index, case) in cases.withIndex()) {
+            val text = case.text
+            val run = "left-$index"
+            val file = PlainContent.sha256(text)
+            PlainContent.write(executions(leaving("scrambled")), storage.database, run, text, text)
+            fun seen(column: String) = if (column in case.prefixed) "kait-codec::$text" else text
+            assertEquals(answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes")), last.must("read", run, "file" to file), text)
+            for (reader in listOf(executions(null), executions(codec))) {
+                assertEquals(answers(text), PlainContent.read(reader, run, file), text)
+                assertEquals(text, (reader.loadRun(run)!!.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
+                assertEquals(text, reader.stopRequest(run)!!.reason)
+            }
         }
     }
 
