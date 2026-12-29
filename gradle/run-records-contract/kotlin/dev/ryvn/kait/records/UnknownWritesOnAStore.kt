@@ -164,7 +164,8 @@ abstract class UnknownWritesOnAStore {
 
     @Test
     fun `the second person who settles a write with another answer is refused, and the first answer stays`(): Unit = runBlocking {
-        for (runId in listOf("done", "not-done")) leaveUnknown(runId)
+        leaveUnknown("done")
+        leaveUnknown("not-done", paying(tool = "mail"))
         clock.advance(Duration.ofHours(1))
         storage.process().reconcileCompleted("done", step, "receipt 7", by = "ann@acme")
         storage.process().reconcileFailed("not-done", step, NOT_MADE, by = "ann@acme")
@@ -263,7 +264,8 @@ abstract class UnknownWritesOnAStore {
 
     @Test
     fun `who settled a write and why are short texts, and a write settled without them says nothing of it`(): Unit = runBlocking {
-        for (runId in listOf("r1", "r2")) leaveUnknown(runId)
+        leaveUnknown("r1")
+        leaveUnknown("r2", paying(tool = "mail"))
         clock.advance(Duration.ofHours(1))
         for (bad in listOf("", " ", "two\nlines", "x".repeat(1001))) {
             val by = assertFailsWith<IllegalArgumentException> { storage.process().reconcileCompleted("r1", step, "receipt 7", by = bad) }
