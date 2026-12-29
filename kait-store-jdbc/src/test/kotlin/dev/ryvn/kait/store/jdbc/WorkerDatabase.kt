@@ -34,8 +34,10 @@ internal class WorkerDatabase(
         WorkerProcess(classpath, database, name, directory, behindSeconds, mainClass).also(processes::add)
 
     /** Processes to be killed one after the other, some of them always started ahead of the test that needs them. */
-    fun victims(build: Build, mainClass: String = Worker::class.java.name): Iterator<WorkerProcess> = iterator {
-        fun victim() = process(build, "victim", AN_HOUR, mainClass)
+    fun victims(build: Build, mainClass: String = Worker::class.java.name): Iterator<WorkerProcess> = victims(build.classpath, mainClass)
+
+    fun victims(classpath: String, mainClass: String): Iterator<WorkerProcess> = iterator {
+        fun victim() = process(classpath, "victim", AN_HOUR, mainClass)
         val ready = ArrayDeque(List(STARTED_AHEAD) { victim() })
         while (true) {
             ready += victim()

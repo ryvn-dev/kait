@@ -67,6 +67,9 @@ enum class Errand(val delegated: Boolean = false) {
 
     /** [Payment], done by a child agent. */
     DelegatedPayment(delegated = true),
+
+    /** [Installments], done by a child agent. */
+    DelegatedInstallments(delegated = true),
     ;
 
     fun message(runId: String): String = "$name $runId"
@@ -215,6 +218,7 @@ open class Desk(
         Errand.Capped -> listOf(entry("quote", runId, "a"), price(runId, "a", 900))
         Errand.DelegatedNote -> listOf(delegation(Errand.Note, runId))
         Errand.DelegatedPayment -> listOf(delegation(Errand.Payment, runId))
+        Errand.DelegatedInstallments -> listOf(delegation(Errand.Installments, runId))
     }
 
     /** What the model asks for once [done] calls of [errand] are answered. */
