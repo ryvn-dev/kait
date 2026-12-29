@@ -782,6 +782,10 @@ fails when this list and the annotations in the tree differ.
 - `JdbcRunLeasesTest.kt`:
   `a caller cancelled as its lease commits leaves the run free for the next worker`.
   A lease that was taken as its caller was cancelled is not given up, so the run is held until that lease ends.
+- `WhoCancelledTest.kt`:
+  `a run its caller cancels while the conversation is saved ends cancelled` and
+  `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`.
+  A cancellation during that save reaches `afterAgent` and `onRunEnd` as the failure of the save.
 
 ### Skipped on every machine
 
