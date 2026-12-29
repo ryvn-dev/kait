@@ -7,8 +7,9 @@ The transaction step stores the change and its record in one commit. The record 
 a change in your own database, a stop between the two can leave the outcome unknown until a person settles it.
 
 Both keep the record in an [execution store](../stores.md). They need no agent and no model, so they fit a tool of another
-framework, a request handler or a job. When the same request comes again, or a process stopped half way, the next call finds the
-record and does not make the write again.
+framework, a request handler or a job. When the same request comes again, or a process stopped half way, the next call with the
+same run id finds the record. It does not make a write again that is recorded as done, or whose outcome is not known. A write
+that is known not to have happened it makes.
 
 Both are experimental: use them with `@OptIn(ExperimentalKaitApi::class)`. [Java](#from-java) has the same two.
 
@@ -85,6 +86,10 @@ suspend fun settle(order: String, receipt: String?, by: String) {
 given, so put no secret there. `store.openWrites()` lists every write of the store that waits for such an answer, with its
 key, the oldest first. Java has [the same calls](#settle-a-write-from-java).
 
+When you know that the write happened and not what the other system answered, record a sentence that says so, such as "The bank
+has this refund; its receipt is not known.", and never an empty text: a model can take an empty answer for nothing done, and
+ask for the write again.
+
 After `reconcileCompleted` a call returns that answer. After `reconcileFailed` a call makes the write again, so record it only
 when the request can no longer arrive ([Reconciling a started step](../durable-steps.md#reconciling-a-started-step)).
 
@@ -128,20 +133,40 @@ rolls it back:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#callers-transaction -->
 ```kotlin
-fun creditInYours(order: String, cents: Long): WriteOutcome<Int> = dataSource.connection.use { connection ->
-    connection.autoCommit = false
+fun creditInYours(order: String, cents: Long): WriteOutcome<Int> = try {
+    creditOnce(order, cents)
+} catch (notKnown: CreditNotKnown) {
     try {
-        val outcome = store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
+        creditOnce(order, cents) // finds the credit when it was stored, and makes it when it was not
+    } catch (_: Exception) {
+        throw notKnown
+    }
+}
+
+private fun creditOnce(order: String, cents: Long): WriteOutcome<Int> = dataSource.connection.use { connection ->
+    connection.autoCommit = false
+    val outcome = try {
+        store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
             insertCredit(connection, order, cents)
         }
-        connection.commit()
-        outcome
     } catch (failure: Exception) {
         connection.rollback()
         throw failure
     }
+    try {
+        connection.commit()
+    } catch (failure: SQLException) {
+        throw CreditNotKnown(order, failure)
+    }
+    outcome
 }
+
+class CreditNotKnown(order: String, cause: SQLException) :
+    Exception("It is not known whether the credit of order $order was stored. Send the same request again.", cause)
 ```
+
+A `commit()` that throws does not say that nothing was stored: the connection can break after the database carried it out. So the
+example makes the same call again, and when that fails too, it says that the outcome is not known.
 
 In Spring the transaction of a `@Transactional` method is on the connection that `DataSourceUtils` returns:
 
@@ -170,12 +195,16 @@ Rules for both:
 - **With `transactionStepIn`, roll back after any exception**, and believe `Done` only after your commit. A transaction that is
   committed although the step threw can leave the step open, and later calls answer `Unknown`. Spring commits after a checked
   exception, an `SQLException` among them, unless you say `rollbackFor`.
+- **When your own `commit()` throws, the change may be stored all the same.** Do not report a failure: open a new transaction and
+  make the same call again. `Done` with `repeated = true` says that it was stored. With `repeated = false` it was not, and this
+  commit stores it. In Spring the exception comes out of the `@Transactional` method, so its caller makes the call again.
 - **Keep it short.** A second call of the same step waits until the first transaction ends.
 - **Keep the run** as long as the same request, or a turn that made the change, can come again. After `deleteFinishedRuns`
   removed it, the change is made again.
 
 In a write tool, pass the key of the handler as the run id: `store.transactionStep(key, "credit", boundTo = ...)`. When a stop
-leaves the turn's own step started, `store.loadRun(key)` says whether the change happened: the run is there exactly when it did.
+leaves the turn's own step started, `store.loadRun(key)` says whether the change happened: as long as you keep the run, it is
+there if the change was stored, and not there if it was not.
 
 ## Several steps in one run
 

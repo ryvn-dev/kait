@@ -26,6 +26,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.sql.Connection
+import java.sql.SQLException
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,19 +46,36 @@ class Credits(private val dataSource: DataSource, private val store: JdbcExecuti
     // endregion
 
     // region callers-transaction
-    fun creditInYours(order: String, cents: Long): WriteOutcome<Int> = dataSource.connection.use { connection ->
-        connection.autoCommit = false
+    fun creditInYours(order: String, cents: Long): WriteOutcome<Int> = try {
+        creditOnce(order, cents)
+    } catch (notKnown: CreditNotKnown) {
         try {
-            val outcome = store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
+            creditOnce(order, cents) // finds the credit when it was stored, and makes it when it was not
+        } catch (_: Exception) {
+            throw notKnown
+        }
+    }
+
+    private fun creditOnce(order: String, cents: Long): WriteOutcome<Int> = dataSource.connection.use { connection ->
+        connection.autoCommit = false
+        val outcome = try {
+            store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
                 insertCredit(connection, order, cents)
             }
-            connection.commit()
-            outcome
         } catch (failure: Exception) {
             connection.rollback()
             throw failure
         }
+        try {
+            connection.commit()
+        } catch (failure: SQLException) {
+            throw CreditNotKnown(order, failure)
+        }
+        outcome
     }
+
+    class CreditNotKnown(order: String, cause: SQLException) :
+        Exception("It is not known whether the credit of order $order was stored. Send the same request again.", cause)
     // endregion
 
     private fun insertCredit(connection: Connection, order: String, cents: Long): Int =
@@ -120,6 +138,42 @@ class OwnTransactionTest {
         assertEquals(WriteOutcome.Done(1, repeated = true), credits.creditInYours("42", 1900))
         assertEquals(1, credited(dataSource))
         assertEquals(WriteOutcome.Done(1, repeated = false), credits.creditInYours("43", 1900))
+    }
+
+    /** Plays [history] on one credit in the caller's transaction, and returns what each request was told in it. */
+    private fun toldIn(history: String): List<Result<WriteOutcome<Int>>> = runBlocking {
+        val told = mutableListOf<Result<WriteOutcome<Int>>>()
+        lateinit var file: DataSource
+        verifyWrites(
+            createStore = { clock ->
+                told.clear() // of the run before, which had no fault
+                file = newDatabase()
+                JdbcExecutionStore(file, JdbcDialect.Sqlite, clock = clock).also { it.createSchema() }
+            },
+            app = { Credits(system.database(file, rows = "SELECT order_id FROM credits"), JdbcExecutionStore(file, JdbcDialect.Sqlite, clock = clock)) },
+            replay = listOf(history),
+            budget = 0,
+        ) {
+            call("credit") { credits -> runCatching { credits.creditInYours("42", cents = 1900) }.also { told += it }.getOrThrow() }
+        }
+        told
+    }
+
+    @Test
+    fun `a credit whose commit lost its answer is found by the same call and not reported as failed`() {
+        assertEquals(WriteOutcome.Done(1, repeated = true), toldIn("lost@commit#1").single().getOrThrow())
+    }
+
+    @Test
+    fun `a credit whose commit never arrived is made by the second call`() {
+        assertEquals(WriteOutcome.Done(1, repeated = false), toldIn("unsent@commit#1").single().getOrThrow())
+    }
+
+    @Test
+    fun `a credit whose commit fails twice is reported as not known, and the next request makes it`() {
+        val (first, next) = toldIn("unsent@commit#1 + unsent@commit#2")
+        assertFailsWith<Credits.CreditNotKnown> { first.getOrThrow() }
+        assertEquals(WriteOutcome.Done(1, repeated = false), next.getOrThrow())
     }
 
     @Test

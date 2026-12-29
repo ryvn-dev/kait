@@ -99,6 +99,10 @@ public suspend fun <T> JdbcExecutionStore.transactionStep(
  * leave the step started, which later calls answer with [WriteOutcome.Unknown]. When the database aborts the transaction
  * because of another one, KAIT-E143 says so; run the whole transaction again, as you would without Kait.
  *
+ * When your own commit throws, the change may be stored all the same, so do not report a failure: open a new transaction and
+ * make the same call again. [WriteOutcome.Done] with `repeated` true says that it was stored. With `repeated` false it was not,
+ * and the new commit stores it.
+ *
  * It throws KAIT-E257, and [block] does not run, for a connection in auto-commit mode or read-only, and for one to another
  * database than the store's or to one without the store's tables. A second call of the same step waits until the first
  * transaction ends, so keep it short.
