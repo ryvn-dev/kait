@@ -34,7 +34,7 @@ to, by the call's idempotency key. Nothing that ran is undone.
 
 | Part | What it covers |
 |---|---|
-| [What the list holds](#what-the-list-holds) | Its order, its guarantee, and what it does not say |
+| [What the list holds](#what-the-list-holds) | Its order, what it names, and what it does not say |
 | [What is named and what is not](#what-is-named-and-what-is-not) | One row for each way a call can end |
 | [`toolCalls`](#which-calls-a-run-made-and-whether-every-write-went-through) | Each call of the run that is over, with its outcome and key |
 | [`allWritesCompleted`](#when-allwritescompleted-is-true) | One answer for all writes of a run |
@@ -45,8 +45,8 @@ to, by the call's idempotency key. Nothing that ran is undone.
 
 - It holds one name for each tool call of the run that is over when `maxSteps` stops it, in the order the model asked
   for them. A tool called twice is named twice.
-- It guarantees that a write of this run that took effect, or may have, is named. The one exception is a handler that
-  writes and then throws `ToolDeniedException`, which says that it refused the call.
+- It names a write of this run that took effect, or may have. The one exception is a handler that writes and then throws
+  `ToolDeniedException`, which says that it refused the call.
 - It does not say that a call succeeded. "Completed" means over. A call that failed is named, and so is a write whose
   outcome is unknown (KAIT-E123).
 

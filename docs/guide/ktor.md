@@ -201,7 +201,8 @@ The client chooses the `runId`, and these routes serve the run's owner:
 ### When a client asks twice
 
 A client that lost the answer, to a timeout or a dropped connection, sends its request again. Pass the agent's own store
-as `idempotencyKeys` and that request gets the first answer, never a second turn:
+as `idempotencyKeys`. That request then starts no second turn: it gets the first answer, or a 409 when the turn is still at
+work or its answer was not kept ([limitations](../limitations.md)):
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/StoredRunsTest.kt#idempotency-keys -->
 ```kotlin

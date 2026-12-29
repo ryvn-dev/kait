@@ -69,8 +69,8 @@ A real application shows `turn.approvals` to a person and calls `decide` in a la
 ## After a restart or a timeout: a write that may have run
 
 A process that dies in a write, or a call that times out, leaves a write nobody knows the outcome of. Kait does not run it
-again, so that it is not done twice: every later call throws KAIT-E126 (`StepOutcomeUnknown`), which names the run of the
-turn and the step. Ask the other system by the write's idempotency key, record what it says, and go on:
+again on its own, because it may have been done: every later call throws KAIT-E126 (`StepOutcomeUnknown`), which names the
+run of the turn and the step. Ask the other system by the write's idempotency key, record what it says, and go on:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/plan/RunAPlanTest.kt#unknown -->
 ```kotlin
