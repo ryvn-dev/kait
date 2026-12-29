@@ -253,6 +253,17 @@ In tests:
   transaction manager clean up before the next process starts. A client
   that waits for a process which stopped on another thread, such as that
   of a server, is interrupted after a second.
+- `verifyEffects` and `verifyWrites` break the connection at each commit
+  of `stopping(...)` while the process goes on: `lost@commit#1` after the
+  database has carried the commit out, `unsent@commit#1` before it
+  arrives. Both throw the same `SQLException`, with the state 08006, and
+  only a new connection works, as with the driver of PostgreSQL. A test
+  that passed on an earlier build can fail now, and that is right: its
+  service takes a failed commit for one that was not made, and tells a
+  caller so, or takes something back, although the change is stored. Read
+  your own row again on a new connection before you answer. A kept
+  `promises.txt` stays valid and says that the two faults are not in it
+  yet. See [a commit that fails](docs/guide/verify.md#a-commit-that-fails).
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`

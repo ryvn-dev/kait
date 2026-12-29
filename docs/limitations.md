@@ -185,11 +185,14 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   true answer than the first one is a finding until `sameAnswer` of the
   scenario accepts it, and what that accepts is not checked further.
 - `stopping` of `verifyEffects` and `verifyWrites` (experimental) stops
-  a service at its commits, one caller after the other. It plays no
-  commit that fails or loses its answer, no two callers at once, and no
-  stop within a batch in auto-commit mode, and it does not end the JVM:
-  static fields outlive the stop, and `finally` and `catch` blocks still
-  run, without the database. It sees JDBC alone, through the data source
+  a service at its commits, one caller after the other, and breaks the
+  connection at each. It plays no commit that the database refuses, no
+  statement before a commit that fails, no database that stays away, no
+  two callers at once, and no stop within a batch in auto-commit mode,
+  and it does not end the JVM: static fields outlive the stop, and
+  `finally` and `catch` blocks still run, without the database. An answer
+  that truly says "I do not know" after a commit that failed is a finding
+  until `sameAnswer` accepts it. It sees JDBC alone, through the data source
   that the test wrapped. What a commit did is read from the text of its
   statements: a `SELECT` that calls a function which writes is shown as
   one that only reads.

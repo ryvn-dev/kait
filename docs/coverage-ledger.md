@@ -668,6 +668,12 @@ scenario closure.
       model of Kait in a service that has none (`CauseOfAFindingTest`).
     - After a stop a transaction manager that cleans up only after an exception is free for the next process. A client that
       waits for a process which stopped on another thread is interrupted, or its wait is reported (`CauseOfAFindingTest`).
+    - A connection that breaks at a commit says the same whether the commit was carried out or not, is of no use after it,
+      also for a rollback, and goes back to its pool as it was lent; a new one works (`StoppingDataSourceTest`).
+    - A desk that says "it failed" or takes a refund back in its `catch`, although the commit was carried out, is found, and
+      the same desk that reads its row again passes. A failure that a call hides is found by a later call that looks, and
+      a pass without one counts it (`FailedCommitTest`). From Java too (`VerifyEffectsJavaTest`).
+    - A budget too small for all histories holds the stops first (`FailedCommitTest`).
     - The same proxy with a new object behind it is a new process, and with the same object it is not
       (`CauseOfAFindingTest`).
     - The command of a report is one of the build that the test belongs to, with the name of the test (`ThisTestTest`).
