@@ -231,7 +231,11 @@ In tests:
   pass of that test said little. Put every row back to its start inside
   `kept { }`: delete it and insert it again. Or give each history a
   database of its own.
-- A test that compares one of the changed texts has to change.
+- A test that compares one of the changed texts has to change. Compared
+  with an earlier build of this version, a counterexample at
+  `stopping(...)` has a line more after `Told at last`, and
+  `the kept history "..." is gone` is now
+  `the file of the kept history "..." is not there`.
 - Only for an `AgentCalls` of your own: it has new members that take a
   `UserInput`. An implementation compiles as before and refuses them
   with KAIT-E219 until it overrides them.
@@ -372,6 +376,15 @@ In tests:
   the `AssertionError` has as its cause too. The command that runs one
   history again is that of your build, Gradle or Maven, with the name of
   the test.
+- When a call was cut at a commit of `stopping(...)` and made again, the
+  report has a line on what that changed, after `Told at last`:
+  `What the repeat of "cancel" changed: no row, as far as the statements
+  show: commit#2 (DELETE FROM bookings: 0 rows).` It names what the call
+  had committed before the repeat too. When the call was cut between two
+  of its own commits, what to do begins with one transaction for both, and
+  the report says that they belong to one call.
+- When the file of a kept history is not there, a test with `keep(...)`
+  says that first, and that restoring the file settles it.
 - A database of `stopping(...)` whose process stopped throws an
   `SQLException`, as after a lost connection, so that a pool and a
   transaction manager clean up before the next process starts. A client
