@@ -183,7 +183,7 @@ class RepeatedCallTest {
     }
 
     @Test
-    fun `a lost answer that the service makes a no of keeps its own advice beside the stop`() = runTest {
+    fun `a lost answer that ends otherwise than the stop above keeps its own advice`() = runTest {
         class BlamingDeleter(private val database: DataSource) {
             fun cancel(id: String): String = try {
                 DeletingDesk(database).cancel(id)
@@ -191,9 +191,26 @@ class RepeatedCallTest {
                 "That did not work. $id is not cancelled."
             }
         }
-        val report = searched({ BlamingDeleter(database()) }) { call("cancel") { it.cancel("b1") } }
-        assertContains(report.lines().first(), "stop-after@commit#1")
-        assertTrue(report.substringAfter("\nAlso broken, ").lines().toDo().startsWith("What to do: $again"), report)
+        class RememberingDeleter(private val database: DataSource) {
+            private val failed = mutableSetOf<String>()
+
+            fun cancel(id: String): String = try {
+                DeletingDesk(database).cancel(id)
+            } catch (broken: SQLException) {
+                failed += id
+                throw broken
+            } catch (gone: NoSuchElementException) {
+                if (id in failed) "$id was gone already" else throw gone
+            }
+        }
+        for (report in listOf(
+            searched({ BlamingDeleter(database()) }) { call("cancel") { it.cancel("b1") } },
+            searched({ RememberingDeleter(database()) }) { call("cancel") { it.cancel("b1") } },
+        )) {
+            assertContains(report.lines().first(), "stop-after@commit#1")
+            assertContains(report.substringAfter("\nAlso broken, ").lines()[1], "replay = listOf(\"lost@commit#1\")", message = report)
+            assertTrue(report.substringAfter("\nAlso broken, ").lines().toDo().startsWith("What to do: $again"), report)
+        }
     }
 
     @Test
