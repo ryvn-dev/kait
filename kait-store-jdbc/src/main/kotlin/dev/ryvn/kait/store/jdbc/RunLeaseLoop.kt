@@ -147,7 +147,7 @@ internal suspend fun <T> runUnderLease(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ExecutionConflictException) {
-                    lost.compareAndSet(null, e)
+                    lost.getAndSet(e)?.let(e::addSuppressed)
                     element.active = false
                     body.cancel()
                     return false

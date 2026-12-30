@@ -21,6 +21,7 @@ import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -368,6 +369,35 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         assertEquals("one", first(store()))
         assertEquals(listOf("first"), entered)
         assertEquals(2L, leaseEpoch("cut-release"))
+    }
+
+    /** A store whose first renewal the database ends at its time limit, which completes [failed]. */
+    private fun storeWithOneFailedRenewal(failed: CompletableDeferred<Unit>): JdbcExecutionStore {
+        leasedStore(ttlMillis = 60_000, renewMillis = 100, watchdogMillis = 59_000)
+        val watched = WatchedDataSource(newDataSource()).apply {
+            before = { _, sql ->
+                if (sql.startsWith("UPDATE ${tablePrefix}run_leases SET until_ms") && failed.complete(Unit)) {
+                    throw SQLException("canceling statement due to statement timeout", "57014")
+                }
+            }
+        }
+        return store(watched.dataSource)
+    }
+
+    @Test
+    fun `a renewal refused after an earlier one failed is what the caller gets, with the failure under it`() = runBlocking {
+        val failed = CompletableDeferred<Unit>()
+        val store = storeWithOneFailedRenewal(failed)
+        val lost = assertFailsWith<ExecutionConflictException> {
+            store.withRunLease("refused") {
+                failed.await()
+                expireLease("refused")
+                withTimeout(30.seconds) { awaitCancellation() }
+            }
+        }
+        val refused = assertIs<ExecutionConflictException>(lost.suppressed.single())
+        assertIs<SQLException>(refused.suppressed.single())
+        Unit
     }
 
     protected fun execute(sql: String) {

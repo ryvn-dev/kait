@@ -9,6 +9,7 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.leases.RunLeasesContract
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -17,10 +18,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -110,5 +114,20 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
             }
         }
         assertFalse(finished, "the block ran on for 5 s after its renewal was refused")
+    }
+
+    private suspend fun underLease(renew: suspend (LeaseGrant) -> Unit, block: suspend () -> Unit) = runUnderLease(
+        Any(), "run", LeaseTiming(renewEvery = 20.milliseconds), { runId, nonce -> LeaseGrant(runId, 1, nonce) }, renew, { }, block,
+    )
+
+    @Test
+    fun `a renewal refused after an earlier one failed is what the caller gets, with the failure under it`() = runBlocking {
+        val failure = IOException("the store did not answer")
+        val renewals = AtomicInteger()
+        val lost = assertFailsWith<ExecutionConflictException> {
+            underLease({ throw if (renewals.incrementAndGet() == 1) failure else noLiveLease("run") }) { awaitCancellation() }
+        }
+        val refused = assertIs<ExecutionConflictException>(lost.suppressed.single())
+        assertEquals(listOf<Throwable>(failure), refused.suppressed.toList())
     }
 }
