@@ -163,6 +163,8 @@ internal class HistoryResult(
     val setUps: Set<String> = emptySet(),
     /** The definitions of the history that are work of the service, see [OpenedConnections.ofService]. */
     val ownDefinitions: Set<String> = emptySet(),
+    /** Whether [misuse] is that the service got no connection to its database. */
+    val poolRanOut: Boolean = false,
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

@@ -18,6 +18,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.locks.LockSupport
 import javax.sql.DataSource
 import kotlin.concurrent.thread
+import kotlin.io.path.createDirectory
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -26,6 +29,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/** What a framework says when its pool has no place left. */
+private const val NO_PLACE = "Unable to acquire JDBC Connection [Sorry, acquisition timeout!]"
 
 /** A report says why the search thinks what it says: what each commit did, the answers that differ, the exception, and what to do. */
 class CauseOfAFindingTest {
@@ -226,7 +232,7 @@ class CauseOfAFindingTest {
         class Starved(private val own: BookingDesk, private val desk: BookingDesk) {
             fun cancel(id: String): String {
                 if (own.status(id) == "cancelled") return "cancelled"
-                if (left) throw SQLException("Unable to acquire JDBC Connection [Sorry, acquisition timeout!]")
+                if (left) throw SQLException(NO_PLACE)
                 try {
                     return desk.cancel(id)
                 } catch (stopped: SQLException) {
@@ -242,16 +248,144 @@ class CauseOfAFindingTest {
             call("first") { it.cancel("b1") }
             call("second") { it.cancel("b2") }
         }
-        assertContains(report, "verifyEffects cannot search: the scenario does not go the same way each time")
-        assertContains(report, "\n  now:     \"first\" was refused with SQLException: Unable to acquire JDBC Connection [Sorry, acquisition timeout!]")
-        assertContains(
-            report,
-            "\nWhat to look for: the service could not get a connection to its database, so its pool ran out. A framework that keeps running through the " +
-                "stops keeps its pool too, and a stop that is played while the pool opens a connection can leave a place counted as in use. Raise the limit " +
-                "of the pool in the configuration of the test well above the number of histories, on Quarkus with quarkus.datasource.jdbc.max-size=1000, " +
-                "or start the framework, with its pool, in the block that builds the service. Build everything the service keeps inside ",
-        )
+        assertContains(report, ranOut("the history stop-after@commit#1") + alone("stop-after@commit#1"))
+        assertContains(report, "\n  6. The caller calls \"second\", which throws SQLException: $NO_PLACE.\n")
         assertFalse("a transaction or a session that is open" in report, report)
+    }
+
+    // ---- A pool that ran out inside a history ----
+
+    /** The places that are left in a pool which lives through every stop. */
+    private class Places(var left: Int) {
+        fun take() {
+            if (left <= 0) throw SQLException(NO_PLACE)
+        }
+    }
+
+    /** A desk of a framework that keeps running: a call that is cut takes a place of its pool for good. */
+    private class PooledDesk(private val places: Places, private val asks: Boolean = true, private val cancelling: (String) -> String) {
+        fun cancel(id: String): String {
+            if (asks) places.take()
+            return try {
+                cancelling(id)
+            } catch (cut: SQLException) {
+                places.left--
+                throw cut
+            }
+        }
+    }
+
+    private fun ranOut(where: String) = "verifyEffects cannot search: the service could not get a connection to its database, so its pool ran out, in $where.\n" +
+        "This is no finding about what the service writes: a pool that lives through the stops carries what earlier histories left in it, and a fault that is " +
+        "played while it opens a connection can leave a place counted as in use.\nWhat to do, the most likely first: let kept take its connection from the same " +
+        "DataSource as the service, so that what a new connection runs first is known before the first call and no fault is played there; raise the limit of the " +
+        "pool in the configuration of the test, on Quarkus with quarkus.datasource.jdbc.max-size=1000; or start the framework, with its pool, in the app block. " +
+        "If none of these helps, the service itself may not give a connection back"
+
+    private fun alone(history: String) = " after a failure: look for that in this history, run alone with KAIT_VERIFY_REPLAY=\"$history\".\nHow it went:\n"
+
+    @Test
+    fun `a pool that runs out inside a history is no finding and is named with what to do`() = runTest {
+        for ((places, history) in listOf(4 to "unsent@commit#1", 5 to "stop-before@commit#1 + stop-after-answer@cancel#2")) {
+            val left = Places(places)
+            val failure = failure({ PooledDesk(left, cancelling = BookingDesk(database())::cancel) }) { call("cancel") { it.cancel("b1") } }
+            val report = failure.message.orEmpty()
+            assertContains(report, ranOut("the history $history") + alone(history) + "  1. The caller calls \"cancel\".\n")
+            assertContains(report, " again, which throws SQLException: $NO_PLACE.")
+            assertFalse("counterexample" in report, report)
+            assertEquals(NO_PLACE, failure.cause?.message)
+        }
+
+        val telling = Places(1)
+        val told = found({ PooledDesk(telling, cancelling = BookingDesk(database())::cancel) }) {
+            call("cancel") {
+                try {
+                    it.cancel("b1")
+                } catch (refused: SQLException) {
+                    if (telling.left > 0) throw refused else "That did not work: ${refused.message}"
+                }
+            }
+        }
+        assertContains(told, alone("stop-before@commit#1") + "  1. The caller calls \"cancel\".\n")
+        assertContains(told, "\n  4. The caller calls \"cancel\" again, which returns \"That did not work: $NO_PLACE\".")
+    }
+
+    @Test
+    fun `a pool that runs out as the service starts or as a rule is checked is no finding either`() = runTest {
+        val starting = Places(1)
+        val atStart = found({ starting.take(); PooledDesk(starting, asks = false, BookingDesk(database())::cancel) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(atStart, ranOut("the history stop-before@commit#1") + alone("stop-before@commit#1"))
+        val checking = Places(1)
+        val atRule = found({ PooledDesk(checking, asks = false, BookingDesk(database())::cancel) }) {
+            call("cancel") { it.cancel("b1") }
+            invariant("the booking is cancelled") {
+                try {
+                    checking.take()
+                } catch (refused: SQLException) {
+                    throw IllegalStateException("The rows could not be read", refused)
+                }
+            }
+        }
+        assertContains(atRule, ranOut("the history stop-before@commit#1") + alone("stop-before@commit#1"))
+        assertContains(atRule, "\n  7. The check of \"the booking is cancelled\" throws IllegalStateException: The rows could not be read.")
+    }
+
+    @Test
+    fun `a history that is played again and meets a pool that ran out says the same`() = runTest {
+        /** Refuses each call from the history numbered [from] on. */
+        fun refusing(from: Int): suspend HostProcess.() -> PooledDesk {
+            var histories = 0
+            return { PooledDesk(Places(if (kept { listOf(++histories) }.single() < from) 100 else 0), cancelling = BookingDesk(database())::cancel) }
+        }
+        val dir = createTempDirectory("kept")
+        dir.resolve("histories").createDirectory().resolve("one.txt").writeText("verifyEffects  stop-after@commit#1\n")
+        val inside = Places(1)
+        val reports = listOf(
+            found({ PooledDesk(inside, cancelling = BookingDesk(database())::cancel) }, listOf("stop-after@commit#1")) { call("cancel") { it.cancel("b1") } },
+            found(refusing(from = 3), listOf("stop-after@commit#1")) { call("cancel") { it.cancel("b1") } },
+            found(refusing(from = 3)) { call("cancel") { it.cancel("b1") }; keep(dir) },
+        )
+        for (report in reports) assertContains(report, ranOut("the history stop-after@commit#1") + alone("stop-after@commit#1"))
+        val second = found(refusing(from = 2)) { call("cancel") { it.cancel("b1") } }
+        assertContains(second, ranOut("a run without a fault") + ".\nHow it went:\n  1. The caller calls \"cancel\", which throws SQLException: $NO_PLACE.\n")
+    }
+
+    @Test
+    fun `what was found before the pool ran out stands`() = runTest {
+        class ListingDesk(private val places: Places, private val database: DataSource) {
+            val desk = PooledDesk(places, asks = false, FrankDesk(database)::cancel)
+
+            fun list(): String {
+                places.take()
+                return "1 booking"
+            }
+        }
+        val places = Places(1)
+        val report = found({ ListingDesk(places, database()) }, listOf("stop-after@commit#1")) {
+            call("cancel") { it.desk.cancel("b1") }
+            call("list") { it.list() }
+        }
+        assertContains(report, "Found: The process stopped right after commit#1 (UPDATE bookings). After that \"cancel\" was told \"Booking b1 was already cancelled.\".")
+    }
+
+    @Test
+    fun `a connection that broke is no pool that ran out though a framework says it in the same words`() = runTest {
+        class Framework(private val database: DataSource, private val keeps: Boolean, private val work: (DataSource) -> String) {
+            private val held = if (keeps) database.connection else null
+
+            fun cancel(): String = try {
+                work(if (held == null) database else object : DataSource by database { override fun getConnection(): Connection = held })
+            } catch (broken: SQLException) {
+                throw IllegalStateException("Could not open JDBC Connection for transaction", broken)
+            }
+        }
+        val holding = found({ Framework(database(), keeps = true) { it.connection.run("UPDATE bookings SET status = 'cancelled' WHERE id = ?", "b1"); "cancelled" } }, listOf("lost@commit#1")) {
+            call("cancel") { it.cancel() }
+        }
+        assertContains(holding, "found a counterexample")
+        assertContains(holding, "The service goes on with the connection that broke.")
+        val frank = found({ Framework(database(), keeps = false) { FrankDesk(it).cancel("b1") } }, listOf("lost@commit#1")) { call("cancel") { it.cancel() } }
+        assertContains(frank, "After that \"cancel\" was told \"Booking b1 was already cancelled.\".")
     }
 
     // ---- A proxy that a container made ----

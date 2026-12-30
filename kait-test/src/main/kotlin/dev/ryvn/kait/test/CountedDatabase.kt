@@ -208,7 +208,7 @@ internal class CountedDatabase(
          */
         private fun stopPoint(work: SqlWork, carryOut: () -> List<String>) {
             val setsUp = opened?.setsUpWith(work) == true
-            val carriedOut = { carryOut().also { opened?.carriedOut(work) } }
+            val carriedOut = { carryOut().also { opened?.begunWith(work) } }
             if (process?.prepares == true) {
                 carriedOut()
                 return
@@ -220,8 +220,14 @@ internal class CountedDatabase(
             }
             try {
                 watch.stopPoint(work, name, carriedOut)
+            } catch (stop: ProcessStopped) {
+                opened?.begunWith(work, cut = true)
+                throw stop
             } catch (failed: SQLException) {
-                if (failed.message == CONNECTION_BROKE) end(State.Broken)
+                if (failed.message == CONNECTION_BROKE) {
+                    opened?.begunWith(work, cut = true)
+                    end(State.Broken)
+                }
                 throw failed
             }
         }

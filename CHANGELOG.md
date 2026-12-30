@@ -664,6 +664,10 @@ In tests:
 - The advice for a repeat that does not know that its work was done names
   a status in place of a deleted row only when a row was deleted. For
   another change it says to look for the row that was written.
+- `docs/guide/quarkus-spring-boot.md` has the Maven build of the test,
+  the version of the coroutines for Quarkus and for Spring Boot, and
+  where `kept` goes when an application reads its tables as it starts.
+  `docs/guide/verify.md` has a rule over the rows in Java.
 
 ### Deprecated
 
@@ -680,6 +684,10 @@ In tests:
 - `verifyWrites` takes an `Error` that a call throws, such as that of
   `TODO()`, for the outcome of that call, as it does an exception; it
   ended the search. One that is fatal to the JVM still ends it.
+- `verifyEffects` and `verifyWrites` (experimental) say that a pool ran
+  out when the service could not get a connection, and what to do; they
+  spoke only of what a stop may have left open. They cannot search then,
+  and do not report it as a counterexample.
 - `runRecord` of `JdbcExecutionStore` refuses a run record whose last
   events are missing, with KAIT-E228; it read it as a shorter record.
   0.3.0-alpha.1 leaves no such record itself. The rows are missing when
