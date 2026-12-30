@@ -173,10 +173,14 @@ A `glob` without a slash, such as `*.md`, fits a name at any depth. One with a s
 from the listed folder on, also when only one of its choices in braces has the slash. `**/` stands for any number of folders,
 none included, so `{reports,drafts}/**/*.md` fits `reports/a.md` and `drafts/2024/b.md`.
 
-A list shows a link as `link`, and neither a list nor a search goes through one. A search says in its first line what it met
-and did not search: files that are not text, are too large or could not be read, links, and entries that are no regular
-file, such as a pipe. A search with a `glob` counts a link also when the `glob` does not fit it, since the link may lead to a
-folder with files that do. For the same reason a list with a `glob` says how many links it left out, as in `Not listed: 1 link.`
+A list shows a link as `link`, and neither a list nor a search goes through a link that it meets. One that `path` itself names
+is followed when it stays in the folder.
+
+A search says in its first line what it met and did not search: files that are not text, are too large or could not be read,
+links, and entries that are no regular file, such as a pipe. A search with a `glob` counts a link also when the `glob` does
+not fit it, since the link may lead to a folder with files that do. For the same reason a list with a `glob` says how many
+links it left out, as in `Not listed: 1 link.` A search whose `path` names one file searches it whatever the `glob` is, and says
+that the `glob` was not used.
 
 ```text
 1 matching line. Not searched: 1 file not in UTF-8 text, 3 links.

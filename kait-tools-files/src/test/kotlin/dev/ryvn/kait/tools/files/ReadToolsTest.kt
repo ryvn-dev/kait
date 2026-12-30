@@ -185,6 +185,19 @@ class ReadToolsTest {
     }
 
     @Test
+    fun `a search of one file says that its glob was not used`() = runBlocking {
+        folder.text("in/a.txt", "x")
+        val kit = kit(folder)
+        val unused = " The glob was not used: it picks files of a folder, and path names no folder."
+        for (glob in listOf("*.md", "*.txt", "{")) {
+            assertEquals("1 matching line, all there is.$unused\n[\"in/a.txt\",1,\"x\"]", kit.search("x", "in/a.txt", glob))
+            assertEquals("0 matching lines.$unused", kit.search("y", "in/a.txt", glob))
+        }
+        assertEquals("1 matching line, all there is.\n[\"in/a.txt\",1,\"x\"]", kit.search("x", "in/a.txt"))
+        assertEquals("0 matching lines.", kit.search("x", "in", "*.md"))
+    }
+
+    @Test
     fun `a search can ignore case and refuses a pattern that it cannot use`() = runBlocking {
         folder.text("a.txt", "Übung")
         val kit = kit(folder)

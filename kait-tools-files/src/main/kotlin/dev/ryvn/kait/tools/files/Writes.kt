@@ -63,7 +63,8 @@ internal class WriteTarget(private val folder: Folder, private val names: List<S
                     held = true
                 }
             }
-            if (!held) throw RefusedCall("another write to $name was still going on after $wait. Try again later.")
+            // It names no file of the other write, which may be to a name that only some file systems take for this one.
+            if (!held) throw RefusedCall("the write to $name waited $wait for another one, which was still going on. Try again later.")
             return block()
         } finally {
             if (held) mutex.unlock()
@@ -147,7 +148,7 @@ internal class WriteTarget(private val folder: Folder, private val names: List<S
     }
 }
 
-/** One lock for each file that a call writes or waits to write; it is gone with the last of these calls. */
+/** One lock for each file that calls write or wait to write, by [Folder.spelledAnyWay]; it is gone with the last of these calls. */
 internal class FileLocks {
     private class Lock {
         val mutex = Mutex()

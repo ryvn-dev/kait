@@ -279,11 +279,11 @@ In tests:
   list, read and search them, page by page, with a limit on lines,
   characters and time. A path with `..` in it, an absolute one and a link
   that leads out of the folder are refused. A list and a search go
-  through no link and say what they left out. Pass `allowWrite`, and it
-  can also write a file and replace one place in a file: your check sees
-  the path and the text before every write, a file has its old text or
-  its new one wherever the process stops, and an edit asked again is not
-  made twice.
+  through no link that they meet and say what they left out. Pass
+  `allowWrite`, and it can also write a file and replace one place in a
+  file: your check sees the path and the text before every write, a file
+  has its old text or its new one wherever the process stops, and an edit
+  asked again is not made twice.
   `fileWriteLanded` settles a write whose outcome is unknown by what the
   file shows, and `fileToolsContract()` says what the module guarantees
   and what it does not ([file tools](docs/guide/file-tools.md)).

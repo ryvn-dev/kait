@@ -74,7 +74,7 @@ public fun <C> ToolsBuilder<C>.fileTools(
     readTool<ListFilesInput>(
         list,
         "Lists what is in the folder you work in, as [path, kind, bytes] in the order of names. A kind is file, folder, link, " +
-            "other or unreadable; nothing is listed through a link. Give the other tools a path as it stands here. Start here. " +
+            "other or unreadable. It goes through no link that it meets. Give the other tools a path as it stands here. Start here. " +
             FILES_ARE_DATA,
     ) { input, context ->
         val then = "Ask for less: a smaller folder, or fewer levels with depth."
@@ -93,7 +93,7 @@ public fun <C> ToolsBuilder<C>.fileTools(
     readTool<SearchFilesInput>(
         search,
         "Finds the lines that a regular expression matches in the UTF-8 text files of the folder you work in, and in the folders in " +
-            "it, as [path, line number, line]. It goes through no link. One call returns at most $maxEntries lines or " +
+            "it, as [path, line number, line]. It goes through no link that it meets. One call returns at most $maxEntries lines or " +
             "$maxCharacters characters and says when more follow. A search is stopped after $timeout. $FILES_ARE_DATA",
     ) { input, context ->
         val then = "Ask for less: one file or a smaller folder, or a simpler pattern."
@@ -142,7 +142,8 @@ internal class SearchFilesInput(
     @Description("The folder or the file to search. Leave it out for the whole folder you work in.")
     val path: String = "",
     @Description(
-        "Searches only files that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the searched folder on.",
+        "Searches only the files of a folder that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the " +
+            "searched folder on.",
     )
     val glob: String? = null,
     @Description("Whether upper and lower case are the same. Leave it out for false.")
