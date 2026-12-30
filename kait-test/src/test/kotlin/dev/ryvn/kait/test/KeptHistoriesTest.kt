@@ -328,9 +328,34 @@ class KeptHistoriesTest {
         search()
         file.deleteExisting()
 
-        assertContains(failure { search() }.lines().first(), "got looser: the kept history \"late\" is gone.")
+        val message = failure { search() }
+        assertTrue(message.lines().first().endsWith("got looser: the file of the kept history \"late\" is not there. Restoring it settles this."), message)
+        assertContains(
+            message,
+            "\nWhat to do: restore $file, such as from git, and this promise holds again. Accept the change only when somebody decided it, with the reason, " +
+                "which the file keeps for the review:\n  KAIT_VERIFY_ACCEPT=\"<who decided this, and why>\" ",
+        )
+        assertFalse("undo the change" in message, message)
+
+        history("late.txt", "verifyWrites  late@act#1\n")
+        assertContains(search(), "hold: none changed.")
+
+        file.deleteExisting()
         search(here("The bank answers at once since May, so no answer is late."))
         assertContains(promises.readText(), "looser  history  late  kept -> absent  because \"The bank answers")
+    }
+
+    @Test
+    fun `a kept history that was deleted together with an approval asks for both to be put back`() = runTest {
+        val file = history("late.txt", "verifyWrites  late@act#1\n")
+        search { refunding() }
+        file.deleteExisting()
+
+        val message = failure { search { refunding(approved = false) } }
+
+        assertContains(message.lines().first(), " In all 2 promises changed, 2 of them to looser.")
+        assertFalse("settles this" in message, message)
+        assertContains(message, "What to do: restore $file, such as from git, and this promise holds again. Undo the change of the code behind the rest. Accept the change only")
     }
 
     @Test
@@ -341,7 +366,7 @@ class KeptHistoriesTest {
             "agent payouts  tool pay  approvall  always" to "no run has the setting approvall of \"pay\" that the file names; it was taken out, or written by hand or by another version of Kait",
             "agent desk  tool pay  writes  yes" to "no run has the agent \"desk\" that the file names",
             "fault  meteor  searched" to "no search has the fault \"meteor\" that the file names; delete the line if it was written by hand",
-            "history  5c1e  kept" to "the kept history \"5c1e\" is gone",
+            "history  5c1e  kept" to "the file of the kept history \"5c1e\" is not there",
             "rule  \"money is conserved\"  searched" to "the rule \"money is conserved\" is no longer checked",
         )) {
             promises.writeText(written + line + "\n")

@@ -161,15 +161,22 @@ private fun loosened(promises: Promises): String = when (val count = promises.lo
 /** What a person reads when promises [changed]: each in words, with its place, and how to accept it. The first line stands alone. */
 private fun KeptFolder.changedText(old: Promises, now: Promises, changed: List<PromiseChange>): String = buildString {
     val looser = changed.count { it.direction == PromiseDirection.Looser }
+    val gone = changed.filter { it.key[0] == "history" && it.now == null }
     val first = changed.first()
     append("$search: ${if (looser > 0) "a promise of this application got looser" else "a promise of this application changed"}: ${inWords(first)}.")
+    if (gone.size == changed.size) append(" Restoring ${if (gone.size == 1) "it" else "them"} settles this.")
     appendLine(if (changed.size == 1) "" else " In all ${changed.size} promises changed${if (looser > 0) ", $looser of them to looser" else ""}.")
     changed.forEach { appendLine(linesOf(it, old)) }
     fun rules(of: Promises) = of.facts.keys.filter { it[0] == "rule" }.toSet()
     if ((rules(old) - rules(now)).isNotEmpty() && (rules(now) - rules(old)).isNotEmpty()) {
         appendLine("If another test keeps its files in $dir, pass a folder of its own to each.")
     }
-    if (looser > 0) {
+    if (gone.isNotEmpty()) {
+        append("What to do: restore ${gone.joinToString { "${fileOf(plain(it.key[1]))}" }}, such as from git, and ${if (gone.size == 1) "this promise holds" else "these promises hold"} again. ")
+        if (gone.size < changed.size) append("Undo the change of the code behind the rest. ")
+        appendLine("Accept the change only when somebody decided it, with the reason, which the file keeps for the review:")
+        append("  ${command("\"$REASON_GOES_HERE\"")}")
+    } else if (looser > 0) {
         appendLine("What to do: undo the change of the code, unless somebody decided it. Then accept it with the reason, which the file keeps for the review:")
         append("  ${command("\"$REASON_GOES_HERE\"")}")
     } else {
@@ -208,7 +215,7 @@ internal fun inWords(change: PromiseChange): String {
             old == null -> "the rule \"$name\" is checked now"
             else -> "the rule \"$name\" is checked ${exceptions(now).let { if (it.isEmpty()) "without exceptions now" else "now except for ${it.joinToString()}" }}"
         }
-        "history" -> if (now == null) "the kept history \"$name\" is gone" else "the history \"$name\" is kept now"
+        "history" -> if (now == null) "the file of the kept history \"$name\" is not there" else "the history \"$name\" is kept now"
         else -> aboutAgent(key, old, now) + if (name.matches(Regex(".*/\\d+"))) " (agent $name)" else ""
     }
 }

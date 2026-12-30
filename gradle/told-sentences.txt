@@ -445,11 +445,11 @@ core/NotEstablished.openPoints agent kait-core/src/main/kotlin/dev/ryvn/kait/cor
 test/CheckPromises.aboutAgent agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 387626472cc0 not measured
 test/CheckPromises.aboutTool agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt bd244152cee6 not measured
 test/CheckPromises.changedSettings agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 8f897523fcfe not measured
-test/CheckPromises.changedText agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 74f12177d062 not measured
+test/CheckPromises.changedText agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 5aa23b2a054b not measured
 test/CheckPromises.check agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 28016b115776 not measured
 test/CheckPromises.checkPromisesIn agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 9387c1467f12 not measured
 test/CheckPromises.does agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 2711042cf487 not measured
-test/CheckPromises.inWords agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt be5b9f4e2f7f not measured
+test/CheckPromises.inWords agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 1ca62f096c2d not measured
 test/CheckPromises.linesOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 52b69f2a0630 not measured
 test/CheckPromises.loosened agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 36bdb2cd1bf1 not measured
 test/CheckPromises.setting agent kait-test/src/main/kotlin/dev/ryvn/kait/test/CheckPromises.kt 3ef0e627e0de not measured
