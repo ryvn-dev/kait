@@ -385,6 +385,18 @@ In tests:
   the report says that they belong to one call.
 - When the file of a kept history is not there, a test with `keep(...)`
   says that first, and that restoring the file settles it.
+- What to do about a repeat that writes a second row no longer names an
+  id that the call may not take: it names the values that each repeat
+  sends, and a unique constraint on them.
+- What a framework defines on each new connection of `stopping(...)`,
+  such as with `CREATE EXTENSION IF NOT EXISTS vector`, is no commit of a
+  call once a connection has begun with it; "Not searched" names it. A
+  `replay` or a kept history of an earlier build that counted such a
+  commit names a later one now.
+- When a lost answer to a commit ends as the stop after it did, the
+  report asks for one repair and not for two.
+- A pass says that a kept history breaks no rule of this search any more,
+  and that the search does not know whether the answer it quotes is right.
 - A database of `stopping(...)` whose process stopped throws an
   `SQLException`, as after a lost connection, so that a pool and a
   transaction manager clean up before the next process starts. A client
