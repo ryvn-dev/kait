@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -57,6 +58,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import java.util.concurrent.CopyOnWriteArrayList
@@ -200,7 +202,9 @@ class McpCallTimeoutTest {
         try {
             coroutineScope { block(Site("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp", asked, gateway)) }
         } finally {
-            http.stop(0, 0)
+            // Off the dispatcher of the calls under test: a stop blocks its thread, and as many at once as there are cores wait
+            // for a thread to end the server on until Ktor gives up after 5 seconds, and every call with them.
+            withContext(NonCancellable) { http.stopSuspend(0, 0) }
         }
     }
 
