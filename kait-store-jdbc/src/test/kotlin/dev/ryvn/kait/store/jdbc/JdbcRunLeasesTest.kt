@@ -20,6 +20,7 @@ import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -397,6 +398,21 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         }
         val refused = assertIs<ExecutionConflictException>(lost.suppressed.single())
         assertIs<SQLException>(refused.suppressed.single())
+        Unit
+    }
+
+    @Test
+    fun `a renewal that failed before one succeeded is no lost lease when the block ends on its own time limit`() = runBlocking {
+        val failed = CompletableDeferred<Unit>()
+        val store = storeWithOneFailedRenewal(failed)
+        val ended = runCatching {
+            store.withRunLease("renewed") {
+                failed.await()
+                awaitRenewals("renewed")
+                withTimeout(1.milliseconds) { awaitCancellation() }
+            }
+        }.exceptionOrNull()
+        assertIs<TimeoutCancellationException>(ended)
         Unit
     }
 

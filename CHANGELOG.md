@@ -13,6 +13,11 @@ pre-release: the API may change in any 0.x version.
   as its suppressed exception also when an earlier renewal had failed,
   as one does that waits too long for a lock. It had the earlier failure
   instead; that is now under the refusal.
+- `JdbcExecutionStore`: `withRunLease` throws KAIT-E126 `StaleVersion`
+  only when the lease was lost. Once one renewal had failed, it also threw
+  it when its block ended on a time limit of its own (`withTimeout`),
+  though a later renewal had succeeded and the worker still held the run.
+  The caller now gets that time limit's own exception.
 
 ## [0.4.0-alpha.1] - 2026-12-30
 

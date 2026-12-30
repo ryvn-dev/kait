@@ -9,12 +9,15 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.leases.RunLeasesContract
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
@@ -129,5 +132,24 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
         }
         val refused = assertIs<ExecutionConflictException>(lost.suppressed.single())
         assertEquals(listOf<Throwable>(failure), refused.suppressed.toList())
+    }
+
+    @Test
+    fun `a renewal that failed before one succeeded is no lost lease when the block ends on its own time limit`() = runBlocking {
+        val renewals = AtomicInteger()
+        val renewed = CompletableDeferred<Unit>()
+        val ended = runCatching {
+            underLease({
+                when (renewals.incrementAndGet()) {
+                    1 -> throw IOException("the store did not answer")
+                    3 -> renewed.complete(Unit)
+                }
+            }) {
+                renewed.await()
+                withTimeout(1.milliseconds) { awaitCancellation() }
+            }
+        }.exceptionOrNull()
+        assertIs<TimeoutCancellationException>(ended)
+        assertEquals(emptyList<Throwable>(), ended.suppressed.toList())
     }
 }

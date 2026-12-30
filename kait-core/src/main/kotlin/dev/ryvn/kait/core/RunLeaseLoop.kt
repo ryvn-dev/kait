@@ -124,6 +124,8 @@ internal suspend fun <T> runUnderLease(
     val grant = acquire(runId, nonce)
     val element = RunLeaseElement(store, runId, grant, currentCoroutineContext()[RunLeaseElement], timing, requested)
     val lost = AtomicReference<Throwable?>(null)
+    // What the last renewal failed with, null once one succeeded: it ends nothing by itself.
+    val failedRenewal = AtomicReference<Throwable?>(null)
     var failure: Throwable? = null
     try {
         return coroutineScope {
@@ -136,15 +138,17 @@ internal suspend fun <T> runUnderLease(
                 try {
                     renew(grant)
                     element.renewed(startedAt)
+                    failedRenewal.set(null)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ExecutionConflictException) {
-                    lost.getAndSet(e)?.let(e::addSuppressed)
+                    failedRenewal.get()?.let(e::addSuppressed)
+                    lost.set(e)
                     element.active = false
                     body.cancel()
                     return false
                 } catch (e: Exception) {
-                    lost.set(e)
+                    failedRenewal.set(e)
                 }
                 return true
             }
@@ -176,12 +180,12 @@ internal suspend fun <T> runUnderLease(
                     if (!left.isPositive()) break
                     delay(left)
                 }
-                if (lost.get() == null || lost.get() !is ExecutionConflictException) {
+                if (lost.get() == null) {
                     val cause = IllegalStateException(
                         "No renewal of the lease of run '$runId' succeeded for ${timing.watchdog}, so its work was cancelled.",
                     )
-                    lost.get()?.let { cause.addSuppressed(it) }
-                    lost.set(cause)
+                    failedRenewal.get()?.let { cause.addSuppressed(it) }
+                    lost.compareAndSet(null, cause)
                 }
                 element.active = false
                 body.cancel()
@@ -201,7 +205,7 @@ internal suspend fun <T> runUnderLease(
             failure = noLiveLease(runId).also { it.addSuppressed(cause) }
             throw failure
         }
-        if (cause != null && e !== cause) e.addSuppressed(cause)
+        (cause ?: failedRenewal.get())?.let { if (e !== it) e.addSuppressed(it) }
         throw e
     } finally {
         element.active = false
