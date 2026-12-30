@@ -69,9 +69,10 @@ class ScriptedModel implements ChatModel {
     @Override
     public ChatResponse doChat(ChatRequest request) {
         var last = request.messages().get(request.messages().size() - 1);
+        var tool = request.toolSpecifications().get(0).name(); // the desk has one
         var reply = last instanceof ToolExecutionResultMessage result
             ? AiMessage.from(result.text())
-            : AiMessage.from(ToolExecutionRequest.builder().id("1").name("cancel").arguments("{\"booking\": \"b1\"}").build());
+            : AiMessage.from(ToolExecutionRequest.builder().id("1").name(tool).arguments("{\"booking\": \"b1\"}").build());
         return ChatResponse.builder().aiMessage(reply).build();
     }
 }
