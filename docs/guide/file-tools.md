@@ -173,8 +173,8 @@ none included, so `{reports,drafts}/**/*.md` fits `reports/a.md` and `drafts/202
 
 A list shows a link as `link`, and neither a list nor a search goes through one. A search says in its first line what it met
 and did not search: files that are not text, are too large or could not be read, links, and entries that are no regular
-file, such as a pipe. It counts a link also when the `glob` does not fit it, since the link may lead to a folder with files
-that do.
+file, such as a pipe. A search with a `glob` counts a link also when the `glob` does not fit it, since the link may lead to a
+folder with files that do. For the same reason a list with a `glob` says how many links it left out, as in `Not listed: 1 link.`
 
 ```text
 1 matching line. Not searched: 1 file not in UTF-8 text, 3 links.

@@ -193,7 +193,7 @@ class ReadToolsTest {
     }
 
     @Test
-    fun `a search says how many entries do not show what they are`() = runBlocking {
+    fun `a search and a list with a glob say how many entries do not show what they are`() = runBlocking {
         folder.text("a.txt", "needle")
         val closed = folder.text("closed/1.txt", "needle").parent
         folder.text("closed/2.txt", "needle")
@@ -205,6 +205,7 @@ class ReadToolsTest {
             assertContains(kit.list(depth = 2), "[\"closed/1.txt\",\"unreadable\",null]")
             assertEquals("1 matching line. Not searched: 2 entries that could not be read.\n[\"a.txt\",1,\"needle\"]", kit.search("needle"))
             assertEquals("0 matching lines. Not searched: 2 entries that could not be read.", kit.search("needle", glob = "*.md"))
+            assertEquals("0 entries. Not listed: 2 entries that could not be read.", kit.list(glob = "*.md"))
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"))
         }

@@ -29,10 +29,12 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         val fits = glob?.let { Glob(it, start) }
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
         val walk = Walk(step = stop::check)
+        val left = LeftOut(limits.maxReadBytes)
         walk.through(start, depth) { met ->
-            if (fits?.fits(met.path) == false) true else page.add { row(folder.nameOf(met.path), met.kind, met.bytes) }
+            if (fits?.fits(met.path) == false) left.pass(met.kind, asked = false) else page.add { row(folder.nameOf(met.path), met.kind, met.bytes) }
         }
-        return page.status("entry", "entries", "fromEntry", walk.leftOut()) + page.lines()
+        val unlisted = left.reasons()?.let { " Not listed: $it." }.orEmpty()
+        return page.status("entry", "entries", "fromEntry", unlisted + walk.leftOut()) + page.lines()
     }
 
     fun read(names: List<String>, from: Long): String {

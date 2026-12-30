@@ -130,6 +130,20 @@ class PathsTest {
     }
 
     @Test
+    fun `a list with a glob says which links it did not list`() = runBlocking {
+        folder.text("a.md", "x")
+        folder.link("docs", outside)
+        folder.link("inside/more", outside)
+        val kit = kit(folder)
+        val found = "[\"a.md\",\"file\",1]"
+        assertEquals("1 entry. Not listed: 2 links.\n$found", kit.list(glob = "*.md"))
+        assertEquals("1 entry. Not listed: 1 link.\n$found", kit.list(glob = "*.md", depth = 1))
+        assertEquals("0 entries. Not listed: 2 links.", kit.list(glob = "*.txt"))
+        assertEquals("1 entry. Not listed: 1 link.\n[\"docs\",\"link\",null]", kit.list(glob = "docs"))
+        assertEquals("1 entry, all there is.\n[\"inside/more\",\"link\",null]", kit.list("inside", glob = "m*"))
+    }
+
+    @Test
     fun `a search counts a link to a file and a link to a folder, also when it finds nothing`() = runBlocking {
         folder.text("one/a.txt", "x")
         folder.link("one/file", folder.resolve("one/a.txt"))
