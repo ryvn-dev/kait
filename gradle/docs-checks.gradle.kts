@@ -217,7 +217,7 @@ registerDocsCheck(
 registerDocsCheck(
     "checkOverclaims",
     "overclaims",
-    "Checks that the READMEs, the pages under docs/ and the llms files use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
+    "Checks that the READMEs, the pages under docs/, the llms files and the main sources of the library modules use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
 )
 registerDocsCheck(
     "checkFirstScreen",

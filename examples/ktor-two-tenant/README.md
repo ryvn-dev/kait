@@ -3,7 +3,7 @@
 One Kait agent served to two tenants (Acme and Globex) over Ktor, with the
 tenant boundary enforced by typed context and tool gates — never by the
 prompt, and never by anything the client sends. Includes a copy-and-modify
-test kit (`TwoTenantTestKit`) for proving the boundary holds.
+test kit (`TwoTenantTestKit`) whose tests check the boundary.
 
 How isolation works:
 
