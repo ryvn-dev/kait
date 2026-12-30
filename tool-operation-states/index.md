@@ -1,6 +1,6 @@
 # Tool call states
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Every tool call the runtime manages moves through one internal transition table in `kait-core` (`ToolOperation.kt`). The
 runtime manages the calls of the agent loop (`invoke`, `stream`, and the experimental `start`, `resume` and
@@ -107,8 +107,10 @@ A write whose start the store may have recorded does not end Failed from Authori
 The call moves from Authorized to Unknown in these cases:
 
 - The store fails in that one write.
-- The store took the start and then refuses the run's status.
 - The lease the write recorded has already ended by the time it returns.
+
+A run's status that changes is saved before the start. When the store refuses it, the call does not start: no step is
+recorded and nobody is told of an end (`SettlementProductTest`).
 
 A step the store did record as started is then an unknown outcome for every later call until it is reconciled
 (`StoreChangeOnceTest`, `SettlementProductTest`).

@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -847,6 +874,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1241,6 +1295,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1385,6 +1466,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1447,6 +1582,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1758,6 +1920,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2563,15 +2752,27 @@
 In memory it is a few lines of coroutines. <code>readChildren</code> (experimental, in <code>kait-strategies</code>) is the stored form: the
 answers and the choice of which were kept are in the execution store, so a restart goes on with the same answers.</p>
 <h2 id="in-memory">In memory<a class="headerlink" href="#in-memory" title="Permanent link">&para;</a></h2>
+<p>Each snippet on this page shows the imports that the ones above it do not.</p>
 <p>Every answer, by name. The first reviewer that fails cancels the others, and its failure is thrown:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#ask-all -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">askAll</span><span class="p">(</span><span class="n">reviewers</span><span class="p">:</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">question</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">coroutineScope</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.async</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.awaitAll</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.coroutineScope</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">askAll</span><span class="p">(</span><span class="n">reviewers</span><span class="p">:</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">question</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">coroutineScope</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">reviewers</span><span class="p">.</span><span class="na">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">reviewer</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">async</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">reviewer</span><span class="p">.</span><span class="na">invoke</span><span class="p">(</span><span class="n">question</span><span class="p">).</span><span class="na">text</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}.</span><span class="na">awaitAll</span><span class="p">().</span><span class="na">toMap</span><span class="p">()</span>
 <span class="p">}</span>
 </code></pre></div>
 <p>The first n answers; the reviewers that were not needed are cancelled:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#keep-first -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">askAndKeepFirst</span><span class="p">(</span><span class="n">n</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="n">reviewers</span><span class="p">:</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">question</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">coroutineScope</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.channels.Channel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.launch</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">askAndKeepFirst</span><span class="p">(</span><span class="n">n</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="n">reviewers</span><span class="p">:</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">question</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">coroutineScope</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">answers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Channel</span><span class="o">&lt;</span><span class="n">Pair</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="n">reviewers</span><span class="p">.</span><span class="na">size</span><span class="p">)</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">asked</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reviewers</span><span class="p">.</span><span class="na">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">reviewer</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">launch</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">answers</span><span class="p">.</span><span class="na">send</span><span class="p">(</span><span class="n">name</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">reviewer</span><span class="p">.</span><span class="na">invoke</span><span class="p">(</span><span class="n">question</span><span class="p">).</span><span class="na">text</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">kept</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">List</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">answers</span><span class="p">.</span><span class="na">receive</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
@@ -2585,7 +2786,13 @@ be other reviewers than the first time. That is fine when nothing was done with 
 <p>When a write follows the answers, the write must see the same answers after a restart. <code>readChildren</code> stores each
 answer as a <a href="../../durable-steps/#read-steps">read step</a> and then the keys that were kept:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#stored -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reviewAndFile</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.runScope</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.strategies.Keep</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.strategies.readChildren</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.seconds</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reviewAndFile</span><span class="p">(</span>
 <span class="w">    </span><span class="n">desk</span><span class="p">:</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="p">,</span>
 <span class="w">    </span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span>
 <span class="w">    </span><span class="n">legal</span><span class="p">:</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="p">,</span>
@@ -2714,7 +2921,7 @@ branches and waits for none of them.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

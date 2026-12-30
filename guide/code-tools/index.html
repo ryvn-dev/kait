@@ -17,7 +17,7 @@
       
       
       
-        <link rel="prev" href="../sql-tools/">
+        <link rel="prev" href="../file-tools/">
       
       
         <link rel="next" href="../testing/">
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -783,6 +783,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -845,6 +872,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1153,6 +1207,33 @@
     
   
   SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
 
     
   </span>
@@ -1724,6 +1805,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1786,6 +1921,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -2097,6 +2259,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -3238,9 +3427,14 @@
 
 <h1 id="code-tools">Code tools<a class="headerlink" href="#code-tools" title="Permanent link">&para;</a></h1>
 <p><code>kait-tools-code</code> (experimental) gives the model one tool, <code>run_python</code>: it runs a Python program the model wrote in a
-new Docker container and returns what the program printed and the files it wrote.</p>
+new Docker container and returns what the program printed and the files it wrote. Each snippet on this page shows the
+imports that the ones above it do not.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#calculator -->
-<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.code.CodeSandbox</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.code.CodeSandbox</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.code.codeTools</span>
 
 <span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
@@ -3342,7 +3536,14 @@ modules. It is on Maven Central from 0.3.0-alpha.1.</p>
 <p>With <code>onFile</code> the files are yours, one call for each file, also when the program failed, and Kait keeps none for the
 run:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-agent -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">Caller</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">sheet</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">charts</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Agent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.Dispatchers</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.withContext</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Files</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Path</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.StandardCopyOption.REPLACE_EXISTING</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">Caller</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">sheet</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">charts</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span><span class="p">)</span>
 
 <span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">chartAgent</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">sandbox</span><span class="p">:</span><span class="w"> </span><span class="n">CodeSandbox</span><span class="p">):</span><span class="w"> </span><span class="n">Agent</span><span class="o">&lt;</span><span class="n">Caller</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Caller</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
@@ -3372,8 +3573,8 @@ file name over 97 bytes, or more bytes than <code>workSpace</code> is an error r
 <p>Without <code>onFile</code> you set nothing: each file of a program that succeeded is kept for the run with <code>toolFile</code>, as
 <a href="../files/">Files</a> describes.</p>
 <ul>
-<li>The result lists them in <code>result.files</code>, <code>agent.openFile(runId, id)</code> returns the bytes, and the model reads one line
-  for each beside the names the tool prints.</li>
+<li>The result lists them in <code>result.files</code>, <code>agent.openFile(runId, id, owner)</code> returns the bytes, and the model reads
+  one line for each beside the names the tool prints.</li>
 <li>The part's <code>id</code> is the file's <code>sha256</code>, and its name and media type are those of the <code>CodeFile</code>.</li>
 <li>The agent's <code>maxFileBytes</code>, <code>maxFilesPerRun</code> and <code>maxFileBytesPerRun</code> hold beside the sandbox's 32 files and
   <code>workSpace</code>, the smaller of each pair: a file over one of them makes the call an error result that names the setting.</li>
@@ -3861,7 +4062,7 @@ container engines.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../sql-tools/" class="md-footer__link md-footer__link--prev" aria-label="Previous: SQL tools">
+          <a href="../file-tools/" class="md-footer__link md-footer__link--prev" aria-label="Previous: File tools">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -3871,7 +4072,7 @@ container engines.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                SQL tools
+                File tools
               </div>
             </div>
           </a>
@@ -3901,7 +4102,7 @@ container engines.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

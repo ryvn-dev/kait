@@ -20,7 +20,7 @@
         <link rel="prev" href="../tools-module/">
       
       
-        <link rel="next" href="../structured-output/">
+        <link rel="next" href="../record-a-write/">
       
       
         
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -967,6 +994,33 @@
   
 </nav>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1285,6 +1339,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1429,6 +1510,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1491,6 +1626,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1802,6 +1964,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2657,6 +2846,8 @@ over the same store.</p>
 <p>For a program that runs as it is, see <a href="../../recipes/approve-a-tool-call/">Approve a tool call before it runs</a>.
 <a href="../../approval-in-the-loop/">Approval turns</a> has every rule, what is stored and what is enforced where.</p>
 <h2 id="start-decide-resume">Start, decide, resume<a class="headerlink" href="#start-decide-resume" title="Permanent link">&para;</a></h2>
+<p>Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that it
+can be copied alone.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
 <div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 
@@ -2779,7 +2970,9 @@ person. <code>allow</code> may wait for the same service, but it can only allow 
 the conversation moves on and the waiting turn can no longer finish (<code>KAIT-E124</code>). Kait does not check for this. When a
 turn pauses, keep its run id with its conversation, and look at it before you start the next one:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
-<div class="highlight"><pre><span></span><code><span class="c1">// waitingRun is the run id your application kept when the conversation's last turn paused, or null.</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.pendingApprovals</span>
+
+<span class="c1">// waitingRun is the run id your application kept when the conversation's last turn paused, or null.</span>
 <span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">waitingRun</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">agent</span><span class="p">.</span><span class="na">pendingApprovals</span><span class="p">(</span><span class="n">waitingRun</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">).</span><span class="na">isNotEmpty</span><span class="p">())</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="c1">// tell the user what still waits</span>
 <span class="w">    </span><span class="c1">// Every approval is decided or has expired: finish that turn first. It can pause again.</span>
@@ -2792,7 +2985,7 @@ turn pauses, keep its run id with its conversation, and look at it before you st
 <h2 id="over-http">Over HTTP<a class="headerlink" href="#over-http" title="Permanent link">&para;</a></h2>
 <p><code>kaitTurns</code> in <code>kait-ktor</code> serves start, decide and resume routes for the owner and an approver
 (<a href="../../approval-in-the-loop/#over-http-with-kait-ktor">the routes</a>).
-<a href="https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/approval-ktor-postgres"><code>examples/approval-ktor-postgres</code></a> is a Ktor service on the JDBC execution store
+<a href="https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/approval-ktor-postgres"><code>examples/approval-ktor-postgres</code></a> is a Ktor service on the JDBC execution store
 (SQLite or PostgreSQL). It pauses a booking, survives a restart, lets a second person approve it and resumes.</p>
 <h2 id="turns-nobody-comes-back-to">Turns nobody comes back to<a class="headerlink" href="#turns-nobody-comes-back-to" title="Permanent link">&para;</a></h2>
 <p>A paused turn stays in the store, with its messages and arguments, until someone resumes or ends it. Call
@@ -2858,13 +3051,13 @@ turn pauses, keep its run id with its conversation, and look at it before you st
         
         
           
-          <a href="../structured-output/" class="md-footer__link md-footer__link--next" aria-label="Next: Structured output">
+          <a href="../record-a-write/" class="md-footer__link md-footer__link--next" aria-label="Next: Record a write of your own code">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Structured output
+                Record a write of your own code
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2881,7 +3074,7 @@ turn pauses, keep its run id with its conversation, and look at it before you st
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

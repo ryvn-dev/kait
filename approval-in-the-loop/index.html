@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -3098,7 +3287,8 @@ store does not have and a run started for another owner both throw
 <code>ExecutionConflictException</code> (KAIT-E126) with reason <code>RunNotFound</code>
 and the same message, before anything is read from the run, recorded
 or run.</p>
-<p>A turn of an agent without such a tool may start with no owner, and then
+<p>The parameter has no default, so a turn without an owner says so. A turn
+of an agent without such a tool may start with <code>owner = null</code>, and then
 has no owner check: anyone who can call <code>resume</code> with its run id goes on
 with it and gets the results it recorded. Pass an owner for every turn
 whose run id a user can name.</p>
@@ -3221,7 +3411,13 @@ stopped. A run that finished fails with <code>RunFinished</code>.</p>
 <p>An approver can leave a note, such as a ticket number. It is kept with
 the approval, in the same change that records the decision:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/DecisionNote.kt#decision-note -->
-<div class="highlight"><pre><span></span><code><span class="n">agent</span><span class="p">.</span><span class="na">decide</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="n">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="p">,</span><span class="w"> </span><span class="n">note</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ticket 4711"</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.decide</span>
+
+<span class="n">agent</span><span class="p">.</span><span class="na">decide</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="n">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="p">,</span><span class="w"> </span><span class="n">note</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ticket 4711"</span><span class="p">))</span>
 <span class="n">println</span><span class="p">(</span><span class="n">store</span><span class="p">.</span><span class="na">loadApproval</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">approvalId</span><span class="p">)</span><span class="o">?.</span><span class="na">note</span><span class="p">)</span>
 </code></pre></div>
 <p>A note is 1 to 1000 characters on one line. No event and no model gets
@@ -3597,14 +3793,16 @@ save that is cut off leaves the turn open for a resume.</p>
 has answered, or the turn has failed for good, while a write step of the
 run is still started, <code>start</code> and <code>resume</code> throw KAIT-E126 with reason
 <code>StepOutcomeUnknown</code>, which names that step (the failure, if there was
-one, is suppressed into it). They do so before the conversation is saved
+one, is suppressed into it). Its <code>unknown</code> has the key to ask the other
+system by, why the outcome is not known and since when. They do so before the conversation is saved
 and before <code>afterAgent</code> runs with a completed answer, at once and not at
 the end of the call's lease. The other system may still be working on the
 call then, so its "not found" is not yet an answer
 (<a href="../durable-steps/#when-the-other-system-has-no-record-of-it">durable steps</a>).
 The turn keeps its state: reconcile the step
-(<a href="../durable-steps/#reconciling-a-started-step">durable steps</a>) and
-resume, and the model reads what you recorded (<code>UnsettledTurnTest</code>). So
+(<a href="../durable-steps/#reconciling-a-started-step">durable steps</a>), with
+<code>by</code> for the person who found it out, and resume. The model reads what
+you recorded, and not who did (<code>UnsettledTurnTest</code>). So
 a <code>Turn.Completed</code> never stands over a write whose outcome Kait does not
 know.</p>
 <p>Each call's approval is an approval record of the run, and each write
@@ -3627,7 +3825,9 @@ the turn, the state holds the messages of the last request in the same
 way. The step records hold each write's result text, or
 its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
 arguments as a hash, who decided and their note. A request to stop the
-run is kept beside it with who asked and why. Kait encrypts none of it.</p>
+run is kept beside it with who asked and why. Kait encrypts none of it
+unless you give the JDBC store <a href="../guide/encrypt-stored-text/">a codec</a>;
+ids, idempotency keys and who decided stay readable then too.</p>
 <p>When the turn completes or fails for good, its run is marked
 <code>Finished</code> and its state is replaced by <code>kaitTurn</code>, <code>phase</code> and the
 owner only, after <code>afterAgent</code> returned. The run of a <a href="../guide/delegation/">child
@@ -3668,7 +3868,9 @@ it: <code>finishRun</code> keeps only the turn's owner in its state, and a later
 <code>resume</code> gets <code>RunFinished</code>. A turn with a write whose outcome is
 unknown is refused, so that you reconcile it first:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
-<div class="highlight"><pre><span></span><code><span class="n">store</span><span class="p">.</span><span class="na">finishRun</span><span class="p">(</span><span class="n">runId</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.finishRun</span>
+
+<span class="n">store</span><span class="p">.</span><span class="na">finishRun</span><span class="p">(</span><span class="n">runId</span><span class="p">)</span>
 </code></pre></div>
 <p>The step results, the approvals and the run record stay with the
 finished run. With a <code>JdbcExecutionStore</code>, a job of yours deletes them
@@ -3719,7 +3921,7 @@ KAIT-E139 the turn is still open: resume it without that decision.</p>
 </tr>
 <tr>
 <td>Expiry</td>
-<td>on the execution store's time, at the decision and where the handler is called</td>
+<td>on the execution store's time, at the decision and where the handler is called, there read after the approver rule was asked</td>
 </tr>
 <tr>
 <td>A turn finished by <code>finishExpiredTurns</code> had no approval that could still let a call run, no resume holding it and no call with an unknown outcome</td>
@@ -3782,8 +3984,18 @@ begins it, and <code>afterAgent</code> once, when the turn completes or fails,
 with that <code>RunEnd</code>. A pause is not an end: no <code>afterAgent</code> runs, no
 history is saved and no <code>AgentEvent.Completed</code> is sent. It is seen
 only in what <code>start</code> and <code>resume</code> return, <code>Turn.AwaitingApproval</code>,
-and as the last item of <code>streamTurn</code> and <code>streamResume</code>. A resumed
-paused step does not run <code>beforeAgent</code> again; <code>beforeModel</code>,
+and as the last item of <code>streamTurn</code> and <code>streamResume</code>.</p>
+<p>A turn that stopped and is resumed can run them more than once:</p>
+<ul>
+<li>What these hooks did is saved for the first time right before the
+  first model request. If the turn stopped before that save, the resume
+  runs <code>beforeAgent</code> and <code>beforeModel</code> again. The model is asked once.</li>
+<li><code>afterAgent</code> runs with <code>RunEnd.Cancelled</code> for a turn its caller
+  cancels, and with <code>RunEnd.Failed</code> for a failure that keeps the turn
+  open, such as its <code>timeout</code>. It runs again at the end of the resume,
+  with the end of that one.</li>
+</ul>
+<p>A resumed paused step does not run <code>beforeAgent</code> again; <code>beforeModel</code>,
 <code>afterModel</code> and <code>wrapToolCall</code> run for each model call and tool call
 as usual. So <code>beforeAgent</code> and <code>afterAgent</code> of one turn can run in
 different processes, hours apart, and a middleware that keeps state
@@ -3901,7 +4113,7 @@ finished in the execution store after <code>afterAgent</code> returned, as
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

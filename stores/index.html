@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2101,6 +2290,17 @@
   
     <nav class="md-nav" aria-label="Execution store">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-restart-in-a-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A restart in a test
+      </span>
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#runs-and-versions" class="md-nav__link">
@@ -2941,6 +3141,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-restart-in-a-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A restart in a test
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#runs-and-versions" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3234,6 +3445,8 @@
 <h1 id="conversation-and-execution-stores">Conversation and execution stores<a class="headerlink" href="#conversation-and-execution-stores" title="Permanent link">&para;</a></h1>
 <p>Experimental: every type on this page needs
 <code>@OptIn(ExperimentalKaitApi::class)</code> and may change before 1.0.</p>
+<p>Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that
+it can be copied alone.</p>
 <p>A conversation store keeps the message history of each conversation
 together with a version number. Saving is compare-and-set: a save
 names the version it started from, and the store applies it only if
@@ -3263,6 +3476,7 @@ instead of silently erasing the first one's turn.</p>
 </tr>
 </tbody>
 </table>
+<p>These are the only two databases: there is no dialect for any other.</p>
 <p>kait-store-jdbc talks to <code>javax.sql.DataSource</code> only. Its POM names
 no JDBC driver: add the one you run (<code>org.xerial:sqlite-jdbc</code> or
 <code>org.postgresql:postgresql</code>) and the connection pool you already use.</p>
@@ -3270,9 +3484,9 @@ no JDBC driver: add the one you run (<code>org.xerial:sqlite-jdbc</code> or
 module the same version:</p>
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 <div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.3.0-alpha.1"</span><span class="p">)</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-store-jdbc:0.3.0-alpha.1"</span><span class="p">)</span>
-<span class="w">    </span><span class="n">runtimeOnly</span><span class="p">(</span><span class="s">"org.postgresql:postgresql:42.7.15"</span><span class="p">)</span><span class="w"> </span><span class="c1">// or org.xerial:sqlite-jdbc</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-store-jdbc:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">runtimeOnly</span><span class="p">(</span><span class="s">"org.postgresql:postgresql:42.7.15"</span><span class="p">)</span><span class="w"> </span><span class="c1">// or org.xerial:sqlite-jdbc:3.55.0.0</span>
 <span class="p">}</span>
 </code></pre></div>
 <h3 id="connections-and-timeouts">Connections and timeouts<a class="headerlink" href="#connections-and-timeouts" title="Permanent link">&para;</a></h3>
@@ -3349,7 +3563,16 @@ database answers.</p>
 connection's lock before the store counts it as contention.</p>
 <h2 id="use-it-with-an-agent">Use it with an agent<a class="headerlink" href="#use-it-with-an-agent" title="Permanent link">&para;</a></h2>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/jdbc/JdbcStore.kt#sqlite -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">dataSource</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SQLiteDataSource</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jdbc:sqlite:kait.db"</span><span class="w"> </span><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.ConversationStoreCheckpointer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.store.jdbc.JdbcConversationStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.store.jdbc.JdbcDialect</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.sqlite.SQLiteDataSource</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">dataSource</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SQLiteDataSource</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jdbc:sqlite:kait.db"</span><span class="w"> </span><span class="p">}</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">JdbcConversationStore</span><span class="p">(</span><span class="n">dataSource</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">)</span>
 <span class="n">store</span><span class="p">.</span><span class="na">createSchema</span><span class="p">()</span>
 
@@ -3581,11 +3804,15 @@ and have callers load again.</p>
   earlier version before the move. The order of the steps, and the one
   after which going back needs the backup:
   <a href="../compatibility/#upgrading-jdbc-tables">Upgrading JDBC tables</a>.</li>
+<li>Encryption. Both stores write content as plain JSON. A <code>codec</code> of yours can encrypt it, while ids, idempotency keys
+  and states stay readable (<a href="../guide/encrypt-stored-text/">Encrypt stored text</a>, experimental). Rows from before are read
+  as they are, but for old <a href="../guide/encrypt-stored-text/#content-that-looks-encoded">content that looks encoded</a>.</li>
 <li>Pools and retention. Bring your own <code>DataSource</code>, and delete finished
   runs from a job of your own
-  (<a href="#deleting-finished-runs">Deleting finished runs</a>); delete or
-  expire conversation rows with SQL. Delete from the conversation
-  table only: the high-water row keeps the conversation's last version
+  (<a href="#deleting-finished-runs">Deleting finished runs</a>). Delete one
+  conversation with <code>deleteConversation(id)</code>, which does nothing for an
+  id without one; expire many with SQL. With SQL, delete from the
+  conversation table only: the high-water row keeps the conversation's last version
   so that a conversation created again continues from it, and deleting
   or lowering it lets an old version match again. The high-water
   table has no expiry and keeps every conversation id.</li>
@@ -3597,7 +3824,9 @@ and have callers load again.</p>
 <h2 id="execution-store">Execution store<a class="headerlink" href="#execution-store" title="Permanent link">&para;</a></h2>
 <p>Experimental. <code>durableStep</code> and <code>callAfterApproval</code> on a run scope
 opened with <code>runScope(executionStore, runId, context)</code> write to it
-(see <a href="../durable-steps/">Durable steps</a>), and so do the
+(see <a href="../durable-steps/">Durable steps</a>), and so do
+<code>recordedWrite</code> and <code>runScope</code> on the store itself, without an agent
+(see <a href="../guide/record-a-write/">Record a write of your own code</a>), and the
 turns of <code>start</code> and <code>resume</code> in the built-in loop (see
 <a href="../approval-in-the-loop/">Approval turns</a>); <code>invoke</code>
 and <code>stream</code> do not. An execution store records a run in flight so that another process can
@@ -3652,6 +3881,101 @@ PostgreSQL when <code>KAIT_TEST_POSTGRES_URL</code> is set:</p>
 </tr>
 </tbody>
 </table>
+<h3 id="a-restart-in-a-test">A restart in a test<a class="headerlink" href="#a-restart-in-a-test" title="Permanent link">&para;</a></h3>
+<p>To see that a run outlives its process, open a second store object
+over the same database file. This test starts a turn through one
+store and finishes it through the other. Beside <code>kait</code>, it needs
+<code>kait-store-jdbc</code>, <code>kait-test</code> and <code>org.xerial:sqlite-jdbc</code>:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/restart/RestartTest.kt -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.pendingApprovals</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.store.jdbc.JdbcDialect</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.store.jdbc.JdbcExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeStep</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.runBlocking</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.Serializable</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.junit.jupiter.api.io.TempDir</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.sqlite.SQLiteDataSource</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Path</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.Test</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertEquals</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertIs</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.hours</span>
+
+<span class="nd">@Serializable</span>
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">Refund</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">Staff</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">user</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">RestartTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@TempDir</span>
+<span class="w">    </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">directory</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">refunds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mutableListOf</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">()</span>
+
+<span class="w">    </span><span class="cm">/** A store object of its own over the one database file, as each process has. */</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">openStore</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">(</span>
+<span class="w">        </span><span class="n">SQLiteDataSource</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jdbc:sqlite:</span><span class="si">${</span><span class="n">directory</span><span class="p">.</span><span class="na">resolve</span><span class="p">(</span><span class="s">"</span><span class="n">kait</span><span class="p">.</span><span class="na">db</span><span class="s">"</span><span class="p">)</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">,</span>
+<span class="w">    </span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">refundAgent</span><span class="p">(</span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Staff</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">        </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">byRound</span><span class="p">(</span><span class="n">FakeStep</span><span class="p">.</span><span class="na">toolCall</span><span class="p">(</span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="s">"""{"order":"order-1"}"""</span><span class="p">),</span><span class="w"> </span><span class="n">FakeStep</span><span class="p">.</span><span class="na">reply</span><span class="p">(</span><span class="s">"Refunded."</span><span class="p">)),</span>
+<span class="w">    </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
+<span class="w">        </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">Refund</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">                </span><span class="s">"refund"</span><span class="p">,</span>
+<span class="w">                </span><span class="s">"Refunds an order."</span><span class="p">,</span>
+<span class="w">                </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refund</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"refund:</span><span class="si">${</span><span class="n">refund</span><span class="p">.</span><span class="na">order</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">approval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requireApproval</span><span class="p">(</span>
+<span class="w">                    </span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"acme"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">domainVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"1"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">approvers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">decidedBy</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">decidedBy</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">expiresIn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1.</span><span class="n">hours</span><span class="p">,</span>
+<span class="w">                </span><span class="p">),</span>
+<span class="w">            </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">refunds</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">key</span><span class="p">;</span><span class="w"> </span><span class="s">"refunded"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`a run that waits in one process is finished by the next one`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runBlocking</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"sam"</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openStore</span><span class="p">()</span>
+<span class="w">        </span><span class="n">store</span><span class="p">.</span><span class="na">createSchema</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">first</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">refundAgent</span><span class="p">(</span><span class="n">store</span><span class="p">).</span><span class="na">start</span><span class="p">(</span><span class="s">"Refund order-1."</span><span class="p">,</span><span class="w"> </span><span class="n">Staff</span><span class="p">(</span><span class="s">"sam"</span><span class="p">),</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"case-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+<span class="w">        </span><span class="n">assertIs</span><span class="o">&lt;</span><span class="n">Turn</span><span class="p">.</span><span class="na">AwaitingApproval</span><span class="o">&gt;</span><span class="p">(</span><span class="n">first</span><span class="p">)</span>
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="n">emptyList</span><span class="p">(),</span><span class="w"> </span><span class="n">refunds</span><span class="p">)</span>
+
+<span class="w">        </span><span class="c1">// The restart: a new store, a new agent and a new model. Only the file is the same.</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">restarted</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">refundAgent</span><span class="p">(</span><span class="n">openStore</span><span class="p">())</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">waiting</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">restarted</span><span class="p">.</span><span class="na">pendingApprovals</span><span class="p">(</span><span class="s">"case-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">).</span><span class="na">single</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">yes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="n">waiting</span><span class="p">.</span><span class="na">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">second</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">restarted</span><span class="p">.</span><span class="na">resume</span><span class="p">(</span><span class="s">"case-42"</span><span class="p">,</span><span class="w"> </span><span class="n">Staff</span><span class="p">(</span><span class="s">"sam"</span><span class="p">),</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">yes</span><span class="p">)</span>
+
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"Refunded."</span><span class="p">,</span><span class="w"> </span><span class="n">assertIs</span><span class="o">&lt;</span><span class="n">Turn</span><span class="p">.</span><span class="na">Completed</span><span class="o">&gt;</span><span class="p">(</span><span class="n">second</span><span class="p">).</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="p">)</span>
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="s">"refund:order-1"</span><span class="p">),</span><span class="w"> </span><span class="n">refunds</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The run id and the owner are the test's own, the context is built
+again, and the approval is read from the store. Both agents are in one
+JVM, so the test does not show a process that is killed in the middle
+of a write: for that, <code>TwoProcessTest</code> above stops a real one.</p>
 <h3 id="runs-and-versions">Runs and versions<a class="headerlink" href="#runs-and-versions" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>saveRun(runId, status, state, RunSnapshot.NO_VERSION)</code> creates a
@@ -3676,14 +4000,18 @@ PostgreSQL when <code>KAIT_TEST_POSTGRES_URL</code> is set:</p>
   "an approval of a finished run cannot be decided and stays
   pending"). <code>listResumableRuns(limit, afterRunId)</code> pages through the
   others by run id. A listed run may still be running in another
-  process: unless the run is leased (<a href="#run-leases">Run leases</a>), the
-  store records no owner, lease or heartbeat (an approval step's
+  process. A turn that <code>start</code> began on a store with run leases is
+  leased, and <code>recoverTurns</code> goes on with those whose process is gone
+  (<a href="../durable-steps/#recovering-turns">Recovering turns</a>); a whole job is in
+  <a href="../recipes/finish-stopped-runs/">Finish the runs a stopped instance left</a>.
+  Of a run that is not leased (<a href="#run-leases">Run leases</a>), such as a run
+  scope opened outside a lease or a turn that Kait 0.3 or earlier started, the
+  store records no lease or heartbeat (an approval step's
   intent carries a lease; see
   <a href="#the-approval-lease">The approval lease</a>). Do not
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
-  (<a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>),
-  or take its run lease first.</li>
+  (<a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>).</li>
 <li>The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState <code>40001</code>,
   or <code>40P01</code> for a deadlock), and SQLite when another connection keeps
@@ -3695,12 +4023,31 @@ PostgreSQL when <code>KAIT_TEST_POSTGRES_URL</code> is set:</p>
   under read committed: the version conflict, the recorded version of
   an identical <code>completeStep</code> or <code>failStep</code>, or <code>ApprovalDecided</code>. If
   every try is aborted, the change throws KAIT-E126 <code>StaleVersion</code>
-  with the version it could read, and nothing was written. The store
-  contract runs on PostgreSQL under all three levels
+  with the version it could read, and nothing was written. When that is
+  the version the change expected, nobody changed the run: the message
+  says that other transactions kept changing a row this change needs,
+  or kept the database locked, and to make the same change again. The
+  store contract runs on PostgreSQL under all three levels
   (<code>PostgresExecutionStoreContractTest</code>,
   <code>PostgresRepeatableReadExecutionStoreContractTest</code>,
   <code>PostgresSerializableExecutionStoreContractTest</code>), and a held SQLite
   lock is tested in <code>SqliteLockContentionTest</code>.</li>
+<li>On PostgreSQL <code>startStep</code>, <code>completeStep</code>, <code>failStep</code> and
+  <code>deleteFinishedRuns</code> run at read committed whatever level the session
+  has, and the session's level is put back afterwards. Steps of many
+  runs can count toward one <a href="#totals-of-limits">total</a>, so their
+  transactions change one row; at read committed each waits for the one
+  before it, and at the levels above the database aborts it instead,
+  past the five tries when a total is busy. A pool set to repeatable
+  read or serializable can stay as it is. The store takes a connection
+  of its own for each change, but for <code>transactionStepIn</code>, which writes
+  on yours (<a href="../durable-steps/#a-step-in-your-own-transaction">A step in your own
+  transaction</a>). It and
+  <code>transactionStep</code> leave the level as it is, so none of yours changes.
+  But the
+  database does not check a step's transaction against your
+  serializable ones: if you read or write Kait's tables in one, lock
+  the rows you depend on.</li>
 </ul>
 <h3 id="steps">Steps<a class="headerlink" href="#steps" title="Permanent link">&para;</a></h3>
 <p>A step is a <code>StepKey(id, version)</code>. Raise the version when the step
@@ -3799,7 +4146,16 @@ principal, tenant and domain version must give the values you pass to
 process, and any process that resumes the run later, runs the same
 code:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/approval/ApprovalResume.kt#approval -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">(</span><span class="n">dataSource</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">)</span><span class="w"> </span><span class="c1">// PostgreSql when several hosts share it</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalCall</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalRecord</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolCallOutcome</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.runScope</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.buildJsonObject</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.put</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.time.Duration</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.time.Instant</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">(</span><span class="n">dataSource</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">)</span><span class="w"> </span><span class="c1">// PostgreSql when several hosts share it</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">managers</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">ApprovalRecord</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">decidedBy</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">decidedBy</span><span class="p">.</span><span class="na">startsWith</span><span class="p">(</span><span class="s">"manager-"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Session</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatModel</span>
@@ -3844,11 +4200,12 @@ code:</p>
 <span class="p">}</span>
 <span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="n">call</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">ApprovalCall</span><span class="p">.</span><span class="na">Waiting</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">askApprover</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">approval</span><span class="p">.</span><span class="na">approvalId</span><span class="p">)</span>
-<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">ApprovalCall</span><span class="p">.</span><span class="na">Done</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">outcome</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">        </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Completed</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="p">)</span>
-<span class="w">        </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Rejected</span><span class="p">,</span><span class="w"> </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Failed</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="s">"not refunded: </span><span class="si">${</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
-<span class="w">        </span><span class="c1">// Ask the other system by the idempotency key, then reconcile the step. Do not report "not refunded".</span>
-<span class="w">        </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Unknown</span><span class="p">,</span><span class="w"> </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Cancelled</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="s">"may be refunded: </span><span class="si">${</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">ApprovalCall</span><span class="p">.</span><span class="na">Done</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">outcome</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ToolCallOutcome</span><span class="p">.</span><span class="na">Completed</span><span class="p">)</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="s">"not refunded: </span><span class="si">${</span><span class="n">call</span><span class="p">.</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="c1">// The refund may have been made. Do not retry it: tell the person, and have somebody ask the other system by the key.</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">ApprovalCall</span><span class="p">.</span><span class="na">Unknown</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">println</span><span class="p">(</span><span class="s">"We are checking whether your refund went through."</span><span class="p">)</span>
+<span class="w">        </span><span class="n">askSomebodyToSettle</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">step</span><span class="p">,</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">unknown</span><span class="p">.</span><span class="na">key</span><span class="p">)</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
@@ -3867,6 +4224,10 @@ returned and not recorded. Then, by the step's approval:</p>
 <li>Approved by a decider the call's approver rule refuses (see
   below): not used; a new pending approval is requested and <code>Waiting</code>
   returns it.</li>
+<li>The tool was called and may have taken effect without an answer:
+  <code>ApprovalCall.Unknown</code>, with the key to ask the other system by. A
+  later call of the step throws <code>ExecutionConflictException</code> with the
+  same <code>unknown</code>, until you <a href="../durable-steps/#reconciling-a-started-step">settle the step</a>.</li>
 <li>Approved and <code>permits</code> this call at the store's time
   (<code>ExecutionStore.now()</code>): the call goes through the <code>wrapToolCall</code>
   middleware, and where the tool's handler is called the approval is
@@ -3988,11 +4349,12 @@ over the call. What a safe reconcile does with a "not found" is in
 <a href="../durable-steps/#when-the-other-system-has-no-record-of-it">durable steps</a>.
 Plainly:</p>
 <ul>
-<li>The lease is enforced by Kait's runtime through the store's time,
-  not by the store. The store does not read <code>leaseUntil</code>, so a custom
-  runtime or your own code that writes the store directly, such as a
-  reconciler calling <code>completeStep</code> or <code>failStep</code>, is outside it and
-  must wait until <code>leaseUntil</code> has passed.</li>
+<li>The lease is enforced by Kait's runtime through the store's time.
+  The store reads <code>leaseUntil</code> for one thing: in a
+  <a href="#run-leases">leased run</a> it refuses <code>failStep</code> from a later lease
+  with <code>StepRunning</code> until then, and takes <code>completeStep</code> at once. For
+  any other run your own code that writes the store directly must wait
+  until <code>leaseUntil</code> has passed before it records a failure.</li>
 <li>The deadline cancels the handler; it cannot stop what the tool
   started outside the process. Cancellation stops a handler at its
   next suspension point, and one that blocks its thread is not
@@ -4066,7 +4428,12 @@ schema-qualified one such as <code>app.kait_</code>. Call <code>createSchema()</
 start-up: it runs the statements below in one transaction and checks
 the tables (<a href="#schema-checks">Schema checks</a>). To manage them
 yourself, take them from <code>store.schema</code>, and still call
-<code>createSchema()</code>. Each change is one transaction that starts with an
+<code>createSchema()</code>. From Java, open the store with
+<code>new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)</code>, or with your
+codec as the third argument, and call <code>createSchemaBlocking()</code>.
+<code>migrateSchemaBlocking()</code> and <code>deleteFinishedRunsBlocking(before, limit)</code>
+are there too, and <code>JdbcConversationStore</code> and <code>JdbcFileStore</code> open the
+same way. Each change is one transaction that starts with an
 <code>UPDATE ... WHERE version = ?</code> on the run row; a change to a leased
 run first locks its row in <code>&lt;prefix&gt;run_leases</code>
 (<a href="#run-leases">Run leases</a>).</p>
@@ -4574,11 +4941,11 @@ returns <code>limit</code>:</p>
 <li>A run finished with <code>finishRun(evenWithStartedSteps = true)</code> is a
   finished run like any other, so its started step goes with it, and
   that was the only record of a write that may have landed.</li>
-<li>A deleted run id is a new run to the next <code>start</code> or <code>runScope</code>: its
-  steps run again, and its versions start from 1. The step records are
-  what keeps work from running twice, so choose an instant further back
-  than the last retry or resume with a run's id can come, and never
-  delete a run a process still holds.</li>
+<li>A deleted run id is a new run to the next <code>start</code>, <code>runScope</code> or
+  <code>recordedWrite</code>: its steps run again, and its versions start from 1.
+  The step records are what keeps work from running twice, so choose an
+  instant further back than the last retry or resume with a run's id can
+  come, and never delete a run a process still holds.</li>
 <li>A finished run stays while its run lease is held. The run of a <a href="../guide/delegation/">child
   agent</a> stays until the run above it is finished,
   because a resume of that run still reads the child's answer; a later
@@ -4586,6 +4953,13 @@ returns <code>limit</code>:</p>
 <li>The age is <code>updated_at</code>, the database's time of the run's last change,
   also in a store given a <code>clock</code>. On SQLite it is in whole seconds, and
   a run changed in the second of the instant stays.</li>
+<li>The records of <code>Idempotency-Key</code> headers
+  (<a href="../guide/ktor/#when-a-client-asks-twice"><code>idempotencyKeys</code></a> of
+  <code>kaitTurns</code>) are finished runs whose ids start with
+  <code>kait-idempotency-</code>: two for each start with a key, and one that holds
+  the answer as text once the turn ended. They go like any other, and the
+  key is new after that, so keep them longer than a client may send a
+  request again.</li>
 <li>Each call reads the finished runs by age. Kait creates no index for
   it; with many runs add one:
   <code>CREATE INDEX kait_runs_finished ON kait_runs (updated_at, run_id) WHERE status = 'finished'</code>.</li>
@@ -4621,7 +4995,8 @@ has the cases, and passes a store that throws KAIT-E249 instead:</p>
   once, in the change that records the end.</li>
 <li><code>addToLimitTotal(key, amount)</code> adds to <code>used</code> in one change. On
   PostgreSQL that change runs at read committed whatever level the
-  session has: under repeatable read or serializable the database
+  session has, as the start and the end of a step and the deletion of
+  finished runs do: under repeatable read or serializable the database
   aborts a writer whose row another transaction changed first, and
   the writers of one busy total then abort each other past the store's
   five tries; at read committed each waits for the one before it. The
@@ -4678,6 +5053,13 @@ of its lease rolls back. Taking, renewing and giving up a lease never
 change the run's version. On PostgreSQL a lease transaction waits at
 most 10 seconds for a lock or a statement; give the data source a pool
 whose connection timeout is below 10 seconds as well.</p>
+<p>Every new turn is leased, so an agent with a <code>JdbcExecutionStore</code> renews
+one lease for each turn at work, every 10 seconds, whatever the turn waits
+for. A renewal holds a connection for one short transaction and runs on
+a thread of its own, not on the store's <code>dispatcher</code>, so a dispatcher
+whose threads are all busy does not stop it. A turn that
+gets none for 29 seconds loses its lease, and its caller gets KAIT-E126
+<code>StaleVersion</code>.</p>
 <p>A run created outside any lease cannot be leased while workers may
 run it: two workers, one checking leases and one not, would share it.
 To enrol such runs, stop every worker, then change their rows:</p>
@@ -4691,12 +5073,16 @@ keep the lease in their intent.</p>
 runtime looks at the store object it was given and uses each one only if
 that object implements it. A class written as <code>ExecutionStore by inner</code> implements
 <code>ExecutionStore</code> and nothing else, whatever <code>inner</code> can do, and nothing
-fails when you pass it. It loses, silently:</p>
+fails when you pass it. Without <code>RunLeases</code> Kait logs a WARN, once for
+each agent built, when the agent has a write tool; nothing tells of the
+rest. It loses:</p>
 <ul>
 <li>without <code>RunLeases</code>, the check of the run's lease before a step's
   block, a tool's handler and each retry. A worker whose lease ended
   can then still make a write while another worker continues the run, so
-  two workers can run the same write;</li>
+  two workers can run the same write. New turns run without a lease, so
+  a second <code>resume</code> of a turn at work is not refused before it asks the
+  model, and <code>recoverTurns</code> refuses the store (KAIT-E220);</li>
 <li>without <code>RunRecords</code>, everything the agent records. The record the
   wrapped store keeps then holds only that store's own changes, such as
   a step started or completed, and no model call, tool call, retry or
@@ -4718,7 +5104,15 @@ be built at all, so it alone is refused, with KAIT-E216. So a wrapper
 implements every optional interface of the store it wraps and forwards
 it:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
-<div class="highlight"><pre><span></span><code><span class="cm">/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records, stop requests and the file store included. */</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.FileStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.FileStoreProvider</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunLeases</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunRecords</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunStatus</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunStops</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.JsonElement</span>
+
+<span class="cm">/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records, stop requests and the file store included. */</span>
 <span class="kd">class</span><span class="w"> </span><span class="nc">NotifyingStore</span><span class="p">(</span>
 <span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">inner</span><span class="p">:</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">,</span>
 <span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">onFinished</span><span class="p">:</span><span class="w"> </span><span class="p">(</span><span class="n">runId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">Unit</span><span class="p">,</span>
@@ -5054,7 +5448,9 @@ save and at its commit), <code>SqliteFilesOfDeletedRunsTest</code> and
 visible only once it is complete. The example is written against a
 small interface that stands for your client:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#bucket -->
-<div class="highlight"><pre><span></span><code><span class="cm">/** What the store below needs from an object storage client; yours has these under other names. */</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">java.io.InputStream</span>
+
+<span class="cm">/** What the store below needs from an object storage client; yours has these under other names. */</span>
 <span class="kd">interface</span><span class="w"> </span><span class="nc">Bucket</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="cm">/** Uploads one object, visible only once the whole upload ended; false, and nothing changed, when the key is taken. */</span>
 <span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">putIfAbsent</span><span class="p">(</span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">content</span><span class="p">:</span><span class="w"> </span><span class="n">InputStream</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">savedAt</span><span class="p">:</span><span class="w"> </span><span class="n">Instant</span><span class="p">):</span><span class="w"> </span><span class="kt">Boolean</span>
@@ -5075,7 +5471,17 @@ bytes on their way up and fails the upload at its last byte when they
 are not the bytes the part names or the save was cancelled (rules 1 and
 3), and never puts the text of a run id into a key (rule 9):</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#object-file-store -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">ObjectFileStore</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">bucket</span><span class="p">:</span><span class="w"> </span><span class="n">Bucket</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">clock</span><span class="p">:</span><span class="w"> </span><span class="n">Clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Clock</span><span class="p">.</span><span class="na">systemUTC</span><span class="p">())</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">FileStore</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.FileContentPart</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SavedFile</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.CancellationException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.Dispatchers</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.Job</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.job</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.withContext</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.security.MessageDigest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.time.Clock</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">ObjectFileStore</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">bucket</span><span class="p">:</span><span class="w"> </span><span class="n">Bucket</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">clock</span><span class="p">:</span><span class="w"> </span><span class="n">Clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Clock</span><span class="p">.</span><span class="na">systemUTC</span><span class="p">())</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">FileStore</span><span class="w"> </span><span class="p">{</span>
 
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="n">runId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">file</span><span class="p">:</span><span class="w"> </span><span class="n">FileContentPart</span><span class="p">,</span><span class="w"> </span><span class="n">content</span><span class="p">:</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InputStream</span><span class="p">):</span><span class="w"> </span><span class="kt">Unit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">withContext</span><span class="p">(</span><span class="n">Dispatchers</span><span class="p">.</span><span class="na">IO</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">job</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">coroutineContext</span><span class="p">.</span><span class="na">job</span>
@@ -5146,7 +5552,9 @@ an index of (time, run, id) beside the objects.</p>
 <p>Run the contract against it. <code>createStore</code> must return a store over
 new, empty storage each time:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#contract-test -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">ObjectFileStoreContractTest</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">FileStoreContract</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FileStoreContract</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">ObjectFileStoreContractTest</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">FileStoreContract</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">bucket</span><span class="p">:</span><span class="w"> </span><span class="n">Bucket</span>
 
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">createStore</span><span class="p">(</span><span class="n">clock</span><span class="p">:</span><span class="w"> </span><span class="n">Clock</span><span class="p">):</span><span class="w"> </span><span class="n">FileStore</span><span class="w"> </span><span class="p">{</span>
@@ -5160,7 +5568,13 @@ new, empty storage each time:</p>
 <p>The contract cannot make your storage fail, so add one test of your
 own that an upload the storage fails half way leaves no file:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#own-test -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">org.junit.jupiter.api.Assertions.assertNull</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.junit.jupiter.api.Assertions.assertThrows</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.junit.jupiter.api.Test</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.io.ByteArrayInputStream</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.io.IOException</span>
+
+<span class="nd">@Test</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">`an upload the storage fails half way leaves no file`</span><span class="p">():</span><span class="w"> </span><span class="kt">Unit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runBlocking</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">bucket</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MemoryBucket</span><span class="p">()</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">bytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ByteArray</span><span class="p">(</span><span class="m">100</span><span class="n">_000</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">toByte</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
@@ -5335,7 +5749,7 @@ on SQLite and on PostgreSQL.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2854,7 +3043,7 @@ call returns. To get started, see the <a href="../quickstart/">quickstart</a> an
 </tr>
 <tr>
 <td>Retried errors</td>
-<td>Kait retries <code>RateLimitException</code> (429), and <code>ProviderException</code> with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). It never retries other 4xx, an OpenAI 429 for an exhausted quota (<code>insufficient_quota</code>, a <code>ProviderException</code> with status 429), or cancellation. It never retries a stream after its first <code>Token</code>, though held text under the experimental <code>streamOnlyAcceptedText</code> can still retry. It never retries a failure caused, anywhere in its cause chain, by an HTTP protocol error (<code>ProtocolException</code>), a refused certificate (<code>CertificateException</code>, <code>SSLPeerUnverifiedException</code>), or an interrupted read or write other than a socket timeout (<code>InterruptedIOException</code>), because sending the same request again fails the same way. If a provider sends <code>x-should-retry</code>, that header decides for a refused call, as in the official OpenAI clients. <code>true</code> retries any status, still at most <code>maxRetries</code> times. <code>false</code> retries none, a 429 included, which then is a <code>ProviderException</code> with status 429 (experimental <code>ProviderException.shouldRetry</code>). <code>openAi(...)</code> reports a 2xx reply it cannot read (another format, or over its size limit) with a <code>ProtocolException</code> cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as <code>suppressed</code>.</td>
+<td>Kait retries <code>RateLimitException</code> (429), and <code>ProviderException</code> with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). It never retries other 4xx, an OpenAI 429 for an exhausted quota (<code>insufficient_quota</code>, a <code>ProviderException</code> with status 429), or cancellation. It never retries a stream after its first <code>Token</code>, though held text under the experimental <code>streamOnlyAcceptedText</code> can still retry. It never retries a failure caused, anywhere in its cause chain, by an HTTP protocol error (<code>ProtocolException</code>), a refused certificate (<code>CertificateException</code>, <code>SSLPeerUnverifiedException</code>), or an interrupted read or write other than a socket timeout (<code>InterruptedIOException</code>), because sending the same request again fails the same way, or by an interrupted thread (<code>InterruptedException</code>, <code>ClosedByInterruptException</code>), which was asked to stop. If a provider sends <code>x-should-retry</code>, that header decides for a refused call, as in the official OpenAI clients. <code>true</code> retries any status, still at most <code>maxRetries</code> times. <code>false</code> retries none, a 429 included, which then is a <code>ProviderException</code> with status 429 (experimental <code>ProviderException.shouldRetry</code>). <code>openAi(...)</code> reports a 2xx reply it cannot read (another format, or over its size limit) with a <code>ProtocolException</code> cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as <code>suppressed</code>.</td>
 </tr>
 <tr>
 <td>Waits</td>
@@ -2897,7 +3086,8 @@ on the tool:</p>
   KAIT-E113.</li>
 <li>A write retries it only under <code>Transient</code>, with the same idempotency key, arguments and operation.</li>
 <li>Any other write that runs over ends as <code>UnknownToolOutcomeException</code> (KAIT-E123) with the timeout as its cause, because
-  it may have landed. It is never run again, and in a durable turn it leaves its step started.</li>
+  it may have landed. Kait does not run it again on its own; the model can still ask for it again
+  (<a href="#when-a-write-can-run-twice">when a write can run twice</a>). In a durable turn it leaves its step started.</li>
 </ul>
 <p>The run's <code>timeout</code>, cancelling the caller and a lost lease end the call as they would without the bound, even when they
 come at the same instant. A timeout the handler runs into itself stays the tool's own failure.</p>
@@ -2917,10 +3107,15 @@ that call with <code>currentCoroutineContext()[KaitRun]!!.callModel(request)</co
 <p><code>summarizationMiddleware</code> sends its summary request this way. A model you call directly with <code>ChatModel.complete</code> is not
 metered. Calling <code>callModel</code> after the run ended throws <code>KaitConfigurationException</code> KAIT-E125.</p>
 <h2 id="advanced-middleware-hooks">Advanced: middleware hooks<a class="headerlink" href="#advanced-middleware-hooks" title="Permanent link">&para;</a></h2>
+<p>Each Kotlin snippet from here to the end of the page shows the imports that the ones above it do not.</p>
 <p>Most applications never need middleware hooks. Use them when cross-cutting behaviour does not fit in ordinary Kotlin
 around the agent. They hook into every step of the agent loop as plain suspend lambdas:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Message</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">systemPrompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"You are a helpful assistant."</span>
 <span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">}</span>
@@ -2997,7 +3192,14 @@ copies out of a truncated reply into a call of its own are not recognised, so ch
 <p>For reusable middleware, implement the <code>AgentMiddleware</code> interface instead. Every hook has a no-op default, so you</p>
 <p>override only what you need:</p>
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#audit-middleware -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">AuditMiddleware</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentMiddleware</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.AgentMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ModelRequest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ModelResponse</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">AuditMiddleware</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentMiddleware</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">wrapModelCall</span><span class="p">(</span>
 <span class="w">        </span><span class="n">request</span><span class="p">:</span><span class="w"> </span><span class="n">ModelRequest</span><span class="p">,</span>
 <span class="w">        </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">,</span>
@@ -3188,7 +3390,16 @@ name, from 1 in the order they were added: the second cap on <code>search</code>
 <h3 id="a-limit-over-every-run">A limit over every run<a class="headerlink" href="#a-limit-over-every-run" title="Permanent link">&para;</a></h3>
 <p>"At most 100.00 refunded per customer and day" and "at most 2 million tokens per customer and day" (experimental):</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/limits/DailyLimits.kt#daily-limits -->
-<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.budgetMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.time.LocalDate</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.time.ZoneOffset</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">refundAgent</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span><span class="w"> </span><span class="n">bank</span><span class="p">:</span><span class="w"> </span><span class="n">Bank</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="p">(</span><span class="n">model</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">today</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LocalDate</span><span class="p">.</span><span class="na">now</span><span class="p">(</span><span class="n">ZoneOffset</span><span class="p">.</span><span class="na">UTC</span><span class="p">)</span>
 <span class="w">    </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
@@ -3243,10 +3454,13 @@ pauses and restarts.</p>
 </tbody>
 </table>
 <ul>
-<li>A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
-  and that it must not split the amount; then your <code>because</code>, as "The limit says: ...". It goes on from there.</li>
+<li>A call over the limit does not end the turn. The model reads first that the call did not run and nothing was done, then its
+  amount and the maximum, that it should tell the user, and that it must not call again with a smaller amount or several
+  smaller ones; then your <code>because</code>, as "The limit says: ...". It goes on from there.</li>
 <li><code>because</code> is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
   and what to do instead, not what the customer had.</li>
+<li>Give every limit a <code>because</code> that names its period. The period is only in your <code>key</code>, which no text holds, so Kait's own
+  text cannot say it. A model that is told no period may tell the user one of its own, such as "try again tomorrow".</li>
 <li>When the tool has a <code>requireApproval</code>, a call over the limit waits for a person, also where <code>onlyWhen</code> is false. The
   approver reads that it goes over in <code>PendingApproval.because</code>. An approved call counts, so later calls are refused or
   wait too.</li>
@@ -3278,7 +3492,9 @@ budgets, guardrails, tool limits, write checks, listeners, and summarization.</p
 text and which tool calls execute. Removing tool calls blocks them, with no orphan tool results. An <code>afterAgent</code>
 replacement is what <code>invoke</code> returns and <code>Completed</code> carries. History is committed before <code>afterAgent</code> hooks run, so
 their rewrites never change saved history. Hooks see <code>RunEnd.Completed</code> only after the commit succeeds, and a failed
-commit reaches them as <code>RunEnd.Failed</code>.</p>
+commit reaches them as <code>RunEnd.Failed</code>. A cancellation during the commit is not a failed commit: they see
+<code>RunEnd.Cancelled</code> then, or <code>RunEnd.Failed</code> with a <code>KaitTimeoutException</code> when it was the run's <code>timeout</code>, as at any other
+point of the run.</p>
 <p>To reject an answer and ask the model again, call <code>reask</code> inside <code>afterModel</code> (experimental, opt-in; see
 <a href="../compatibility/#stable-and-experimental-api">API stability</a>). The rejected answer never becomes part of the
 conversation: it is not returned or saved, and its tool calls never run. Each re-ask costs a step and counts in usage.
@@ -3337,7 +3553,7 @@ with <code>use(...)</code> and combine as many as you need. Share one instance a
 run, never on the instance.</p>
 <p><code>budgetMiddleware</code> is in <code>kait-core</code>. The others are in the <code>kait-middleware</code> artifact (package
 <code>dev.ryvn.kait.middleware</code>), which the default <code>kait</code> artifact already includes. Depend on
-<code>io.github.ryvn-dev:kait-middleware:0.3.0-alpha.1</code> directly only if you assemble the modules yourself. Their exceptions,
+<code>io.github.ryvn-dev:kait-middleware:0.4.0-alpha.1</code> directly only if you assemble the modules yourself. Their exceptions,
 <code>GuardrailTripwireException</code> and <code>ToolTimeoutException</code>, stay in <code>kait-api</code>.</p>
 <table>
 <thead>
@@ -3392,6 +3608,12 @@ run, never on the instance.</p>
 <td>a call to a tool that no search found does not run; <a href="../guide/tool-search/">Many tools</a></td>
 </tr>
 <tr>
+<td><code>oldToolResultsMiddleware(keepExchanges) { readTool(...) }</code> (experimental)</td>
+<td><code>kait-middleware</code></td>
+<td>none: you pass <code>keepExchanges</code></td>
+<td>one line in place of each older result of those tools, in the request only; <a href="../guide/old-tool-results/">Old tool results</a></td>
+</tr>
+<tr>
 <td><code>summarizationMiddleware(model, triggerTokens)</code></td>
 <td><code>kait-middleware</code></td>
 <td><code>keepMessages = 20</code>; at most <code>triggerTokens</code> of history in the summary request; the run's <code>maxRetries</code> and <code>modelCallTimeout</code></td>
@@ -3401,7 +3623,12 @@ run, never on the instance.</p>
 </table>
 <h3 id="cost-and-content-guardrails">Cost and content guardrails<a class="headerlink" href="#cost-and-content-guardrails" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/guardrails/Guardrails.kt#guardrails -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TokenPricing</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.GuardrailResult</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.inputGuardrailMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.outputGuardrailMiddleware</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">systemPrompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"You are a helpful assistant."</span>
 
@@ -3483,7 +3710,11 @@ makes with the experimental <code>KaitRun.callModel</code> skips every <code>wra
 <code>budgetMiddleware</code>'s pre-call check never see it.</p>
 <h3 id="tool-timeouts-output-limits-and-write-checks">Tool timeouts, output limits, and write checks<a class="headerlink" href="#tool-timeouts-output-limits-and-write-checks" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.toolOutputLimitMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.toolTimeoutMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.seconds</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">,</span><span class="w"> </span><span class="n">reasoningEffort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"none"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">OrderQuery</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"search_orders"</span><span class="p">,</span><span class="w"> </span><span class="s">"Search a customer's orders"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
@@ -3509,8 +3740,10 @@ makes with the experimental <code>KaitRun.callModel</code> skips every <code>wra
 <p>These limits act at the tool boundary. A timed-out tool is cancelled, and the model receives an error result it can react
 to. <code>onTimeout = ToolTimeoutBehavior.Throw</code> fails the run with <code>ToolTimeoutException</code> instead. A result the handler
 returned just as the limit ended is kept.</p>
-<p>For a write tool that had not returned, the outcome is unknown either way. <code>Throw</code> surfaces <code>UnknownToolOutcomeException</code>
-(KAIT-E123), and the error result carries <code>outcome = Unknown</code> and tells the model not to retry under a new identity.
+<p>For a write tool that had not returned, the outcome is unknown either way. <code>Throw</code> surfaces
+<code>UnknownToolOutcomeException</code> (KAIT-E123), and the error result carries <code>outcome = Unknown</code> and tells the model not to
+do it again and to tell the user that it is not known whether it was done and has to be checked. The idempotency key to
+check it by is in the exception, in the log and in <a href="../durable-steps/#reconciling-a-started-step"><code>store.openWrites()</code></a>.
 Cancellation is cooperative, so blocking code must be interruptible, and side effects that already happened are not
 undone. The run <code>timeout</code> still bounds the whole invoke and surfaces as <code>KaitTimeoutException</code>.</p>
 <p>Name the tools in <code>perTool</code> as they are registered. Middleware cannot see an agent's tools when it is built, so an entry
@@ -3519,8 +3752,8 @@ that match no tool offered to the model or called so far.</p>
 <p>An agent already sends its model at most <code>maxToolOutputChars</code> of one output, and lets it
 <a href="../guide/tools/#a-long-output">read on</a>. The middleware sets a smaller limit, for all tools or for one, and the model cannot
 read on in what it cut.</p>
-<p>The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
-It does not bound what the tool fetches. <code>onOverflow = ToolOutputOverflow.ErrorResult</code> replaces oversized output with an
+<p>The output limit trims the result the model sees after the tool returns, with a notice that tells the model to call the tool
+again with arguments that return less. It does not bound what the tool fetches. <code>onOverflow = ToolOutputOverflow.ErrorResult</code> replaces oversized output with an
 error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
 <code>maxChars</code>.</p>
 <p>A write tool whose call completed is never turned into an error. In both modes its result stays successful
@@ -3531,7 +3764,10 @@ and its output was too large. Neither notice nor a truncated write error asks th
 does the run stop, and it starts nothing after it (<code>BlockingCancelTest</code>). To have a cancellation or a timeout interrupt
 the thread, run such a call in <code>runInterruptible(Dispatchers.IO)</code>:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/BlockingHandler.kt#interruptible-handler -->
-<div class="highlight"><pre><span></span><code><span class="kd">fun</span><span class="w"> </span><span class="nf">invoiceAgent</span><span class="p">(</span><span class="n">chatModel</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="p">:</span><span class="w"> </span><span class="n">Ledger</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.Dispatchers</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.runInterruptible</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">invoiceAgent</span><span class="p">(</span><span class="n">chatModel</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="p">:</span><span class="w"> </span><span class="n">Ledger</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatModel</span>
 <span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">Invoice</span><span class="o">&gt;</span><span class="p">(</span>
@@ -3588,7 +3824,7 @@ beside the run: the bytes. What is kept, where, and for how long:</p>
 <tbody>
 <tr>
 <td>The part that names a file: id, length, type, name, run</td>
-<td>In the tool's output: the conversation's history, the stored step of the call, the turn's state</td>
+<td>In the tool's output, or in the user message it <a href="../guide/files/#sending-files-with-a-message">came with</a>: the conversation's history, the stored step of the call, the turn's state</td>
 <td>The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept</td>
 </tr>
 <tr>
@@ -3621,7 +3857,8 @@ The second costs one <code>loadRun</code> for each run that has files older than
 <p>Size the storage from <code>maxFileBytesPerRun</code> (64 MiB by default) times the runs you keep, and lower <code>maxFileBytes</code>
 (16 MiB), <code>maxFilesPerRun</code> (32) and <code>maxFileBytesPerRun</code> to what your tools make; none of the three defaults was
 measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
-another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.</p>
+another process starts from the files its stored steps and state name. A tool's file over a limit is an error result for the model, and nothing of
+it is kept. A message's file over a limit is refused before the run starts (KAIT-E150).</p>
 <p>Kait serves no file. Your download route checks its caller, passes the owner to <code>openFile</code>, and sends the stream as an
 attachment with <code>X-Content-Type-Options: nosniff</code>: the name and the media type of a part are what a tool said, and a
 model can make a tool write HTML.</p>
@@ -3633,7 +3870,10 @@ runs once (<code>ToolRetryPolicy.Never</code>).</p>
 (default 200 ms) and doubles, to at most 5 s, or <code>initialBackoff</code> when that is longer. By default that is 100 to 200 ms,
 then 200 to 400 ms, up to 2.5 to 5 s.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">retryingAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolRetryPolicy</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.milliseconds</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">retryingAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">,</span><span class="w"> </span><span class="n">reasoningEffort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"none"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">StockQuery</span><span class="o">&gt;</span><span class="p">(</span>
@@ -3662,7 +3902,8 @@ then 200 to 400 ms, up to 2.5 to 5 s.</p>
   that ran past its <code>toolCallTimeout</code> or the tool's own <code>timeout</code> (KAIT-E113).</li>
 <li>These are never retried: a denial, a configuration error, invalid arguments, an <code>UnknownToolOutcomeException</code> the
   handler throws, cancellation (a timeout the handler ran into itself included), fatal JVM errors, and a failure the
-  provider retry also never repeats (protocol, certificate, interrupted I/O other than a socket timeout).</li>
+  provider retry also never repeats (protocol, certificate, interrupted I/O other than a socket timeout, an interrupted
+  thread). An <code>InterruptedException</code> asks the work to stop, so the call ends after that one attempt.</li>
 <li>When the last attempt of a write fails with anything but a <code>ToolException</code>, the call ends <code>Unknown</code> (KAIT-E123).
   Reconcile by the key before you try again.</li>
 <li>A write whose last attempt threw <code>ToolException</code> after an earlier attempt failed some other way also ends <code>Unknown</code>.
@@ -3677,7 +3918,13 @@ then 200 to 400 ms, up to 2.5 to 5 s.</p>
 </ul>
 <h3 id="run-observability">Run observability<a class="headerlink" href="#run-observability" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/observability/Metrics.kt#metrics-listener -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">MetricsListener</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentListener</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.AgentListener</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.ModelCallRecord</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.RunSummary</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.ToolCallRecord</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.listenerMiddleware</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">MetricsListener</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentListener</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onModelCall</span><span class="p">(</span><span class="n">call</span><span class="p">:</span><span class="w"> </span><span class="n">ModelCallRecord</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">metrics</span><span class="p">.</span><span class="na">recordModelCall</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">duration</span><span class="p">,</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">usage</span><span class="p">,</span><span class="w"> </span><span class="n">failed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">error</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span>
 <span class="w">    </span><span class="p">}</span>
@@ -3697,7 +3944,8 @@ then 200 to 400 ms, up to 2.5 to 5 s.</p>
 <span class="p">}</span>
 </code></pre></div>
 <p><code>AgentListener</code> has four no-op callbacks: <code>onRunStart</code>, <code>onModelCall</code>, <code>onToolCall</code>, and <code>onRunEnd</code>, which also runs when
-the run fails. <code>RunSummary.end</code> is <code>RunEnd.Completed</code>, <code>Failed(error)</code>, or <code>Cancelled</code>. Middleware
+the run fails. The experimental <code>onToolRefused</code> is a fifth. It is called once for each tool call that a check, a person or a
+limit refused before it ran (<code>ListenerRefusalTest</code>). <code>RunSummary.end</code> is <code>RunEnd.Completed</code>, <code>Failed(error)</code>, or <code>Cancelled</code>. Middleware
 <code>afterAgent { state, end, context -&gt; ... }</code> sees the same <code>RunEnd</code>, and state replacements are adopted only on
 completion. Every record carries the <code>runId</code>, so you can tell records of concurrent runs apart.</p>
 <p>Listeners observe only. Callbacks run inline, so keep them fast. A listener failure never changes the run unless you pass
@@ -3729,7 +3977,8 @@ stored although recording it failed. When a middleware throws after a write's ha
 next (<a href="../durable-steps/#what-happened-to-this-run">What happened to this run?</a>). The run is a turn or a run scope that an
 execution store keeps.</p>
 <p>To send runs, model calls and tool calls to OpenTelemetry as spans without content, pass <code>openTelemetryListener</code>
-(experimental, in <code>kait-otel</code>) to <code>listenerMiddleware</code>. See <a href="../guide/tracing/">Tracing with OpenTelemetry</a>.</p>
+(experimental, in <code>kait-otel</code>) to <code>listenerMiddleware</code>. For metrics, pass <code>openTelemetryMetrics</code> (experimental, in the
+same module). See <a href="../guide/tracing/">Tracing with OpenTelemetry</a>.</p>
 <p>Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line
 names the run id when it is known and the KAIT code when there is
@@ -3763,6 +4012,11 @@ lines also attach the exception, which is logged with its own message:</p>
 </tr>
 <tr>
 <td>WARN</td>
+<td><code>dev.ryvn.kait.core.AgentBuild</code></td>
+<td>An agent with a write tool was built on an execution store without run leases, such as a wrapper written as <code>ExecutionStore by inner</code>, once per agent built (<a href="../stores/#wrapping-a-store">wrapping a store</a>)</td>
+</tr>
+<tr>
+<td>WARN</td>
 <td><code>dev.ryvn.kait.core.RetryMiddleware</code></td>
 <td>A model call failed on every retry attempt</td>
 </tr>
@@ -3780,6 +4034,11 @@ lines also attach the exception, which is logged with its own message:</p>
 <td>WARN</td>
 <td><code>dev.ryvn.kait.core.ToolCalls</code></td>
 <td>The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251)</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.MessageFiles</code></td>
+<td>A file of an earlier message is no longer in the file store, so a model request went without it, once per file in a run; the keys <code>runId</code>, <code>fileRunId</code> and <code>fileId</code> name it</td>
 </tr>
 <tr>
 <td>WARN</td>
@@ -3812,6 +4071,11 @@ lines also attach the exception, which is logged with its own message:</p>
 <td>A <code>perTool</code> entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry</td>
 </tr>
 <tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.middleware.ToolTimeoutMiddleware</code></td>
+<td>A write ran past its limit, so its outcome is unknown; the keys <code>tool</code> and <code>key</code> name it</td>
+</tr>
+<tr>
 <td>DEBUG</td>
 <td>the retry loggers above, <code>dev.ryvn.kait.openai.OpenAiChatModel</code></td>
 <td>Each retry, with its attempt and wait</td>
@@ -3820,7 +4084,10 @@ lines also attach the exception, which is logged with its own message:</p>
 </table>
 <h3 id="long-conversations">Long conversations<a class="headerlink" href="#long-conversations" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">summarizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryCheckpointer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.summarizationMiddleware</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">summarizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
 
 <span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
@@ -3922,6 +4189,8 @@ reply as cut off, and a call that a strategy of your own builds from a cut-off r
 (<a href="../limitations/#tools-and-concurrency">limitations</a>). Where a typed answer is expected, a reply cut by a content filter
 <a href="../guide/structured-output/#how-the-reply-is-checked">ends the run</a>.</p>
 <h2 id="when-a-write-can-run-twice">When a write can run twice<a class="headerlink" href="#when-a-write-can-run-twice" title="Permanent link">&para;</a></h2>
+<p>A duplicate write, such as a second refund or booking, comes from a tool that is called again: after a retry, a timeout,
+a restart, or a model that asks twice.</p>
 <p>Kait does not guarantee that a write tool runs at most once. It hands the handler an idempotency key
 (<code>writeTool(...) { input, context, key -&gt; }</code>) so that the other system can tell a repeat from a new write. Only that
 system can make the effect happen once.</p>
@@ -3940,12 +4209,15 @@ system can make the effect happen once.</p>
 <li>For a tool exported with kait-mcp's <code>kaitTools</code>, it is such a key too, unless the request carries a key of the form an
   imported write sends. Then it is <code>&lt;name&gt;:&lt;that key&gt;</code>, the same when the caller repeats the call.</li>
 </ul>
-<p>Tools imported with kait-mcp's <code>mcpTools</code> are registered with <code>WriteRepeat.NewWrite</code>. An imported write sends a SHA-256
+<p>Tools imported with kait-mcp's <code>mcpTools</code> are registered with <code>WriteRepeat.NewWrite</code>, unless <code>idempotencyKeys</code> gives the
+tool a key function of its own. An imported write sends a SHA-256
 of the key Kait hands it, in a run the operation id, as <code>sha256:&lt;hex&gt;</code> in the <code>tools/call</code> request's <code>_meta</code> under
 <code>dev.ryvn.kait/idempotencyKey</code> (<code>McpPeerTest</code>). The run id, which can name the user and tenant, therefore never reaches
 the server. That is a Kait convention, not part of MCP, so the server tells a repeated call from a new one only if it
-reads that key, as a tool exported with <code>kaitTools</code> does.</p>
-<p>A write tool runs more than once in these cases:</p>
+reads that key, as a tool exported with <code>kaitTools</code> does. Without a key function that key is new in every turn, so it does
+not help when the user asks again in a later message. With one the server gets the same key each time
+(<code>McpRepeatAfterUnknownTest</code>).</p>
+<p>A write can be made more than once in these cases:</p>
 <table>
 <thead>
 <tr>
@@ -3957,9 +4229,9 @@ reads that key, as a tool exported with <code>kaitTools</code> does.</p>
 </thead>
 <tbody>
 <tr>
-<td>The write ends <code>Unknown</code> (it timed out, or threw something other than <code>ToolException</code>), and the model calls the tool again</td>
-<td>the handler, at a later model step</td>
-<td>new: the step changed, <code>&lt;run&gt;:0:0</code> then <code>&lt;run&gt;:1:0</code></td>
+<td>The write ends <code>Unknown</code> (it timed out, or threw something other than <code>ToolException</code>), and the model calls the tool again, in the same turn or in a later one because the user says "I see nothing, do it again". In <code>invoke</code> and <code>stream</code> always; in a turn of <code>start</code> only where it does not find the earlier request, as said below the table</td>
+<td>the handler, at a later model step or in another run</td>
+<td>new: the step or the run changed, <code>&lt;run&gt;:0:0</code> then <code>&lt;run&gt;:1:0</code></td>
 <td>the same, when derived from the same input</td>
 </tr>
 <tr>
@@ -3967,6 +4239,12 @@ reads that key, as a tool exported with <code>kaitTools</code> does.</p>
 <td>the handler, up to <code>maxAttempts</code> times within one call (<code>UnknownWriteOutcomeTest</code>)</td>
 <td>none: a write tool with a retry policy needs a key function (KAIT-E209)</td>
 <td>the same on every attempt</td>
+</tr>
+<tr>
+<td>The HTTP client in your handler sends a request again by itself, as some do after a connection failure</td>
+<td>the request, inside one run of the handler: Kait does not see it</td>
+<td>the same, if the request carries it</td>
+<td>the same, if the request carries it</td>
 </tr>
 <tr>
 <td>A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end)</td>
@@ -3994,6 +4272,38 @@ reads that key, as a tool exported with <code>kaitTools</code> does.</p>
 </tr>
 </tbody>
 </table>
+<p>Turn off such repeats of the HTTP client for writes, or send the key in a form that the other system honours.</p>
+<p>An unknown write tells the model not to do it again. In <code>invoke</code> and <code>stream</code> nothing in Kait enforces that: the next call of
+the tool reaches your handler as any other does. A turn of <code>start</code>, <code>resume</code> or <code>streamTurn</code> (experimental) does not send a
+write while an earlier request for it is unsettled. It finds that request in two ways:</p>
+<ul>
+<li>An earlier model step of the same run called the same tool with the same arguments.</li>
+<li>An earlier model step of the same run, or another run that is not finished, called the same tool under the same key of the
+  tool's own key function. The other arguments do not matter. A key that Kait made is never used for this.</li>
+</ul>
+<p>So a <code>WriteRepeat.NewWrite</code> write is still sent again in the next run, and in the same run with other arguments. A call that a
+person approved is sent too.</p>
+<p>The model then tells the user that the earlier request is being checked. Kait checks nothing itself, so make that true:
+<code>onToolRejected</code> hears which run, step and version it is, a warning is logged, and
+<a href="../durable-steps/#reconciling-a-started-step"><code>store.openWrites()</code></a> lists the write. A person or a job has to settle it with
+<code>reconcileCompleted</code> or <code>reconcileFailed</code>; until then each such repeat is refused. After that the write can go out again, also
+after <code>reconcileCompleted</code> (<code>RepeatAfterUnknownTest</code>).</p>
+<p>The same key helps only as long as the other system remembers it. For a write that must not be repeated, two guards hold over
+turns, processes and restarts (experimental):</p>
+<ul>
+<li><strong>A record under the id of the business operation</strong>, inside the handler: <a href="../guide/record-a-write/#one-write"><code>recordedWrite</code></a>
+  for another system, <a href="../guide/record-a-write/#a-change-in-your-own-database"><code>transactionStep</code></a> for your own database. Take
+  the run id from the operation, such as <code>refund-42</code>. The key that the handler gets is no such id under
+  <code>WriteRepeat.NewWrite</code>, where it is new for each call. This works with <code>invoke</code> and <code>stream</code> too. In a turn of <code>start</code> a
+  lost answer leaves two open steps, the turn's and the record's. When the tool has a key function, a new run reads the
+  recorded answer or makes the write again only once both are settled.</li>
+<li><strong>A limit of one for that id</strong> on the tool of a durable agent: <code>limitTotal(max = 1, key = { refund, _ -&gt; "refund/${refund.id}" },
+  amount = { _, _ -&gt; 1 })</code> (<a href="#a-limit-over-every-run">a limit over every run</a>). A write with an unknown outcome keeps its hold
+  until you reconcile it, so a second call does not run. When the turn finds the open request as above, the model reads that it
+  is being checked. Otherwise it reads that the call did not run and nothing was done.
+  That is about the second call only: say in <code>because</code> that an earlier request may have gone through. <code>invoke</code> and <code>stream</code>
+  refuse such a tool, and an imported MCP tool takes no limit.</li>
+</ul>
 <p>A write that completed is not reported as failed, so the model is not invited to repeat it. <code>toolOutputLimitMiddleware</code>
 keeps a completed write successful whatever the size of its output, with a notice that says the write happened
 (<code>ToolOutputLimitMiddlewareTest</code>).</p>
@@ -4155,7 +4465,7 @@ next turn on it starts as usual (<code>EarlierVersionStuckRunTest</code>).</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

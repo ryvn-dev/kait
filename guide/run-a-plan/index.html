@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -847,6 +874,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1120,10 +1174,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-a-write-has-no-known-outcome" class="md-nav__link">
+  <a href="#after-a-restart-or-a-timeout-a-write-that-may-have-run" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        When a write has no known outcome
+        After a restart or a timeout: a write that may have run
       </span>
     </span>
   </a>
@@ -1255,6 +1309,33 @@
     
   
   SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
 
     
   </span>
@@ -1418,6 +1499,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1480,6 +1615,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1791,6 +1953,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2576,10 +2765,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-a-write-has-no-known-outcome" class="md-nav__link">
+  <a href="#after-a-restart-or-a-timeout-a-write-that-may-have-run" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        When a write has no known outcome
+        After a restart or a timeout: a write that may have run
       </span>
     </span>
   </a>
@@ -2629,8 +2818,16 @@
 for a person. <code>turnStep</code> (experimental, on a run scope) keeps each of these turns in the execution store, so the same
 function called again goes on where the plan stopped, in this process or another one.</p>
 <h2 id="the-whole-plan">The whole plan<a class="headerlink" href="#the-whole-plan" title="Permanent link">&para;</a></h2>
+<p>Each snippet on this page shows the imports that the ones above it do not.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/plan/RunAPlanTest.kt#plan -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">runPlan</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">executor</span><span class="p">.</span><span class="na">runScope</span><span class="p">(</span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">planId</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.runScope</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">runPlan</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">executor</span><span class="p">.</span><span class="na">runScope</span><span class="p">(</span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">planId</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">plan</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">readStep</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="s">"plan"</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">goal</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">planner</span><span class="p">.</span><span class="na">invoke</span><span class="p">(</span><span class="n">goal</span><span class="p">).</span><span class="na">text</span><span class="p">.</span><span class="na">lines</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
 <span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="p">((</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">)</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">plan</span><span class="p">.</span><span class="na">withIndex</span><span class="p">())</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">turnStep</span><span class="p">(</span><span class="s">"step-</span><span class="si">$</span><span class="n">i</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
@@ -2651,7 +2848,10 @@ function called again goes on where the plan stopped, in this process or another
 <h2 id="a-person-decides">A person decides<a class="headerlink" href="#a-person-decides" title="Permanent link">&para;</a></h2>
 <p>The turn that waits has a run id of its own. Pass that one to <code>decide</code>:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/plan/RunAPlanTest.kt#approve -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">approve</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">,</span><span class="w"> </span><span class="n">manager</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.decide</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">approve</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">,</span><span class="w"> </span><span class="n">manager</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runPlan</span><span class="p">(</span><span class="n">planId</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
 <span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">turn</span><span class="w"> </span><span class="k">!is</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">AwaitingApproval</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">turn</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">decisions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">turn</span><span class="p">.</span><span class="na">approvals</span><span class="p">.</span><span class="na">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">manager</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
@@ -2668,33 +2868,74 @@ function called again goes on where the plan stopped, in this process or another
 <li><strong>No binding.</strong> A step belongs to its message and its owner. Another message under the same id is refused with KAIT-E133.
   So keep a plan that a model wrote in a <code>readStep</code>, as above: asked again, the model may write another one.</li>
 </ul>
-<h2 id="when-a-write-has-no-known-outcome">When a write has no known outcome<a class="headerlink" href="#when-a-write-has-no-known-outcome" title="Permanent link">&para;</a></h2>
-<p>A process that dies in a write leaves a write nobody knows the outcome of. Kait does not run it again: every later call
-throws KAIT-E126 (<code>StepOutcomeUnknown</code>), which names the run of the turn and the step. Ask the other system by the write's
-idempotency key, record what it says, and go on:</p>
+<h2 id="after-a-restart-or-a-timeout-a-write-that-may-have-run">After a restart or a timeout: a write that may have run<a class="headerlink" href="#after-a-restart-or-a-timeout-a-write-that-may-have-run" title="Permanent link">&para;</a></h2>
+<p>A process that dies in a write, or a call that times out, leaves a write nobody knows the outcome of. Kait does not run it
+again on its own, because it may have been done: every later call throws KAIT-E126 (<code>StepOutcomeUnknown</code>), which names the
+run of the turn and the step. Ask the other system by the write's idempotency key, record what it says, and go on:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/plan/RunAPlanTest.kt#unknown -->
-<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">goOn</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">String?</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionConflictException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionConflictReason</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunLeases</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.StepKey</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.reconcileCompleted</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.toolWrites</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">goOn</span><span class="p">(</span><span class="n">planId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">:</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">String?</span><span class="p">):</span><span class="w"> </span><span class="n">Turn?</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="n">runPlan</span><span class="p">(</span><span class="n">planId</span><span class="p">,</span><span class="w"> </span><span class="n">goal</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
 <span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionConflictException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">reason</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">ExecutionConflictReason</span><span class="p">.</span><span class="na">StepOutcomeUnknown</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">startedHere</span><span class="p">)</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">e</span>
-<span class="w">            </span><span class="n">reconcile</span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">runId</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">step</span><span class="o">!!</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">)</span><span class="w"> </span><span class="c1">// e.runId is the run of the turn, not the plan's</span>
+<span class="w">            </span><span class="c1">// e.runId is the run of the turn, not the plan's. Not found is no answer yet: call goOn again later.</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">recordIfFound</span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">runId</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">step</span><span class="o">!!</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">))</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">e</span>
 <span class="w">        </span><span class="p">}</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 
-<span class="kd">private</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reconcile</span><span class="p">(</span><span class="n">runId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">:</span><span class="w"> </span><span class="n">StepKey</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">String?</span><span class="p">)</span><span class="w"> </span><span class="o">=</span>
+<span class="kd">private</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">recordIfFound</span><span class="p">(</span><span class="n">runId</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">:</span><span class="w"> </span><span class="n">StepKey</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">String?</span><span class="p">):</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span>
 <span class="w">    </span><span class="p">(</span><span class="n">store</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">RunLeases</span><span class="p">).</span><span class="na">withRunLease</span><span class="p">(</span><span class="n">runId</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">write</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">loadRun</span><span class="p">(</span><span class="n">runId</span><span class="p">)</span><span class="o">!!</span><span class="p">.</span><span class="na">toolWrites</span><span class="p">().</span><span class="na">single</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">step</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">step</span><span class="w"> </span><span class="p">}</span>
-<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">find</span><span class="p">(</span><span class="n">write</span><span class="p">.</span><span class="na">idempotencyKey</span><span class="o">!!</span><span class="p">)</span>
-<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">found</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileCompleted</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="n">found</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="s">"It never arrived."</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">find</span><span class="p">(</span><span class="n">write</span><span class="p">.</span><span class="na">idempotencyKey</span><span class="o">!!</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span><span class="nd">@withRunLease</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">        </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileCompleted</span><span class="p">(</span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="n">found</span><span class="p">)</span>
+<span class="w">        </span><span class="kc">true</span>
 <span class="w">    </span><span class="p">}</span>
 </code></pre></div>
+<table>
+<thead>
+<tr>
+<th>What the other system says</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>It has the write</td>
+<td><code>goOn</code> records its answer with <code>reconcileCompleted</code>, and the plan goes on</td>
+</tr>
+<tr>
+<td>"Not found", and the call may still arrive</td>
+<td>Record nothing. <code>goOn</code> throws KAIT-E126 again; call it again later</td>
+</tr>
+<tr>
+<td>"Not found", and the call can no longer arrive</td>
+<td>Record that with <code>reconcileFailed</code>, as below, and call <code>goOn</code> again</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Never record a failure on a first "not found".</strong> A request already sent can take effect after you asked. If it does, your
+record is wrong, and the next attempt may do the work twice. When "not found" becomes an answer is in
+<a href="../../durable-steps/#when-the-other-system-has-no-record-of-it">when the other system has no record of it</a>. From then on,
+pass the exception of <code>goOn</code> to this:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/plan/RunAPlanTest.kt#never-arrived -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.reconcileFailed</span>
+
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">recordNeverArrived</span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionConflictException</span><span class="p">)</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="p">(</span><span class="n">store</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">RunLeases</span><span class="p">).</span><span class="na">withRunLease</span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">runId</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">runId</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">step</span><span class="o">!!</span><span class="p">,</span><span class="w"> </span><span class="s">"It never arrived."</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>After it the model reads that the write failed, and may call the tool again.</p>
 <ul>
 <li><strong>Reconcile under the run's lease</strong>, with <code>withRunLease(runId)</code>: a step's turn is always run by one worker at a time.</li>
 <li><strong>Leave a write alone while <code>startedHere</code> is true.</strong> This process sent it, and it may still arrive.</li>
-<li>After <code>reconcileFailed</code> the model reads that the write failed, and may call the tool again.</li>
 </ul>
 <h2 id="rules">Rules<a class="headerlink" href="#rules" title="Permanent link">&para;</a></h2>
 <ul>
@@ -2796,7 +3037,7 @@ does both, stopped at each change it stores, is
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

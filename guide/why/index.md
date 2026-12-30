@@ -1,6 +1,6 @@
 # Why Kait, and when not to use it
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 **Build freely. Verify by design.**
 
@@ -10,6 +10,10 @@ shipped and what is planned. To build something first, start with the [quickstar
 The aim is an agent that people and coding agents can reason about. The following tool shows the design.
 
 ```kotlin
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
 val agent = createAgent<Caller> {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -46,7 +50,7 @@ The whole program is in [Tools](https://ryvn-dev.github.io/kait/guide/tools/inde
 | [Why Kait?](#why-kait) | AI features inside a Kotlin backend, without a whole new programming model. |
 | [How deep can I go?](#three-levels-one-capability-set) | Ready-to-use strategies, building blocks, or Kotlin execution primitives, in one runtime. |
 | [Should I use it?](#when-to-use-kait--and-when-not-to) | Kait is pre-release and not production-ready yet. |
-| [What is shipped?](#status) | `0.3.0-alpha.1` is on Maven Central. Its new features are experimental. |
+| [What is shipped?](#status) | `0.4.0-alpha.1` is on Maven Central. Its new features are experimental. |
 | [What is planned?](#roadmap) | Do not generate code using what is listed there as not shipped. |
 
 ## What Kait is
@@ -77,7 +81,7 @@ Verification-native means that verifiability is a condition of the design:
 Verification-native does not mean that Kait is formally verified. There is no proof of any part of it, and the Kotlin
 code is not checked against a model. What exists is narrower: three TLA+ models of the design, checked with TLC within
 stated bounds. They cover one tool operation, durable steps under a run lease, and a child run under two leases.
-[Verification](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md) names the properties, the bounds, the assumptions and how to rerun the
+[Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md) names the properties, the bounds, the assumptions and how to rerun the
 models. No trace of the implementation has been replayed into any model yet, so for the code the verification boundary
 is still tests.
 
@@ -156,7 +160,7 @@ no Kait runtime on the classpath. In that proof of concept:
 - The budget survives only in part.
 
 Adding `kait-api` also forces dependency upgrades on the host application. The
-[README of the proof of concept](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/proofs/koog-host/README.md) names the host and its version, the test behind each
+[README of the proof of concept](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/proofs/koog-host/README.md) names the host and its version, the test behind each
 row of its table, and each forced upgrade. There is no compatibility promise. You bring your own host, and you should
 expect no more than an experiment.
 
@@ -226,6 +230,9 @@ streaming, and structured output, with minimal dependencies. It fits chatbots, i
 extraction from LLM replies. Hosting Kait inside another framework is experimental and rests on one unpublished proof of
 concept, so do not pick Kait for that today.
 
+You can also use the test kit alone, for a service that has no agent: `verifyEffects` needs no line of Kait outside the test.
+It is experimental, and on Maven Central from `0.4.0-alpha.1`.
+
 Do not use Kait yet if you need one of these:
 
 - a large catalog of prebuilt integrations (vector stores, document loaders, chains)
@@ -266,7 +273,7 @@ dominates end-to-end time regardless of framework.
 
 ## Status
 
-> **Note:** Kait is in alpha. `0.3.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
+> **Note:** Kait is in alpha. `0.4.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
 > change before 1.0.
 
 Feedback is welcome. Kait is an independent project.
@@ -286,7 +293,7 @@ New in `0.2.0-alpha.2`, all experimental:
 - a [child agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md) that a turn can hand a task to
 - the JDBC store as a published module
 
-`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`. The [changelog](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md) lists each change
+`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`. The [changelog](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md) lists each change
 with the call before and after.
 
 ### `0.3.0-alpha.1`
@@ -306,11 +313,38 @@ New in `0.3.0-alpha.1`, all experimental but the last two:
 - `kait-bom`, one version for all modules
 - a [documentation server](https://ryvn-dev.github.io/kait/mcp/index.md) for coding agents
 
-The [changelog](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md) begins with what to change when you upgrade.
+The [changelog](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md) begins with what to change when you upgrade.
+
+### `0.4.0-alpha.1`
+
+New in `0.4.0-alpha.1`, all experimental:
+
+- [a test for the service you already have](https://ryvn-dev.github.io/kait/guide/verify/index.md#stop-a-service-at-each-commit), with or without an agent:
+  `verifyEffects` in `kait-test` stops the service at each commit of its database, starts it again, and fails when a caller is
+  then told something else than without a stop. It also works in [Java](https://ryvn-dev.github.io/kait/guide/verify/index.md#from-java) and where
+  [a framework opens the connections](https://ryvn-dev.github.io/kait/guide/quarkus-spring-boot/index.md)
+- [files that a message carries](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message): `openAi(...)` sends pictures, PDFs and recordings to
+  the model
+- [tools over the text files of one folder](https://ryvn-dev.github.io/kait/guide/file-tools/index.md), in the new module `kait-tools-files`. They list, read and search;
+  they write only behind a check of yours
+- [a write of your own code kept on record](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md), without an agent. A change in your own database can be stored
+  in one transaction with its record
+- [a list of the writes whose outcome is unknown](https://ryvn-dev.github.io/kait/production/index.md#when-a-write-can-run-twice). A turn of `start`, `resume` or
+  `streamTurn` does not send a write again while an earlier request for it is open, unless a person approved the call
+- [`recoverTurns`](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md), which goes on with the turns of a process that stopped
+- [metrics](https://ryvn-dev.github.io/kait/guide/tracing/index.md#metrics) for OpenTelemetry in `kait-otel`, beside the spans
+- [a codec for what the JDBC stores keep](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md), so that you can encrypt it with a cipher of yours
+- [an `Idempotency-Key` on the turn routes](https://ryvn-dev.github.io/kait/guide/ktor/index.md#when-a-client-asks-twice): a client that sends its request again starts no
+  second turn
+- [found histories as files](https://ryvn-dev.github.io/kait/guide/verify/index.md#keep-a-found-history-as-a-test), which every later run of a search plays first
+- [one line in place of old tool results](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md) in the requests to the model
+
+Every new turn on a store with run leases now runs under a lease, which changes what a second `start` or `resume` of a turn
+at work gets. The [changelog](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md) says what else to change.
 
 ### Models of the design
 
-Three TLA+ models of the design are checked in to the [verification folder](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md): one tool call
+Three TLA+ models of the design are checked in to the [verification folder](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md): one tool call
 with approval by a person, the durable steps of one run, and a run that hands a task to a child run. They are not yet
 tied to the code. See [Approval by a person](https://ryvn-dev.github.io/kait/guide/approval/index.md), [Guarantees](https://ryvn-dev.github.io/kait/guarantees/index.md) and [Roadmap](#roadmap).
 
@@ -347,6 +381,10 @@ Kait is in alpha, and has been on Maven Central since `0.1.0-alpha.1`.
 
 The list is under [Status](#status).
 
+### Added in `0.4.0-alpha.1`
+
+The list is under [Status](#status).
+
 ### The TLA+ models
 
 Three TLA+ models of the design are checked in to `verification/tla`:
@@ -365,7 +403,7 @@ The model of the tool call has these properties:
 - An unknown outcome is never retried automatically.
 
 For the properties of the other two, and the bounds and assumptions of all three, see
-[Verification](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md). The next step, not shipped, is to tie those results to the Kotlin code by
+[Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md). The next step, not shipped, is to tie those results to the Kotlin code by
 conformance tests that replay traces of the runtime into the models.
 
 ### The planned benchmark

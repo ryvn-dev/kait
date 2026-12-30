@@ -38,7 +38,7 @@
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.3.0-alpha.1
+        <div class="library-version" id="library-version">0.4.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">RunToolCall</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Run</span><wbr><span>Tool</span><wbr><span><span>Call</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">RunToolCall</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunToolCall.kt#L18">source</a>)</span></span></div><p class="paragraph">Experimental: one tool call the model asked for in a run that is over for its run, and how it ended. <a href="../-agent-result/tool-calls.html">AgentResult.toolCalls</a> and <a href="../-kait-exception/tool-calls.html">KaitException.toolCalls</a> list them, and <code class="lang-kotlin">StoredRun.toolWrites()</code> of kait-core reads those that have a step from a stored run. <a href="content.html">content</a> is what its tool returned; the arguments are in <a href="../-agent-result/messages.html">AgentResult.messages</a>.</p><p class="paragraph">What it says of a write, a call with <a href="writes.html">writes</a> true:</p><ul><li><p class="paragraph"><a href="outcome.html">outcome</a> <a href="../-tool-call-outcome/-completed/index.html">ToolCallOutcome.Completed</a> and <a href="handler-called.html">handlerCalled</a>: its handler returned, so it took effect as far as the handler knows.</p></li><li><p class="paragraph"><a href="../-tool-call-outcome/-unknown/index.html">ToolCallOutcome.Unknown</a>: it may have taken effect. Ask the system it writes to, by <a href="idempotency-key.html">idempotencyKey</a>, before anything is sent again.</p></li><li><p class="paragraph">Anything else: the handler said that nothing took effect, or it was not called.</p></li></ul><p class="paragraph">A plain class: changed copies come from the <code class="lang-kotlin">with</code> functions.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">RunToolCall</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunToolCall.kt#L18">source</a>)</span></span></div><p class="paragraph">Experimental: one tool call the model asked for in a run that is over for its run, and how it ended. <a href="../-agent-result/tool-calls.html">AgentResult.toolCalls</a> and <a href="../-kait-exception/tool-calls.html">KaitException.toolCalls</a> list them, and <code class="lang-kotlin">StoredRun.toolWrites()</code> of kait-core reads those that have a step from a stored run. <a href="content.html">content</a> is what its tool returned; the arguments are in <a href="../-agent-result/messages.html">AgentResult.messages</a>.</p><p class="paragraph">What it says of a write, a call with <a href="writes.html">writes</a> true:</p><ul><li><p class="paragraph"><a href="outcome.html">outcome</a> <a href="../-tool-call-outcome/-completed/index.html">ToolCallOutcome.Completed</a> and <a href="handler-called.html">handlerCalled</a>: its handler returned, so it took effect as far as the handler knows.</p></li><li><p class="paragraph"><a href="../-tool-call-outcome/-unknown/index.html">ToolCallOutcome.Unknown</a>: it may have taken effect. Ask the system it writes to, by <a href="idempotency-key.html">idempotencyKey</a>, before anything is sent again.</p></li><li><p class="paragraph">Anything else: the handler said that nothing took effect, or it was not called.</p></li></ul><p class="paragraph">A plain class: changed copies come from the <code class="lang-kotlin">with</code> functions.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -280,6 +280,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="tool-name.html">toolName</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Name of the tool as the model asked for it; an agent need not have such a tool.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1631660359%2FProperties%2F1250888910" anchor-label="unknown" id="-1631660359%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="unknown.html"><span><span>unknown</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1631660359%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="unknown.html">unknown</a><span class="token operator">: </span><a href="../-write-outcome/-unknown/index.html">WriteOutcome.Unknown</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Why it is not known whether this write took effect, since when, and the key to ask the other system by, as <code class="lang-kotlin">recordedWrite</code> returns it for a write of its own. Null unless <a href="../../../kait-api/dev.ryvn.kait/-run-tool-call/-run-tool-call.html">outcome</a> is <a href="../-tool-call-outcome/-unknown/index.html">ToolCallOutcome.Unknown</a>, and for a call handed to a child agent: the child's own writes, in run <a href="../../../kait-api/dev.ryvn.kait/-run-tool-call/-run-tool-call.html">childRunId</a>, say it.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -509,6 +524,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-tool-name.html"><span class="token function">withToolName</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">toolName<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">RunToolCall</a></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-tool-name.html">toolName</a> replaced.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1395701066%2FFunctions%2F1250888910" anchor-label="withUnknown" id="1395701066%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-unknown.html"><span>with</span><wbr><span><span>Unknown</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1395701066%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-unknown.html"><span class="token function">withUnknown</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">unknown<span class="token operator">: </span><a href="../-write-outcome/-unknown/index.html">WriteOutcome.Unknown</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">RunToolCall</a></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-unknown.html">unknown</a> replaced; it is null while <a href="outcome.html">outcome</a> is not <a href="../-tool-call-outcome/-unknown/index.html">ToolCallOutcome.Unknown</a>.</p></div></div></div>
                 </div>
               </div>
             </div>

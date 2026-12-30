@@ -1,6 +1,6 @@
 # Errors
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Every Kait failure is a `KaitException` whose message starts with a stable code, such as
 `KAIT-E225: openAi has no apiKey ...`. The code is also on the exception as `code`, and the Ktor routes send it in
@@ -9,7 +9,7 @@ the error body. Each code has an entry here, with an address of its own that end
 From 0.3.0-alpha.1 a stack trace prints that address after the message: `toString()` of the exception adds it, `message`
 does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.
 
-An entry says what the code means, in the words of the error table of the [design document](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/DESIGN.md), and then what
+An entry says what the code means, in the words of the error table of the [design document](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/DESIGN.md), and then what
 to do; a test fails when the two pages differ. How the Ktor routes answer each failure over HTTP:
 [Ktor error mapping](https://ryvn-dev.github.io/kait/ktor-errors/index.md).
 
@@ -118,7 +118,9 @@ retries a timed-out run under `ToolRetryPolicy.Transient`, and a write that ran 
 Tool call denied at the gate (`ToolDeniedException`).
 
 **What to do:** A tool's `allow` check or a `restrictTools` rule denied the call; the exception reaches you only with
-`throwOnToolError = true`. The message has the reason.
+`throwOnToolError = true`. The message has the reason. When it says that an earlier write of a durable turn is still
+unsettled, find out what that write did and record it with `reconcileCompleted` or `reconcileFailed`; then the same call
+can go ahead.
 
 ### KAIT-E117
 
@@ -179,7 +181,9 @@ a durable step, `toolName` is the step id: reconcile the step, and throw `ToolEx
 nothing took effect. In a run with an execution store,
 [`runRecord(runId)`](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run) lists every write whose outcome is unknown and says
 what to do next. See [durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#when-the-block-throws). Before you release,
-[`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md) in `kait-test` searches this write under stops, lost replies and repeats.
+[`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md) in `kait-test` searches this write under stops, lost replies and repeats. The model
+reads only `forTheModel`: not to do it again, to tell the user that it is not known whether it was done and has to be
+checked, and not to say that it was processed or started.
 
 ### KAIT-E124
 
@@ -202,20 +206,24 @@ agent.
 Execution store change refused, a step was started and its outcome is not recorded, so it is not started again and no
 turn ends over it (`StepOutcomeUnknown`, which names the step), a run was finished over a started step and takes no
 record of it any more (`RunFinished` with the step), an approval expired before it was decided or used, the
-application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for
-under another binding (no result returned), an approval step is still leased to another process (`StepRunning`),
-another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live
-lease of it (`StaleVersion` without an expected version), a step's start would take a total over its limit
-(`LimitReached`), someone asked for the run to stop, so no further step of it starts (`StopRequested`), or `resume`
-named a run the store does not have or one started for another owner (`RunNotFound`, the same for both); nothing
-written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
-first, though the owner's effect happened (`ExecutionConflictException`).
+application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for under
+another binding (no result returned), an approval step is still leased to another process (`StepRunning`), another
+worker holds a live run lease (`StepRunning` without a step; `leaseUntil` says when that lease ends), a write of a
+leased run was recorded as failed before the write's own lease ended (`StepRunning` with the step), a leased run was
+changed from outside a live lease of it (`StaleVersion` without an expected version), the database aborted every try of
+a change because of other transactions, while nobody changed the run (`StaleVersion`, and the message says so), a step's
+start would take a total over its limit (`LimitReached`), someone asked for the run to stop, so no further step of it
+starts (`StopRequested`), or `resume` named a run the store does not have or one started for another owner
+(`RunNotFound`, the same for both); nothing written, reload the run before deciding again; a durable step's owner gets
+it when a reconciler recorded the step first, though the owner's effect happened (`ExecutionConflictException`).
 
 **What to do:** Read the reason on the exception, reload the run, and decide again;
 [`runRecord(runId)`](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run) says what the run did and what to do next. For
 `StepOutcomeUnknown`, do not repeat the call under a new step id or version: ask the other system by your idempotency
 key, [reconcile the step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step), then `resume` the turn or open the scope
-again. The process that made the call can get it at once (`startedHere` is true on the exception), while the other
+again. `unknown` on the exception has that key, why the outcome is not known and since when. Who reconciles a step that
+somebody else settled already gets this code too, and the first answer stands. The process that made the call can get
+it at once (`startedHere` is true on the exception), while the other
 system may still be working on the call: a "not found" is then
 [not yet an answer](https://ryvn-dev.github.io/kait/durable-steps/index.md#when-the-other-system-has-no-record-of-it), so never record "not sent" on the
 first one. A `resume` over a write of an earlier model step without a recorded end is refused before any model or tool
@@ -227,9 +235,12 @@ started the turn, not of the approver; for the domain version, start a new turn 
 model may call the tool again. For `RunNotFound`, check the run id and the owner. In a turn, `LimitReached` never
 reaches you: the model reads that the call was refused. For `StopRequested`,
 [`store.runStop(runId)`](https://ryvn-dev.github.io/kait/durable-steps/index.md#stopping-a-run) says who asked, why and what the run did: resume it if the
-request is resumable, and otherwise do new work under a new run id. For a run lease, try again once the
+request is resumable, and otherwise do new work under a new run id. When the message says that other transactions kept
+changing a row or kept the database locked, nothing is wrong with the change: make the same store call again, or
+`resume` the turn or open the scope again when Kait made the call. For a run lease, try again once the
 other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new `withRunLease`;
-see [durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#run-leases). See [approval in the loop](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md).
+see [durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#run-leases). For a write you recorded as failed too early, ask the other system
+again after `leaseUntil`; `reconcileCompleted` is accepted before that. See [approval in the loop](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md).
 
 ### KAIT-E127
 
@@ -378,17 +389,18 @@ so the change may or may not be stored; a turn keeps its state. The record of a 
 tried three times, any other call once; with a `step`, what the step did is recorded nowhere unless `loadRun` shows
 it, and a step left started is never run again (`StoreConnectionException`, experimental).
 
-**What to do:** Find out why the store failed. A turn is not finished by it: `resume` it once the store answers. When
-the exception has a `step`, its outcome may be recorded nowhere: ask the other system by your idempotency key and
-[reconcile the step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) first. Do not repeat a call to the store yourself:
-load the run with `loadRun`, or read [`runRecord(runId)`](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run), and decide from
-what it holds.
+**What to do:** Find out why the store failed. When the message says that a table is missing, call `createSchema()` on
+the store at start-up ([schema](https://ryvn-dev.github.io/kait/stores/index.md#execution-schema)). A turn is not finished by it: `resume` it once the store
+answers. When the exception has a `step`, its outcome may be recorded nowhere: ask the other system by your idempotency
+key and [reconcile the step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) first. Do not repeat a call to the store
+yourself: load the run with `loadRun`, or read [`runRecord(runId)`](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run), and
+decide from what it holds.
 
 ### KAIT-E146
 
 A write in the block of a read step, which may run again: a write tool or child agent called there by any path,
-`durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`,
-experimental).
+`durableStep`, `recordedWrite` or `callAfterApproval`; it did not run and its allow check was not asked
+(`KaitConfigurationException`, experimental).
 
 **What to do:** Do the write after the `readStep` call, with what it returned, in a `durableStep` when it must not be
 lost or repeated. See [read steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#read-steps).
@@ -409,6 +421,23 @@ retry policy, or returned a value that cannot be encoded; not run again (`ReadSt
 
 **What to do:** Fix the cause that the message and `failure` name, then raise the step's version. A read step has no
 outside effect, so there is nothing to ask another system.
+
+### KAIT-E149
+
+An agent was asked for a conversation by code of its own run that holds it, such as a tool or a hook, so the call would
+wait for its own caller; that call did nothing (`KaitConfigurationException`).
+
+**What to do:** Pass another `conversationId`, or none, for the call inside the run, or make it after the run has ended.
+
+### KAIT-E150
+
+A file sent with a message is over a limit of the agent, of a media type it does not allow, or cannot be read; the run
+did not start and no model was asked (`KaitConfigurationException`, experimental).
+
+**What to do:** The message names the file by its place and says why. Send a smaller file or fewer of them, or raise
+`maxFileBytes`, `maxFilesPerRun` or `maxFileBytesPerRun`; add the type to `fileMediaTypes`. For a file that could not
+be read, look at the cause, and check that a function given to `InputFile.of` opens a new stream on each call; see
+[Files](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message).
 
 ## Configuration and registration (KAIT-E2xx)
 
@@ -439,12 +468,17 @@ External side-effecting tool registered without allow or without an idempotency 
 (`writes = false`, or `readOnly` in `mcpTools`) registered with an approval (`KaitConfigurationException`).
 
 **What to do:** Pass an `allow` check and either an `idempotencyKey` function or `repeat = WriteRepeat.NewWrite`.
+When the message names `unknownOnError` or `idempotencyKeys` of `mcpTools`, that parameter names a tool that is no
+imported write: correct the name, or take the tool out of `readOnly` if it writes.
 
 ### KAIT-E212
 
-Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`).
+Content part the provider cannot send, such as a file of a type it does not take; refused instead of dropped, and
+nothing was sent (`KaitConfigurationException`).
 
-**What to do:** Send only content parts the provider supports, or convert the part first.
+**What to do:** Send only files and parts the provider supports, or convert them first;
+[Files](https://ryvn-dev.github.io/kait/guide/files/index.md#what-openai-gets-for-a-file) lists what `openAi(...)` sends. When the agent moved to a provider
+that cannot send a file its conversation already holds, every later turn is refused too: go on in a new conversation.
 
 ### KAIT-E213
 
@@ -472,9 +506,10 @@ A run scope's operation id reused for a different tool or different arguments; t
 Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
 tools with one name (at registration or build), a tool declared with `requireApproval` or `limitTotal`, or a
 `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a
-`toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not
-positive and finite, a kait-mcp `callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
-`codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
+`toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a
+`keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp
+`callTimeout` or `kaitMcpTimeouts` `longest`, a `fileTools`, `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit
+or a `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
 parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](https://ryvn-dev.github.io/kait/guide/production/index.md#defaults).
@@ -507,26 +542,33 @@ store, outside `durableStep`; not executed, pass a key function or call it insid
 
 ### KAIT-E219
 
-`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent
-that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental).
+`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, a message with files given to a
+runtime that takes none, or a `childAgent` or `recoverTurns` given an agent that `createAgent { }` did not build;
+nothing run (`KaitConfigurationException`, experimental).
 
-**What to do:** Use an agent from `createAgent { }` in kait-core, whose runtime supports turns.
+**What to do:** Use an agent from `createAgent { }` in kait-core, whose runtime supports turns and files.
 
 ### KAIT-E220
 
-`start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store; nothing run, set
-`executionStore` (`KaitConfigurationException`, experimental).
+`start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store, or `recoverTurns` of an agent
+without one or on a store without run leases; nothing run, set `executionStore` (`KaitConfigurationException`,
+experimental).
 
-**What to do:** Set `executionStore` in `createAgent { }`.
+**What to do:** Set `executionStore` in `createAgent { }`. For `recoverTurns`, use `JdbcExecutionStore`, or implement
+`RunLeases` in your store; one that wraps another store forwards them ([Wrapping a store](https://ryvn-dev.github.io/kait/stores/index.md#wrapping-a-store)).
 
 ### KAIT-E221
 
 `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise
-(schema, write flag, approval, or no `onlyWhen` any more for a call it needed no person for), a child agent whose
-tools changed, or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the
-agent that started the turn (`KaitConfigurationException`, experimental).
+(schema, write flag, approval, or no `onlyWhen` any more for a call it needed no person for), a child agent whose tools
+changed, or a decision for a tool not declared with `requireApproval`, or `recoverTurns` met a turn of another
+configuration or one started without a lease; nothing recorded or run, resume with the agent that started the turn
+(`KaitConfigurationException`, experimental).
 
-**What to do:** Resume with the same agent setup that started the turn.
+**What to do:** Resume with the same agent setup that started the turn. `recoverTurns` returns such a turn as `Refused`
+and goes on with the others: pass `evenWithChangedAgent = true` when every turn of the store is this agent's, and
+continue a turn that Kait 0.3 or earlier started with `resume` once its process is gone
+([Recovering turns](https://ryvn-dev.github.io/kait/durable-steps/index.md#recovering-turns)).
 
 ### KAIT-E222
 
@@ -676,7 +718,7 @@ table of a font or time, or while four earlier reads had not stopped yet; no pag
 (`KaitConfigurationException`, kait-rag-pdf, experimental).
 
 **What to do:** Ask for a smaller file or a part of it. Raise the named parameter only for files you trust
-([limits](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md#limits)).
+([limits](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md#limits)).
 
 ### KAIT-E238
 
@@ -856,6 +898,43 @@ baseline; it was not compared and not written over (`KaitConfigurationException`
 delete the file and write it again: run the test once with `KAIT_VERIFY_BASELINE=write`. For a file that is no baseline,
 pass the path of the baseline ([Keep what was searched as a file](https://ryvn-dev.github.io/kait/guide/verify/index.md#keep-what-was-searched-as-a-file)).
 
+### KAIT-E257
+
+The connection given to `transactionStepIn` is in auto-commit mode, is read-only or leads to another database than the
+store's, or the database of a `transactionStep` or `transactionStepIn` does not hold the store's tables; the block did
+not run and nothing is stored (`KaitConfigurationException`, kait-store-jdbc, experimental).
+
+**What to do:** Pass the connection your transaction is on: in Spring `DataSourceUtils.getConnection(dataSource)` in a
+`@Transactional` method, with plain JDBC one with `autoCommit = false`. Or call `transactionStep`, which opens and
+commits the transaction itself. The application's tables and those of the store belong in one database and schema: build
+the store on the data source of that database and call `createSchema()` there at start-up
+([a change in your own database](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#a-change-in-your-own-database)). From Java these are `stepIn` and
+`step` of `TransactionSteps`, and `createSchemaBlocking()`.
+
+### KAIT-E258
+
+The file of promises of an application is of a newer version than this kait-test reads, holds an unfinished merge, has
+two lines that disagree about one fact, or cannot be read as a file of promises; it was not compared and not written
+over; or a kept history cannot be read or is of another search, or two tests keep files in one folder
+(`KaitConfigurationException`, kait-test, experimental).
+
+**What to do:** For a newer version, use the `kait-test` that wrote it or a newer one. After a merge, delete the marks,
+keep both sides' lines, and of two that disagree the true one. Give each test a folder of its own. Otherwise restore the
+file from git.
+
+### KAIT-E259
+
+Content that a JDBC store's `codec` could not encode or decode, or that was written with a codec the store does not
+have or looks as if it was; the content was not stored, or nothing was returned (`KaitConfigurationException`, experimental).
+
+**What to do:** The message names the table, the column and the row, and in most cases the codec. Pass the store, as `codec`, the
+codec the row was written with, with every key it has used ([Encrypt stored text](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md)). When
+the codec and its keys are right, the row was changed or moved: restore it from a backup. When it could not encode,
+read the cause and repair the codec; a write that had run by then has an unknown outcome (KAIT-E126).
+A note, a cut output or a file that 0.3 stored before any process had a codec of the name in the message is plain and
+only [looks encoded](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#content-that-looks-encoded): put `kait-codec::` before it in its
+column, and it is read as it was written.
+
 ### KAIT-E260
 
 The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so
@@ -865,7 +944,7 @@ no passage was returned; or it cannot remove by such a filter or add under given
 **What to do:** Use a store, or a configuration of it, that filters by metadata while it searches and compares values
 whole and case-sensitively. The message names the store, and the cause has the store's own refusal. After a failed
 `put`, call it again with a store that can do both ([what the store has to
-do](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md#what-your-store-has-to-do)).
+do](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md#what-your-store-has-to-do)).
 
 ### KAIT-E261
 
@@ -889,13 +968,16 @@ another agent or build new ones. The message names the tool. When nothing fits, 
 
 ### KAIT-E265
 
-`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was
-kept (`KaitConfigurationException`, experimental).
+`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under, or
+`messageFile` outside a model call of one, so there is no file store to read from; nothing was kept or sent
+(`KaitConfigurationException`, experimental).
 
 **What to do:** Call `toolFile` in the handler of a `readTool` or `writeTool` that the agent runs, on the handler's own
 coroutine or one started in it, and return the part with `ToolContent(text).withParts(listOf(part))`. Code that runs
 elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
-the handler first; see [Files](https://ryvn-dev.github.io/kait/guide/files/index.md).
+the handler first; see [Files](https://ryvn-dev.github.io/kait/guide/files/index.md). A provider module calls `messageFile` in `ChatModel.complete`, or in the
+flow of `ChatModel.stream`, of a model that an agent asks; do not call the `ChatModel` yourself with a message that has
+a file.
 
 ### KAIT-E280
 
@@ -905,6 +987,16 @@ have, so no tool was registered (`KaitConfigurationException`, kait-rag, experim
 **What to do:** Pass a part of `search.abilities`, or leave `abilities` out for every tool the index has. The message
 names the ability and the index and lists what the index has
 ([Give the model fewer tools](https://ryvn-dev.github.io/kait/guide/retrieval/index.md#give-the-model-fewer-tools)).
+
+### KAIT-E290
+
+An `Idempotency-Key` sent again with another request, to `kaitTurns` routes that have `idempotencyKeys`: another
+message, `conversationId` or run id; answered 422 `idempotency_key_reused`, nothing run (kait-ktor, experimental; no
+exception carries it).
+
+**What to do:** In the client, make a new random key, such as a UUID, for each new request, and send the same key only
+with the same request. To get the first answer, send the first request again as it was
+([A start request sent again](https://ryvn-dev.github.io/kait/ktor-errors/index.md#a-start-request-sent-again)).
 
 ## The model provider (KAIT-E3xx)
 

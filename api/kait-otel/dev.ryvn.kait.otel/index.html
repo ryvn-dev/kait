@@ -38,7 +38,7 @@
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.3.0-alpha.1
+        <div class="library-version" id="library-version">0.4.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -95,8 +95,27 @@
     <h1 class="cover"><span><span>Package-level</span></span> <span><span>declarations</span></span></h1>
   </div>
   <div class="tabbedcontent">
-    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="FUNCTION,EXTENSION_FUNCTION">Functions</button></div>
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="TYPE">Types</button><button class="section-tab" data-togglable="FUNCTION,EXTENSION_FUNCTION">Functions</button></div>
     <div class="tabs-section-body">
+      <div data-togglable="TYPE">
+        <h2 class="tableheader">Types</h2>
+        <div class="table"><a data-name="-781826203%2FClasslikes%2F-351729402" anchor-label="GenAiMetricNames" id="-781826203%2FClasslikes%2F-351729402" data-filterable-set=":kait-otel/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-otel/main" data-filterable-set=":kait-otel/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-gen-ai-metric-names/index.html"><span>Gen</span><wbr><span>Ai</span><wbr><span>Metric</span><wbr><span><span>Names</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-781826203%2FClasslikes%2F-351729402"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-otel/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">enum class </span><a href="-gen-ai-metric-names/index.html">GenAiMetricNames</a> : <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-enum/index.html">Enum</a><span class="token operator">&lt;</span><a href="-gen-ai-metric-names/index.html">GenAiMetricNames</a><span class="token operator">&gt; </span></div><div class="brief "><p class="paragraph">Experimental: the names <a href="open-telemetry-metrics.html">openTelemetryMetrics</a> records under. One listener records under one of them, never both.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       <div data-togglable="FUNCTION">
         <h2 class="tableheader">Functions</h2>
         <div class="table"><a data-name="-1772290496%2FFunctions%2F-351729402" anchor-label="openTelemetryListener" id="-1772290496%2FFunctions%2F-351729402" data-filterable-set=":kait-otel/main"></a>
@@ -110,6 +129,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-otel/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="open-telemetry-listener.html"><span class="token function">openTelemetryListener</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">tracer<span class="token operator">: </span><span data-unresolved-link="io.opentelemetry.api.trace/Tracer///PointingToDeclaration/">Tracer</span><span class="token punctuation">, </span></span><span class="parameter ">provider<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">agentName<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">model<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-middleware/dev.ryvn.kait.middleware/-agent-listener/index.html">AgentListener</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-any/index.html">Any</a><span class="token operator">?</span><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: a listener for <code class="lang-kotlin">listenerMiddleware</code> that reports each run to <a href="open-telemetry-listener.html">tracer</a> as spans without content. The names follow the OpenTelemetry semantic conventions for generative AI, which are still in development and may change.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1660435081%2FFunctions%2F-351729402" anchor-label="openTelemetryMetrics" id="1660435081%2FFunctions%2F-351729402" data-filterable-set=":kait-otel/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-otel/main" data-filterable-set=":kait-otel/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="open-telemetry-metrics.html"><span>open</span><wbr><span>Telemetry</span><wbr><span><span>Metrics</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1660435081%2FFunctions%2F-351729402"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-otel/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="open-telemetry-metrics.html"><span class="token function">openTelemetryMetrics</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">meter<span class="token operator">: </span><span data-unresolved-link="io.opentelemetry.api.metrics/Meter///PointingToDeclaration/">Meter</span><span class="token punctuation">, </span></span><span class="parameter ">provider<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">agentName<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">model<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">names<span class="token operator">: </span><a href="-gen-ai-metric-names/index.html">GenAiMetricNames</a><span class="token operator"> = </span>GenAiMetricNames.Current</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-middleware/dev.ryvn.kait.middleware/-agent-listener/index.html">AgentListener</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-any/index.html">Any</a><span class="token operator">?</span><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: a listener for <code class="lang-kotlin">listenerMiddleware</code> that records model calls, tokens, tool calls and runs with <a href="open-telemetry-metrics.html">meter</a>. The names, units and bucket boundaries follow release v0.1.0 of the OpenTelemetry semantic conventions for generative AI, which are still in development and may change.</p></div></div></div>
                 </div>
               </div>
             </div>

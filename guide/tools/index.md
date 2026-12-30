@@ -1,6 +1,6 @@
 # Tools
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A tool is a function the model can ask Kait to call. After this page you can declare one, decide which calls may run,
 and handle a call that fails or is repeated.
@@ -12,8 +12,8 @@ class. There are two kinds of tool:
 - A write tool ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking. It needs a check that
   decides whether each call may run, and a decision about what happens when a call is repeated.
 
-Every snippet on this page compiles in the repository's build. Error codes are explained in
-the [error reference](https://ryvn-dev.github.io/kait/errors/index.md).
+Every snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not. Error
+codes are explained in the [error reference](https://ryvn-dev.github.io/kait/errors/index.md).
 
 ## A read tool
 
@@ -123,6 +123,8 @@ The text a tool returns goes to the model. To give your own code something besid
 list, return a `ToolContent` (experimental):
 
 ```kotlin
+import dev.ryvn.kait.ToolContent
+
 @Serializable
 data class NoteSearch(val words: String, val skip: Int = 0)
 
@@ -150,12 +152,12 @@ val sources = result.toolCalls.flatMap { it.content?.artifact<List<NoteSource>>(
 ## A long output
 
 An agent sends its model at most 80,000 characters of one tool's output. The number is not measured. Of a longer output
-the model gets the head and a sentence that says how long it was and how to read on: with `read_tool_output`, a read tool
-the agent offers from then on. It reads the outputs of the same run and no others. A `wrapModelCall` middleware that
-narrows the tools of a request does not remove it, unless it leaves no tool at all: to go without it, set
-`maxToolOutputChars = null` or declare a tool of your own with that name. `wrapToolCall` middleware sees the output
-uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters, only the
-first 1,048,576 are kept.
+the model gets the head and a note that says how long it was, that its end is missing, and to read on before it answers:
+with `read_tool_output`, a read tool the agent offers from then on. It reads the outputs of the same run and no others.
+A `wrapModelCall` middleware that narrows the tools of a request does not remove it, unless it leaves no tool at all: to
+go without it, set `maxToolOutputChars = null` or declare a tool of your own with that name. `wrapToolCall` middleware
+sees the output uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters,
+only the first 1,048,576 are kept.
 
 In a [turn with an execution store](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md), the store keeps that text and the artifacts with the
 run, in clear text, until the run is deleted. A `resume` reads them back and does not call the tool again. After it,
@@ -235,6 +237,9 @@ A tool can succeed and still return something the model should not use. A `wrapT
 tool, so it sees the result first and can return another one:
 
 ```kotlin
+import dev.ryvn.kait.ToolResult
+import kotlinx.serialization.json.Json
+
 tools {
     readTool<City, Forecast>("forecast", "Tomorrow's forecast for a city") { city -> forecastFor(city.name) }
 }
@@ -386,13 +391,20 @@ class DeniedCallTest {
 
 ### Repeated calls and the idempotency key
 
-A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
-idempotency key is how the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.
+A call can reach your write function twice or more: after a retry, a timeout or a restart, in a repeated turn, or when
+the model asks again. Without a key the other system recognises, that is a duplicate write. The idempotency key is how
+the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.
 
 The key you declare is computed at the gate and replaces the default key on `ToolCallRequest.idempotencyKey`. The
 handler always receives it as its third parameter, so your repository can deduplicate retries of the same logical write.
 The key is stable only as far as your function is deterministic for the same logical call. Never put a request, message
 or run id in the key: the same write asked again in a new request then runs twice.
+
+A turn of `start`, `resume` or `streamTurn` (experimental) also uses this key to see that an earlier request is still
+unsettled. It then does not send the write, whatever the other arguments are, unless a person approved this call. The model
+reads that the earlier request is being checked
+([after an unknown outcome](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step)). So put the tenant in the key: equal keys of two
+tenants hold each other up.
 
 Under `repeat = WriteRepeat.NewWrite`, the key is the operation id `runId:step:index`: the run id, the model step (from
 0) and the call's position in that step (from 0). In the run id, `%`, `:` and `@` are written `%25`, `%3A` and `%40`, so
@@ -411,6 +423,11 @@ The result of `invoke` does not say whether a write ran, and neither does the ex
 was, do not repeat the run. Ask the system it wrote to, by the idempotency key:
 
 ```kotlin
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.WriteCallRecorder
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentLinkedQueue
+
 val writes = ConcurrentLinkedQueue<String>()
 val recorder = WriteCallRecorder { toolName, idempotencyKey -> writes += "$toolName ($idempotencyKey)" }
 return try {
@@ -473,7 +490,7 @@ val bookingAgent = createAgent<BookingCaller> {
 
 `hotels` and `bookings` stand for your own services. Multi-turn history comes from the checkpointer, and Ktor JSON and
 SSE routes come from `kait-ktor`; see [memory](https://ryvn-dev.github.io/kait/guide/memory/index.md) and [Ktor](https://ryvn-dev.github.io/kait/guide/ktor/index.md). With mock providers and `FakeModel`, you
-can run a proof of concept before any real booking API exists. [`examples/booking`](https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/booking) is the
+can run a proof of concept before any real booking API exists. [`examples/booking`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/booking) is the
 complete app.
 
 ## Approval by a person (experimental)
@@ -544,6 +561,8 @@ for example because it lists a write under `reads`, `card` throws and names the 
 contract true:
 
 ```kotlin
+import kotlin.test.assertContains
+
 @Test
 fun `the order tools keep their contract`() {
     val tools = ToolsBuilder<Customer>().apply { orderTools(orders) }.build()
@@ -557,6 +576,9 @@ Each tool then shows every `toolCallLimitMiddleware` that counts its calls, and 
 approver may change its arguments:
 
 ```kotlin
+import dev.ryvn.kait.core.toolCallLimitMiddleware
+import dev.ryvn.kait.manifest
+
 @Test
 fun `the card of an agent's order tools names their limit`() {
     val agent = createAgent<Customer> {
@@ -628,10 +650,28 @@ An imported write sends its Kait idempotency key in the `_meta` of the `tools/ca
 reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
 if it reads that key. A tool exported with `kaitTools` does. Read calls send no key.
 
+By default the key is new for every call the model makes, and so in every turn. A server that reads it recognises only a
+replay of the same run. When a write ends with an unknown outcome and the user asks for it again in the next turn, the server
+gets a new key and can make the write a second time. To send the same key when the same thing is asked for again, give the
+write a key function by its name: `idempotencyKeys = mapOf("create_booking" to { arguments, guest -> ... })` of `mcpTools` or
+`pinnedMcpTools`. The server then gets the hash of that key, and a turn of `start` does not send the write while an earlier
+request under that key is unsettled (`McpRepeatAfterUnknownTest`). A name that is no imported write is refused at setup
+(KAIT-E211). `invoke` and `stream` send it again, under the same key.
+[When a write can run twice](https://ryvn-dev.github.io/kait/production/index.md#when-a-write-can-run-twice) names two more guards. An imported tool takes
+neither: for those, write a tool of your own that calls the server inside a `recordedWrite`.
+
 If the server is a Kait server too and the write may have taken effect there, its error result says so in `_meta`
 (`dev.ryvn.kait/outcome` = `unknown`). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
 that was sent as `intentId`. Any other error result of a write counts as failed. For that, Kait relies on what the
-server says (see [Limitations](https://ryvn-dev.github.io/kait/limitations/index.md#tools-and-concurrency)).
+server says (see [Limitations](https://ryvn-dev.github.io/kait/limitations/index.md#tools-and-concurrency)). MCP itself does not say that an error means that
+nothing happened. When a server can answer with an error after the write took effect, such as on a timeout of its own, pass
+the names of those writes: `mcpTools(client, unknownOnError = setOf("create_booking"))`. An error result of such a write
+leaves its outcome unknown, with the server's words in the exception and the log. A name that is no imported write is
+refused at setup (KAIT-E211).
+
+To [settle such a write](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step), ask the server by the key it got. A stored turn
+and `openWrites` name the operation id, such as `run-7:0:0`: the server got `sha256:` and the hex SHA-256 of it. With
+`idempotencyKeys` they name your key instead, and the server got the hash of that.
 
 The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
 audio or resources. For each kind it leaves out, the text ends with a line such as `[image/png content not shown]` or
@@ -639,16 +679,6 @@ audio or resources. For each kind it leaves out, the text ends with a line such 
 stands in for text only when no block was left out: beside a left-out block and no text it is left out too, with the
 line `[structured content not shown]`, because a server may repeat the block in it, base64 included. A server whose
 structured content should reach the model beside an image sends it as a text block as well.
-
-The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass `callTimeout`, from 1
-millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools`. The agent's `timeout` still bounds the whole run. A write
-that runs over ends as an unknown outcome (KAIT-E123), because the server may still carry it out.
-
-Set `callTimeout` on an import over streamable HTTP. A server that
-dies in the middle of a call is not always noticed at once there: in a
-trial on one machine, a server built on the Python MCP SDK and killed
-mid-call was noticed only when the SDK's 60 seconds ran out, where over
-stdio the call ended within a second.
 
 One case of a write ends as failed (KAIT-E104) and not as an unknown outcome: the MCP client has no transport at the
 moment Kait is about to call the server, as after the stdio connection closed. Kait then makes no call, and the model
@@ -708,11 +738,51 @@ taken, and the server's text stays as it came.
 
 Transport setup, OAuth, and tenant scoping stay with your application and the SDK.
 
+### How long an imported call may take
+
+A call waits 60 seconds for the server's answer. To set another limit, pass `callTimeout`, from 1 millisecond to 24
+hours, to `mcpTools` or `pinnedMcpTools`. A read that runs over fails, and a write that runs over ends as an unknown
+outcome (KAIT-E123), because the server may still carry it out. The agent's `toolCallTimeout` applies too, and its
+`timeout` bounds the whole run: it is 120 seconds unless you raise it.
+
+Over HTTP the client has a limit of its own. Ktor's CIO engine ends a request after 15 seconds, and a longer call with
+it, whatever `callTimeout` says. Build the client with `kaitMcpTimeouts` and the longest `callTimeout` you use:
+
+```kotlin
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.mcp.kaitMcpTimeouts
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.sse.SSE
+import io.modelcontextprotocol.kotlin.sdk.client.mcpStreamableHttp
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalKaitApi::class)
+suspend fun reportTools(url: String): List<Tool> {
+    val http = HttpClient {
+        install(SSE)
+        kaitMcpTimeouts(longest = 5.minutes)
+    }
+    return mcpTools<Unit>(http.mcpStreamableHttp(url), readOnly = setOf("build_report"), callTimeout = 5.minutes)
+}
+```
+
+It sets the client's request and socket timeouts to 15 seconds over `longest`. So `callTimeout` is what ends a call, and
+a request to a server that hangs still ends. This is tested on the CIO engine. If the HTTP client ends a call first all
+the same, the error says so and names `kaitMcpTimeouts`.
+
+At any of Kait's limits the call ends at once, even when the server no longer answers, and the server is sent
+`notifications/cancelled`. A server that dies in the middle of a call is not always noticed at once over HTTP: in a
+trial on one machine, a server built on the Python MCP SDK and killed mid-call was noticed only when the SDK's 60
+seconds ran out, where over stdio the call ended within a second.
+
 ### Let a person approve an imported write
 
 `approval` returns, for each imported tool, how a person approves its calls, or null for a tool that needs no one:
 
 ```kotlin
+import dev.ryvn.kait.Tool
+import kotlin.time.Duration.Companion.minutes
+
 @OptIn(ExperimentalKaitApi::class)
 suspend fun approvedBookingTools(client: Client): List<Tool> = mcpTools<Staff>(
     client,
@@ -740,6 +810,8 @@ A tool's description goes to the model, and the server can change it at any time
 you name in `pins`, and only while the server describes each one with the text you reviewed:
 
 ```kotlin
+import dev.ryvn.kait.mcp.pinnedMcpTools
+
 @OptIn(ExperimentalKaitApi::class)
 suspend fun reviewedBookingTools(client: Client): List<Tool> = pinnedMcpTools<Unit>(
     client,

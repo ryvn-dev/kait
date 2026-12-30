@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -801,6 +801,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kait-tools-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>kait-tools-files</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#kait-tools-sheets" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1040,6 +1051,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -1102,6 +1140,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1424,6 +1489,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1565,6 +1657,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1627,6 +1773,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1938,6 +2111,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2845,6 +3045,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kait-tools-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code>kait-tools-files</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#kait-tools-sheets" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2981,7 +3192,7 @@ for the experimental parts.</p>
 </tr>
 <tr>
 <td><code>kait-otel</code></td>
-<td>OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results.</td>
+<td>OpenTelemetry listeners: one span per run, model call and tool call, and metrics of their durations, tokens, failures and refusals, without prompts, arguments or results.</td>
 <td>experimental, <a href="#kait-otel">more</a></td>
 </tr>
 <tr>
@@ -3015,18 +3226,23 @@ for the experimental parts.</p>
 <td>experimental, <a href="#kait-tools-code">more</a></td>
 </tr>
 <tr>
+<td><code>kait-tools-files</code></td>
+<td>File tools: the model lists, reads and searches the text files of one folder you pick, and writes there only when you pass a check.</td>
+<td>experimental, <a href="#kait-tools-files">more</a></td>
+</tr>
+<tr>
 <td><code>kait-tools-sheets</code></td>
 <td>Tools over a workbook or CSV file a user uploaded</td>
 <td>experimental, <a href="#kait-tools-sheets">more</a></td>
 </tr>
 <tr>
 <td><code>kait-tools-sql</code></td>
-<td>SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT.</td>
+<td>SQL tools for SQLite files only: the model lists the tables, describes them and runs a SELECT.</td>
 <td>experimental, <a href="#kait-tools-sql">more</a></td>
 </tr>
 <tr>
 <td><code>kait-test</code></td>
-<td><code>FakeModel</code> for offline tests; <code>ExecutionStoreContract</code> (opt-in) for authors of an execution store</td>
+<td><code>FakeModel</code> to test an agent offline. Searches (opt-in) that stop an agent, or a service without one, at each stored change: <code>verifyWrites</code>, <code>verifyEffects</code>. <code>ExecutionStoreContract</code> (opt-in) for authors of an execution store.</td>
 <td></td>
 </tr>
 <tr>
@@ -3050,8 +3266,9 @@ The jar manifest declares the name as <code>Automatic-Module-Name</code>.</p>
 <p>Turns that pause for a person's approval (<code>start</code>, <code>decide</code>, <code>resume</code>) are opt-in and may change before 1.0
 (<a href="../compatibility/">API stability</a>).</p>
 <h3 id="kait-ktor"><code>kait-ktor</code><a class="headerlink" href="#kait-ktor" title="Permanent link">&para;</a></h3>
-<p>Turn routes (<code>kaitTurns</code>), run observation routes (<code>kaitRuns</code>) and a route that answers one typed value
-(<code>kaitStructuredOutput</code>) are opt-in and subject to change before 1.0.</p>
+<p>Turn routes that store each run (<code>kaitTurns</code>, <a href="../guide/ktor/#runs-that-are-stored">when to use them</a>), run observation
+routes (<code>kaitRuns</code>) and a route that answers one typed value (<code>kaitStructuredOutput</code>) are opt-in and subject to change
+before 1.0.</p>
 <h3 id="kait-mcp"><code>kait-mcp</code><a class="headerlink" href="#kait-mcp" title="Permanent link">&para;</a></h3>
 <p>Experimental. Needs a Kotlin 2.3 compiler or newer. On Maven Central from 0.3.0-alpha.1, not in the default <code>kait</code>
 artifact (<a href="../guide/tools/#mcp-tools-experimental">MCP tools</a>).</p>
@@ -3066,7 +3283,7 @@ artifact (<a href="../guide/tracing/">tracing</a>).</p>
 <code>kait</code> artifact (<a href="../guide/retrieval/#an-index-in-a-langchain4j-store">guide</a>).</p>
 <h3 id="kait-rag-pdf"><code>kait-rag-pdf</code><a class="headerlink" href="#kait-rag-pdf" title="Permanent link">&para;</a></h3>
 <p>Scanned, locked, damaged and oversized files are told apart. Experimental. On Maven Central from 0.3.0-alpha.1, not in
-the default <code>kait</code> artifact (<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md">module README</a>).</p>
+the default <code>kait</code> artifact (<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md">module README</a>).</p>
 <h3 id="kait-store-jdbc"><code>kait-store-jdbc</code><a class="headerlink" href="#kait-store-jdbc" title="Permanent link">&para;</a></h3>
 <p>Not in the default <code>kait</code> artifact. Bring your own JDBC driver. On Maven Central from 0.2.0-alpha.2
 (<a href="../stores/">stores</a>).</p>
@@ -3078,14 +3295,19 @@ and needs no extra module (<a href="../guide/run-a-plan/">Run a plan</a>).</p>
 <h3 id="kait-tools-code"><code>kait-tools-code</code><a class="headerlink" href="#kait-tools-code" title="Permanent link">&para;</a></h3>
 <p>Files go in and come back. Needs a Docker daemon. The kernel is shared, so read what it does not isolate. Experimental. On
 Maven Central from 0.3.0-alpha.1, not in the default <code>kait</code> artifact (<a href="../guide/code-tools/">code tools</a>).</p>
+<h3 id="kait-tools-files"><code>kait-tools-files</code><a class="headerlink" href="#kait-tools-files" title="Permanent link">&para;</a></h3>
+<p>Your application picks the folder on every call, and the model can read every file in it. It writes only with <code>allowWrite</code>.
+It is no sandbox against other programs that work in the same folder. Experimental. On Maven Central from 0.4.0-alpha.1,
+not in the default <code>kait</code> artifact (<a href="../guide/file-tools/">file tools</a>).</p>
 <h3 id="kait-tools-sheets"><code>kait-tools-sheets</code><a class="headerlink" href="#kait-tools-sheets" title="Permanent link">&para;</a></h3>
 <p>Tools over a workbook or CSV file a user uploaded: the model reads its sheets, and <code>importTo</code> makes a SQLite database of
 it for the SQL tools; bring your own JDBC driver for that. Experimental. On Maven Central from 0.3.0-alpha.1, not in the
 default <code>kait</code> artifact
-(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md">uploaded sheets</a>).</p>
+(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md">uploaded sheets</a>).</p>
 <h3 id="kait-tools-sql"><code>kait-tools-sql</code><a class="headerlink" href="#kait-tools-sql" title="Permanent link">&para;</a></h3>
-<p>It cannot write. Bring your own JDBC driver. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default
-<code>kait</code> artifact (<a href="../guide/sql-tools/">SQL tools</a>).</p>
+<p>It cannot write. It reads SQLite files and no other database
+(<a href="../guide/sql-tools/#data-in-another-database">what to do for another one</a>). Bring your own JDBC driver. Experimental.
+On Maven Central from 0.3.0-alpha.1, not in the default <code>kait</code> artifact (<a href="../guide/sql-tools/">SQL tools</a>).</p>
 <h3 id="kait-bom"><code>kait-bom</code><a class="headerlink" href="#kait-bom" title="Permanent link">&para;</a></h3>
 <p>On Maven Central from 0.3.0-alpha.1.</p>
 <h2 id="one-version-for-all-modules">One version for all modules<a class="headerlink" href="#one-version-for-all-modules" title="Permanent link">&para;</a></h2>
@@ -3192,7 +3414,7 @@ build's. With Maven, import it in <code>dependencyManagement</code> with type <c
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

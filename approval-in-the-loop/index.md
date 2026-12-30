@@ -1,6 +1,6 @@
 # Approval turns (experimental)
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Rules of a tool declared with `requireApproval`:
 
@@ -201,7 +201,8 @@ store does not have and a run started for another owner both throw
 and the same message, before anything is read from the run, recorded
 or run.
 
-A turn of an agent without such a tool may start with no owner, and then
+The parameter has no default, so a turn without an owner says so. A turn
+of an agent without such a tool may start with `owner = null`, and then
 has no owner check: anyone who can call `resume` with its run id goes on
 with it and gets the results it recorded. Pass an owner for every turn
 whose run id a user can name.
@@ -337,6 +338,12 @@ An approver can leave a note, such as a ticket number. It is kept with
 the approval, in the same change that records the decision:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.decide
+
 agent.decide(runId, owner, ApprovalDecision.approve(approvalId, by = "manager-ann", note = "ticket 4711"))
 println(store.loadApproval(runId, approvalId)?.note)
 ```
@@ -692,14 +699,16 @@ A turn does not end over a write without a known outcome. When the model
 has answered, or the turn has failed for good, while a write step of the
 run is still started, `start` and `resume` throw KAIT-E126 with reason
 `StepOutcomeUnknown`, which names that step (the failure, if there was
-one, is suppressed into it). They do so before the conversation is saved
+one, is suppressed into it). Its `unknown` has the key to ask the other
+system by, why the outcome is not known and since when. They do so before the conversation is saved
 and before `afterAgent` runs with a completed answer, at once and not at
 the end of the call's lease. The other system may still be working on the
 call then, so its "not found" is not yet an answer
 ([durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#when-the-other-system-has-no-record-of-it)).
 The turn keeps its state: reconcile the step
-([durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step)) and
-resume, and the model reads what you recorded (`UnsettledTurnTest`). So
+([durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step)), with
+`by` for the person who found it out, and resume. The model reads what
+you recorded, and not who did (`UnsettledTurnTest`). So
 a `Turn.Completed` never stands over a write whose outcome Kait does not
 know.
 
@@ -725,7 +734,9 @@ the turn, the state holds the messages of the last request in the same
 way. The step records hold each write's result text, or
 its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
 arguments as a hash, who decided and their note. A request to stop the
-run is kept beside it with who asked and why. Kait encrypts none of it.
+run is kept beside it with who asked and why. Kait encrypts none of it
+unless you give the JDBC store [a codec](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md);
+ids, idempotency keys and who decided stay readable then too.
 
 When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the
@@ -770,6 +781,8 @@ it: `finishRun` keeps only the turn's owner in its state, and a later
 unknown is refused, so that you reconcile it first:
 
 ```kotlin
+import dev.ryvn.kait.core.finishRun
+
 store.finishRun(runId)
 ```
 
@@ -806,7 +819,7 @@ KAIT-E139 the turn is still open: resume it without that decision.
 | The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
 | No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the run id of the approval the store resolved the reference to, before the rule is asked; the owner's routes, by the tenant in the run id |
 | An `approvalRef` reveals nothing and names one approval: an unknown reference, another store's and one of the old form are the same 404 | the execution store, which issues 32 random bytes per approval and maps them back (`approvalReference`, `approvalByReference`); the approver routes, which resolve it before anything else |
-| Expiry | on the execution store's time, at the decision and where the handler is called |
+| Expiry | on the execution store's time, at the decision and where the handler is called, there read after the approver rule was asked |
 | A turn finished by `finishExpiredTurns` had no approval that could still let a call run, no resume holding it and no call with an unknown outcome | `finishExpiredTurns`, from `listApprovals` and `loadRun`, then one compare-and-set on the run's version |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after; the `start` or `resume` that made the call gets `StepOutcomeUnknown` at once | where a call's step record is read, and where a turn would end; never retried automatically |
@@ -833,8 +846,19 @@ begins it, and `afterAgent` once, when the turn completes or fails,
 with that `RunEnd`. A pause is not an end: no `afterAgent` runs, no
 history is saved and no `AgentEvent.Completed` is sent. It is seen
 only in what `start` and `resume` return, `Turn.AwaitingApproval`,
-and as the last item of `streamTurn` and `streamResume`. A resumed
-paused step does not run `beforeAgent` again; `beforeModel`,
+and as the last item of `streamTurn` and `streamResume`.
+
+A turn that stopped and is resumed can run them more than once:
+
+- What these hooks did is saved for the first time right before the
+  first model request. If the turn stopped before that save, the resume
+  runs `beforeAgent` and `beforeModel` again. The model is asked once.
+- `afterAgent` runs with `RunEnd.Cancelled` for a turn its caller
+  cancels, and with `RunEnd.Failed` for a failure that keeps the turn
+  open, such as its `timeout`. It runs again at the end of the resume,
+  with the end of that one.
+
+A resumed paused step does not run `beforeAgent` again; `beforeModel`,
 `afterModel` and `wrapToolCall` run for each model call and tool call
 as usual. So `beforeAgent` and `afterAgent` of one turn can run in
 different processes, hours apart, and a middleware that keeps state

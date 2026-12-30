@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2673,6 +2862,9 @@ processes race or an answer never comes.</p>
 <li>A store, a clock or an application that tells it something false.</li>
 <li>What your tools reveal. The model reads every tool result, and what it read can go into its answer or into any other
   tool you gave it.</li>
+<li>What a model writes into a file that something else runs or obeys: a build script, a configuration, a page of
+  instructions for another agent. <code>fileTools</code> writes only what your <code>allowWrite</code> allows, and the check sees the path and
+  the text, so name the paths that may be written.</li>
 <li>A wrong or harmful answer in text. Guardrails are yours to add.</li>
 <li>The network, the operating system and the dependencies under it.</li>
 </ul>
@@ -2734,6 +2926,14 @@ on and what it leaves out.</p>
 <td>A write runs that should not have. Kait enforces the answer, not its correctness</td>
 </tr>
 <tr>
+<td>The folder your application gives <code>fileTools</code></td>
+<td>The model reads files it should not. Kait keeps it inside the folder, not away from a file in it</td>
+</tr>
+<tr>
+<td>Every other program that can write in that folder</td>
+<td>A link that it puts there while a call runs can lead the call out of the folder</td>
+</tr>
+<tr>
 <td>Your choice of <code>readTool</code> or <code>writeTool</code></td>
 <td>A write declared as a read runs with no required check, no idempotency key and no unknown outcome</td>
 </tr>
@@ -2782,7 +2982,8 @@ on and what it leaves out.</p>
 <li>Pass cancellation on to the remote request, or reconcile by the key
   before you act on an unknown outcome.</li>
 <li>Restrict and encrypt the database. Whoever can write to it can approve
-  anything, and a paused turn is stored there as plain JSON.</li>
+  anything, and a paused turn is stored there as plain JSON unless you
+  give the JDBC stores <a href="../guide/encrypt-stored-text/">a codec</a>.</li>
 <li>Set TLS, rate limits, CORS and, with cookies, CSRF protection. Call
   <code>finishExpiredTurns</code> on a schedule: Kait does not sweep by itself.</li>
 </ul>
@@ -2802,8 +3003,8 @@ on and what it leaves out.</p>
 <li>An approval rule that counts a turn's calls sees one tool in one turn,
   so two turns, or two tools, can each stay under the limit:
   <a href="../limitations/#paused-turns-and-approvals">paused turns and approvals</a>.</li>
-<li>A paused turn's history, calls and arguments are stored unencrypted,
-  and one that is never resumed stays until you delete it:
+<li>A paused turn's history, calls and arguments are stored unencrypted
+  unless you give the JDBC stores a codec, and one that is never resumed stays until you delete it:
   <a href="../limitations/#paused-turns-and-approvals">paused turns and approvals</a>.</li>
 <li>Processes on SQLite, or on a store given a <code>clock</code>, disagree about
   expiry and leases by the skew between their hosts:
@@ -2863,6 +3064,9 @@ not exist.</p>
   <code>current behaviour - a run deleted with SQL and created again reuses its versions</code>.</li>
 <li><code>ManagedStrategyOperationsTest.kt</code>:
   <code>current behaviour - a model call made directly by a strategy is not charged to withBudget</code>.</li>
+<li><code>McpCallTimeoutTest.kt</code>:
+  <code>current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, unless the client has kaitMcpTimeouts</code>.
+  The engine cannot be read from the MCP client, so nothing warns.</li>
 <li><code>ResumedOperationIdTest.kt</code>:
   <code>current behaviour - a declared key reused for other arguments after a restart is passed on unchanged</code>.</li>
 <li><code>RunObservationTest.kt</code>:
@@ -2882,7 +3086,7 @@ not exist.</p>
   run.</li>
 <li>Approval hashes and operation ids are also tested on random input from
   fixed seeds.</li>
-<li>Three TLA+ models of the design are checked within stated bounds (<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md">verification</a>). They
+<li>Three TLA+ models of the design are checked within stated bounds (<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md">verification</a>). They
   describe the design. No run of the Kotlin code has been compared with them.</li>
 </ul>
 <p>Some testing is not done. No outside security review is recorded in this repository, no long-running load test is part
@@ -2969,7 +3173,7 @@ of the build, and the build calls no real model provider.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

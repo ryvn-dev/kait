@@ -1,0 +1,3366 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="TransactionStep for your own database and recordedWrite for another system keep one write on record without an agent or a model, from Kotlin and from Java (experimental)">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/guide/record-a-write/">
+      
+      
+      
+      
+        <link rel="prev" href="../approval/">
+      
+      
+        <link rel="next" href="../structured-output/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+  
+    <title>Record a write of your own code - Kait</title>
+  
+
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/site.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  
+  
+  <link rel="describedby" type="text/plain" href="../../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+  
+  
+  
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="Kait">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Record a write of your own code
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="Kait">
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Get started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#one-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One write
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-comes-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What comes back
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settle-an-unknown-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Settle an unknown write
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-change-in-your-own-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A change in your own database
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-steps-in-one-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Several steps in one run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From Java
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From Java">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#settle-a-write-from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Settle a write from Java
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#search-it-for-a-history-that-writes-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Search it for a history that writes twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../code-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#one-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One write
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-comes-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What comes back
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settle-an-unknown-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Settle an unknown write
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-change-in-your-own-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A change in your own database
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-steps-in-one-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Several steps in one run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From Java
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From Java">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#settle-a-write-from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Settle a write from Java
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#search-it-for-a-history-that-writes-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Search it for a history that writes twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/guide/record-a-write/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/guide/record-a-write/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../../mcp/">Connect your agent</a>
+  </nav>
+
+
+<h1 id="record-a-write-of-your-own-code">Record a write of your own code<a class="headerlink" href="#record-a-write-of-your-own-code" title="Permanent link">&para;</a></h1>
+<ul>
+<li><strong>A write to your own database:</strong> use <a href="#a-change-in-your-own-database">the transaction step</a>.</li>
+<li><strong>A write to another system</strong>, such as a refund at a bank: use <a href="#one-write"><code>recordedWrite</code></a> with a <code>find</code>.</li>
+</ul>
+<p>The transaction step stores the change and its record in one commit. The record of <code>recordedWrite</code> is a commit of its own. Around
+a change in your own database, a stop between the two can leave the outcome unknown until a person settles it.</p>
+<p>Both keep the record in an <a href="../../stores/">execution store</a>. They need no agent and no model, so they fit a tool of another
+framework, a request handler or a job. When the same request comes again, or a process stopped half way, the next call with the
+same run id finds the record. It does not make a write again that is recorded as done, or whose outcome is not known. A write
+that is known not to have happened it makes.</p>
+<p>Both are experimental: use them with <code>@OptIn(ExperimentalKaitApi::class)</code>. <a href="#from-java">Java</a> has the same two.</p>
+<h2 id="one-write">One write<a class="headerlink" href="#one-write" title="Permanent link">&para;</a></h2>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#write -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="n">store</span><span class="p">.</span><span class="na">recordedWrite</span><span class="p">(</span><span class="s">"refund-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">cents</span><span class="s"> cents"</span><span class="p">,</span><span class="w"> </span><span class="n">find</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">payments</span><span class="p">.</span><span class="na">find</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">payments</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">key</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+</code></pre></div>
+<p>You say four things:</p>
+<ul>
+<li><strong>The run id</strong>, <code>"refund-$order"</code>: the id of the business operation. Do not take the id of a request, of a tool call or
+  of an invocation. Those are new each time, and under a new id the write is made again.</li>
+<li><strong>The name of the work</strong>, <code>"refund"</code>. One run holds one write: another write of the same order gets its own run id.</li>
+<li><strong>What it is about</strong>, <code>boundTo</code>. A call with the same run id and another amount is refused, and nothing runs.</li>
+<li><strong>How to ask for it</strong>, <code>find</code>: what the other system says of the write with that idempotency key, or null when it knows
+  none. You can leave it out. A person then has to settle a write that was cut off.</li>
+</ul>
+<p>The block makes the write with the key it gets. Send that key: it is the same in every process.</p>
+<h2 id="what-comes-back">What comes back<a class="headerlink" href="#what-comes-back" title="Permanent link">&para;</a></h2>
+<p>The outcome is a value, so the text of an exception does not reach a model or a customer by accident:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#answer -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">answer</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">outcome</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">refund</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Done</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"Refunded, receipt </span><span class="si">${</span><span class="n">outcome</span><span class="p">.</span><span class="na">value</span><span class="si">}</span><span class="s">."</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">NotDone</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">outcome</span><span class="p">.</span><span class="na">forTheModel</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Unknown</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">outcome</span><span class="p">.</span><span class="na">forTheModel</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>forTheModel</code> is a sentence for a model. The one of <code>Unknown</code> tells it not to do the write again and to tell the user
+that it is not known whether it was done and has to be checked. For a customer, write your own.</p>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>When</th>
+<th>The next call with the same ids</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Done</code></td>
+<td>the block returned, or <code>find</code> knew the write; <code>repeated</code> says that an earlier call made it</td>
+<td>returns the stored answer</td>
+</tr>
+<tr>
+<td><code>NotDone</code></td>
+<td>the block threw <code>ToolException</code>, which says that nothing took effect</td>
+<td>makes the write again, under a new key</td>
+</tr>
+<tr>
+<td><code>NotDone</code></td>
+<td>the ids were used for other content or other work; <code>reason</code> names it</td>
+<td>is refused again</td>
+</tr>
+<tr>
+<td><code>Unknown</code></td>
+<td>the block threw anything else or did not answer in time, or its process stopped</td>
+<td>asks <code>find</code>, and does not make the write</td>
+</tr>
+</tbody>
+</table>
+<p>Throw <code>ToolException</code> in the block only when you know that nothing happened, such as after a refusal of the other system.
+A connection that breaks says nothing about that, so let its exception pass.</p>
+<p><code>Unknown</code> says <code>why</code>: no <code>find</code> was given (<code>NoCheck</code>), it knew nothing (<code>NothingFound</code>), it failed (<code>CheckFailed</code>, with the
+message), or another call is at the write now (<code>StillRunning</code>, with the end of its lease in <code>leaseUntil</code>). <code>since</code> is when
+the write began, and <code>key</code> is what to ask the other system by. "Nothing found" does not become <code>NotDone</code> by itself, because
+the request can still be on its way.</p>
+<p>A cancelled call throws its cancellation, and a store that fails before the write began throws its error. The block may take
+two minutes, or the <code>timeout</code> you pass.</p>
+<h2 id="settle-an-unknown-write">Settle an unknown write<a class="headerlink" href="#settle-an-unknown-write" title="Permanent link">&para;</a></h2>
+<p>Kait logs an unknown write at WARN with its run id and key. When <code>find</code> cannot answer, a person looks it up and your code
+records the answer:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#settle -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">settle</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">receipt</span><span class="p">:</span><span class="w"> </span><span class="kt">String?</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">loadRun</span><span class="p">(</span><span class="s">"refund-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">)</span><span class="o">?.</span><span class="na">outcomeUnknown</span><span class="o">?.</span><span class="na">singleOrNull</span><span class="p">()</span><span class="o">?.</span><span class="na">step</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">receipt</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileCompleted</span><span class="p">(</span><span class="s">"refund-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="n">receipt</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">by</span><span class="p">)</span>
+<span class="w">    </span><span class="k">else</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="s">"refund-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="s">"The bank has no such refund."</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">by</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>by</code> and an optional <code>note</code> stay with the step and the time, and <code>settledBy</code> of the step reads them back. They are stored as
+given, so put no secret there. <code>store.openWrites()</code> lists every write of the store that waits for such an answer, with its
+key, the oldest first. Java has <a href="#settle-a-write-from-java">the same calls</a>.</p>
+<p>When you know that the write happened and not what the other system answered, record a sentence that says so, such as "The bank
+has this refund; its receipt is not known.", and never an empty text: a model can take an empty answer for nothing done, and
+ask for the write again.</p>
+<p>After <code>reconcileCompleted</code> a call returns that answer. After <code>reconcileFailed</code> a call makes the write again, so record it only
+when the request can no longer arrive (<a href="../../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>).</p>
+<p>No request may come back for a write whose process stopped. So have a job call the function again, at start-up and on a timer,
+with the refunds that your own table has as asked for and not confirmed. It returns those that a person has to settle:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#recover -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">recover</span><span class="p">(</span><span class="n">open</span><span class="p">:</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Refund</span><span class="o">&gt;</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Unknown</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="n">open</span><span class="p">.</span><span class="na">mapNotNull</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refund</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">order</span><span class="p">,</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">cents</span><span class="p">)</span><span class="w"> </span><span class="k">as?</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Unknown</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>The runs of writes that are not done yet are also in <code>store.listResumableRuns(...)</code>, among the other open runs of that store.</p>
+<p>Keep finished runs as long as the same request can come again. Once <code>deleteFinishedRuns</code> removed a run, a repeated request
+finds no record, and its write is made again.</p>
+<h2 id="a-change-in-your-own-database">A change in your own database<a class="headerlink" href="#a-change-in-your-own-database" title="Permanent link">&para;</a></h2>
+<p><code>recordedWrite</code> is for another system, so a stop between the write and its record leaves a question. When the write is a row
+of your own database, and the tables of a <code>JdbcExecutionStore</code> are in that database too, put both into one transaction. Then
+the row is there exactly when its record is, and there is no <code>find</code> and nothing to settle:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#own-transaction -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">credit</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="kt">Int</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span>
+<span class="w">    </span><span class="n">store</span><span class="p">.</span><span class="na">transactionStep</span><span class="p">(</span><span class="s">"credit-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"credit"</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">cents</span><span class="s"> cents"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">prepareStatement</span><span class="p">(</span><span class="s">"INSERT INTO credits (order_id, cents) VALUES (?, ?)"</span><span class="p">).</span><span class="na">use</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nb">it</span><span class="p">.</span><span class="na">setString</span><span class="p">(</span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">order</span><span class="p">)</span>
+<span class="w">            </span><span class="nb">it</span><span class="p">.</span><span class="na">setLong</span><span class="p">(</span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span>
+<span class="w">            </span><span class="nb">it</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">()</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+</code></pre></div>
+<p>Kait opens the transaction, hands you its connection and commits. The outcomes are those above, and the run id and <code>boundTo</code>
+mean the same. A block that throws takes everything back and leaves no record, so the next call runs it again.</p>
+<p>Use <code>transactionStepIn</code> when the transaction is yours. Kait then writes the record on your connection, and never commits it or
+rolls it back:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#callers-transaction -->
+<div class="highlight"><pre><span></span><code><span class="kd">fun</span><span class="w"> </span><span class="nf">creditInYours</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="kt">Int</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">creditOnce</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span>
+<span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">notKnown</span><span class="p">:</span><span class="w"> </span><span class="n">CreditNotKnown</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">creditOnce</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span><span class="w"> </span><span class="c1">// finds the credit when it was stored, and makes it when it was not</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">_</span><span class="p">:</span><span class="w"> </span><span class="n">Exception</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">throw</span><span class="w"> </span><span class="n">notKnown</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">creditOnce</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="kt">Int</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dataSource</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">    </span><span class="n">connection</span><span class="p">.</span><span class="na">autoCommit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">outcome</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">store</span><span class="p">.</span><span class="na">transactionStepIn</span><span class="p">(</span><span class="n">connection</span><span class="p">,</span><span class="w"> </span><span class="s">"credit-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"credit"</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">cents</span><span class="s"> cents"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">insertCredit</span><span class="p">(</span><span class="n">connection</span><span class="p">,</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">failure</span><span class="p">:</span><span class="w"> </span><span class="n">Exception</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">rollback</span><span class="p">()</span>
+<span class="w">        </span><span class="k">throw</span><span class="w"> </span><span class="n">failure</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">commit</span><span class="p">()</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">failure</span><span class="p">:</span><span class="w"> </span><span class="n">SQLException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">throw</span><span class="w"> </span><span class="n">CreditNotKnown</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">failure</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">outcome</span>
+<span class="p">}</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">CreditNotKnown</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cause</span><span class="p">:</span><span class="w"> </span><span class="n">SQLException</span><span class="p">)</span><span class="w"> </span><span class="p">:</span>
+<span class="w">    </span><span class="n">Exception</span><span class="p">(</span><span class="s">"It is not known whether the credit of order </span><span class="si">$</span><span class="n">order</span><span class="s"> was stored. Send the same request again."</span><span class="p">,</span><span class="w"> </span><span class="n">cause</span><span class="p">)</span>
+</code></pre></div>
+<p>A <code>commit()</code> that throws does not say that nothing was stored: the connection can break after the database carried it out. So the
+example makes the same call again, and when that fails too, it says that the outcome is not known.</p>
+<p>In Spring the transaction of a <code>@Transactional</code> method is on the connection that <code>DataSourceUtils</code> returns:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#spring -->
+<div class="highlight"><pre><span></span><code><span class="kd">open</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">CreditService</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">dataSource</span><span class="p">:</span><span class="w"> </span><span class="n">DataSource</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">jdbc</span><span class="p">:</span><span class="w"> </span><span class="n">JdbcTemplate</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="p">:</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@Transactional</span><span class="p">(</span><span class="n">rollbackFor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">[</span><span class="n">Exception</span><span class="o">::</span><span class="n">class</span><span class="o">]</span><span class="p">)</span><span class="w"> </span><span class="c1">// without it Spring commits after a checked exception</span>
+<span class="w">    </span><span class="kd">open</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">credit</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="kt">Int</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">connection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DataSourceUtils</span><span class="p">.</span><span class="na">getConnection</span><span class="p">(</span><span class="n">dataSource</span><span class="p">)</span><span class="w"> </span><span class="c1">// the one this transaction is on</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">transactionStepIn</span><span class="p">(</span><span class="n">connection</span><span class="p">,</span><span class="w"> </span><span class="s">"credit-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"credit"</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">cents</span><span class="s"> cents"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">jdbc</span><span class="p">.</span><span class="na">update</span><span class="p">(</span><span class="s">"INSERT INTO credits (order_id, cents) VALUES (?, ?)"</span><span class="p">,</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Rules for both:</p>
+<ul>
+<li><strong>One database.</strong> The connection has to lead to the database, and the schema, that hold the store's tables. Call
+  <code>createSchema()</code> on the store at start-up: it is how the store knows its own tables from others with the same names. Another
+  database, missing tables, a connection in auto-commit mode and a read-only one are refused with KAIT-E257, before the block
+  runs.</li>
+<li><strong>Only rows in the block.</strong> A mail or a call to a bank is not taken back by a rollback. Use <code>recordedWrite</code> for those.</li>
+<li><strong>The block can run again.</strong> <code>transactionStep</code> repeats it, up to five times in all, when the database aborts the transaction
+  because of another one. <code>transactionStepIn</code> repeats nothing: run your whole transaction again.</li>
+<li><strong>With <code>transactionStepIn</code>, roll back after any exception</strong>, and believe <code>Done</code> only after your commit. A transaction that is
+  committed although the step threw can leave the step open, and later calls answer <code>Unknown</code>. Spring commits after a checked
+  exception, an <code>SQLException</code> among them, unless you say <code>rollbackFor</code>.</li>
+<li><strong>When your own <code>commit()</code> throws, the change may be stored all the same.</strong> Do not report a failure: open a new transaction and
+  make the same call again. <code>Done</code> with <code>repeated = true</code> says that it was stored. With <code>repeated = false</code> it was not, and this
+  commit stores it. In Spring the exception comes out of the <code>@Transactional</code> method, so its caller makes the call again.</li>
+<li><strong>Keep it short.</strong> A second call of the same step waits until the first transaction ends.</li>
+<li><strong>Keep the run</strong> as long as the same request, or a turn that made the change, can come again. After <code>deleteFinishedRuns</code>
+  removed it, the change is made again.</li>
+</ul>
+<p>In a write tool, pass the key of the handler as the run id: <code>store.transactionStep(key, "credit", boundTo = ...)</code>. When a stop
+leaves the turn's own step started, <code>store.loadRun(key)</code> says whether the change happened: as long as you keep the run, it is
+there if the change was stored, and not there if it was not.</p>
+<h2 id="several-steps-in-one-run">Several steps in one run<a class="headerlink" href="#several-steps-in-one-run" title="Permanent link">&para;</a></h2>
+<p>When one operation makes more than one write, open a run scope on the store. It has <code>durableStep</code>, <code>readStep</code> and
+<code>withDeadline</code> as a run scope of an agent does, and no model and no tools:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#steps -->
+<div class="highlight"><pre><span></span><code><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">fulfil</span><span class="p">(</span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span><span class="w"> </span><span class="n">warehouse</span><span class="p">:</span><span class="w"> </span><span class="n">Warehouse</span><span class="p">,</span><span class="w"> </span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">parcel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">runScope</span><span class="p">(</span><span class="s">"order-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">reservation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">durableStep</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"reserve"</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">order</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">warehouse</span><span class="p">.</span><span class="na">reserve</span><span class="p">(</span><span class="n">order</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">durableStep</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"ship"</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">boundTo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reservation</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">warehouse</span><span class="p">.</span><span class="na">ship</span><span class="p">(</span><span class="n">reservation</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">store</span><span class="p">.</span><span class="na">finishRun</span><span class="p">(</span><span class="s">"order-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">)</span><span class="w"> </span><span class="c1">// no step follows, so the store may prune the run</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">parcel</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>These steps throw where <code>recordedWrite</code> returns a value: KAIT-E123 when the outcome is unknown, and KAIT-E126 when a step was
+left started. <a href="../../durable-steps/">Durable steps</a> has all their rules. On a store with
+<a href="../../durable-steps/#run-leases">run leases</a> the scope takes the lease of its run, so one worker at a time is in it.</p>
+<h2 id="from-java">From Java<a class="headerlink" href="#from-java" title="Permanent link">&para;</a></h2>
+<p>Two classes have the same functions for code that blocks, and a third <a href="#settle-a-write-from-java">settles a write</a>. No coroutine and no serializer shows, and your code may throw checked
+exceptions: <code>SQLException</code> in a transaction step, any in <code>RecordedWrites</code>. The choice is the one at the top of this page.</p>
+<p><code>outcome.fold(...)</code> reads what comes back: it takes one function for each case, so none can be forgotten. From Java 21 a <code>switch</code>
+over <code>WriteOutcome.Done&lt;String&gt; done</code>, <code>WriteOutcome.NotDone notDone</code> and <code>WriteOutcome.Unknown unknown</code> does the same and needs
+no <code>default</code>.</p>
+<p><strong>Your own database:</strong> <code>TransactionSteps</code>. The store is in that database:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/CreditDeskJavaTest.java#open -->
+<div class="highlight"><pre><span></span><code><span class="kd">var</span><span class="w"> </span><span class="n">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">(</span><span class="n">dataSource</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">);</span>
+<span class="n">store</span><span class="p">.</span><span class="na">createSchemaBlocking</span><span class="p">();</span><span class="w"> </span><span class="c1">// once, when the service starts</span>
+<span class="kd">var</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">CreditDesk</span><span class="p">(</span><span class="n">store</span><span class="p">);</span>
+</code></pre></div>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/CreditDeskJavaTest.java#java -->
+<div class="highlight"><pre><span></span><code><span class="kd">class</span> <span class="nc">CreditDesk</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">final</span><span class="w"> </span><span class="n">TransactionSteps</span><span class="w"> </span><span class="n">steps</span><span class="p">;</span>
+
+<span class="w">    </span><span class="n">CreditDesk</span><span class="p">(</span><span class="n">JdbcExecutionStore</span><span class="w"> </span><span class="n">store</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">this</span><span class="p">.</span><span class="na">steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">TransactionSteps</span><span class="p">(</span><span class="n">store</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">String</span><span class="w"> </span><span class="nf">credit</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span><span class="w"> </span><span class="kd">throws</span><span class="w"> </span><span class="n">SQLException</span><span class="p">,</span><span class="w"> </span><span class="n">InterruptedException</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">outcome</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">steps</span><span class="p">.</span><span class="na">step</span><span class="p">(</span><span class="s">"credit-"</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="s">"credit"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">" cents"</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="k">try</span><span class="w"> </span><span class="p">(</span><span class="kd">var</span><span class="w"> </span><span class="n">insert</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">prepareStatement</span><span class="p">(</span><span class="s">"INSERT INTO credits (order_id, cents) VALUES (?, ?)"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">insert</span><span class="p">.</span><span class="na">setString</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">order</span><span class="p">);</span>
+<span class="w">                </span><span class="n">insert</span><span class="p">.</span><span class="na">setLong</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">);</span>
+<span class="w">                </span><span class="n">insert</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">();</span>
+<span class="w">                </span><span class="k">return</span><span class="w"> </span><span class="s">"Credited "</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">" cents."</span><span class="p">;</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">});</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">outcome</span><span class="p">.</span><span class="na">fold</span><span class="p">(</span><span class="n">done</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">done</span><span class="p">.</span><span class="na">getValue</span><span class="p">(),</span><span class="w"> </span><span class="n">notDone</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">notDone</span><span class="p">.</span><span class="na">getForTheModel</span><span class="p">(),</span><span class="w"> </span><span class="n">unknown</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">unknown</span><span class="p">.</span><span class="na">getForTheModel</span><span class="p">());</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>When the transaction is yours, such as that of a <code>@Transactional</code> method, call <code>steps.stepIn(connection, ...)</code>. The answer is a
+string. For another one pass its class before the change, such as <code>Integer.class</code>. The <a href="#a-change-in-your-own-database">rules above</a>
+hold for both.</p>
+<p><strong>Another system:</strong> <code>RecordedWrites</code>.</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/RefundService.java#java -->
+<div class="highlight"><pre><span></span><code><span class="kd">class</span> <span class="nc">RefundService</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">final</span><span class="w"> </span><span class="n">RecordedWrites</span><span class="w"> </span><span class="n">writes</span><span class="p">;</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">final</span><span class="w"> </span><span class="n">PaymentClient</span><span class="w"> </span><span class="n">payments</span><span class="p">;</span>
+
+<span class="w">    </span><span class="n">RefundService</span><span class="p">(</span><span class="n">ExecutionStore</span><span class="w"> </span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">PaymentClient</span><span class="w"> </span><span class="n">payments</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">this</span><span class="p">.</span><span class="na">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">RecordedWrites</span><span class="p">(</span><span class="n">store</span><span class="p">);</span>
+<span class="w">        </span><span class="k">this</span><span class="p">.</span><span class="na">payments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">payments</span><span class="p">;</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">String</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="kt">long</span><span class="w"> </span><span class="n">cents</span><span class="p">)</span><span class="w"> </span><span class="kd">throws</span><span class="w"> </span><span class="n">InterruptedException</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">WriteOutcome</span><span class="o">&lt;</span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">outcome</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">writes</span><span class="p">.</span><span class="na">write</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"refund-"</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">" cents"</span><span class="p">,</span>
+<span class="w">            </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">payments</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">),</span><span class="w"> </span><span class="c1">// makes the write</span>
+<span class="w">            </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">payments</span><span class="p">.</span><span class="na">find</span><span class="p">(</span><span class="n">key</span><span class="p">));</span><span class="w"> </span><span class="c1">// asks for it later, null when the provider knows none</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">outcome</span><span class="p">.</span><span class="na">fold</span><span class="p">(</span>
+<span class="w">            </span><span class="n">done</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"Refunded, receipt "</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">done</span><span class="p">.</span><span class="na">getValue</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"."</span><span class="p">,</span><span class="w"> </span><span class="n">notDone</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">notDone</span><span class="p">.</span><span class="na">getForTheModel</span><span class="p">(),</span><span class="w"> </span><span class="n">unknown</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">unknown</span><span class="p">.</span><span class="na">getForTheModel</span><span class="p">());</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The write comes first and the question second. Your code runs on another thread than the caller's, so an open transaction of the
+caller is not there. When the timeout passes, that thread is interrupted. Answers are strings. <code>writes.runScope("order-42",
+steps -&gt; ...)</code> gives the steps of a run and throws what your code throws. <code>writes.finishRun("order-42")</code> ends the run.</p>
+<p>A transaction step inside <code>runScope</code> takes a run id of its own, such as <code>"order-42-credit"</code>. Under the id of the scope it is
+<code>NotDone</code>, and nothing ran.</p>
+<h3 id="settle-a-write-from-java">Settle a write from Java<a class="headerlink" href="#settle-a-write-from-java" title="Permanent link">&para;</a></h3>
+<p><code>StoredRuns</code> is for the person or the job that looks after open writes. It takes any execution store and lists the writes of
+agents and durable steps too:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/SettleAWriteJavaTest.java#settle -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">annSettlesARefundWhoseAnswerWasLost</span><span class="p">()</span><span class="w"> </span><span class="kd">throws</span><span class="w"> </span><span class="n">Exception</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="n">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">RecordedWrites</span><span class="p">(</span><span class="n">store</span><span class="p">);</span>
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="n">runs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">StoredRuns</span><span class="p">(</span><span class="n">store</span><span class="p">);</span>
+<span class="w">    </span><span class="n">writes</span><span class="p">.</span><span class="na">write</span><span class="p">(</span><span class="s">"refund-42"</span><span class="p">,</span><span class="w"> </span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="s">"1900 cents"</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">IOException</span><span class="p">(</span><span class="s">"Connection reset"</span><span class="p">);</span><span class="w"> </span><span class="p">});</span>
+
+<span class="w">    </span><span class="n">OpenWrite</span><span class="w"> </span><span class="kd">open</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runs</span><span class="p">.</span><span class="na">openWrites</span><span class="p">().</span><span class="na">get</span><span class="p">(</span><span class="mi">0</span><span class="p">);</span><span class="w"> </span><span class="c1">// the oldest; its key is what to ask the bank by</span>
+<span class="w">    </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"refund-42:refund@1"</span><span class="p">,</span><span class="w"> </span><span class="kd">open</span><span class="p">.</span><span class="na">getUnknown</span><span class="p">().</span><span class="na">getKey</span><span class="p">());</span>
+<span class="w">    </span><span class="n">runs</span><span class="p">.</span><span class="na">reconcileCompleted</span><span class="p">(</span><span class="kd">open</span><span class="p">.</span><span class="na">getRunId</span><span class="p">(),</span><span class="w"> </span><span class="kd">open</span><span class="p">.</span><span class="na">getStep</span><span class="p">(),</span><span class="w"> </span><span class="s">"receipt 7"</span><span class="p">,</span><span class="w"> </span><span class="s">"ann"</span><span class="p">,</span><span class="w"> </span><span class="s">"On the bank's list of today."</span><span class="p">);</span>
+
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="n">again</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">writes</span><span class="p">.</span><span class="na">write</span><span class="p">(</span><span class="s">"refund-42"</span><span class="p">,</span><span class="w"> </span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="s">"1900 cents"</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"a second refund"</span><span class="p">);</span><span class="w"> </span><span class="c1">// does not run</span>
+<span class="w">    </span><span class="n">assertEquals</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Done</span><span class="o">&lt;&gt;</span><span class="p">(</span><span class="s">"receipt 7"</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span><span class="w"> </span><span class="n">again</span><span class="p">);</span>
+<span class="w">    </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"ann"</span><span class="p">,</span><span class="w"> </span><span class="n">runs</span><span class="p">.</span><span class="na">settledBy</span><span class="p">(</span><span class="s">"refund-42"</span><span class="p">,</span><span class="w"> </span><span class="kd">open</span><span class="p">.</span><span class="na">getStep</span><span class="p">()).</span><span class="na">getBy</span><span class="p">());</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Each open write has its run, step and tool, and <code>getUnknown()</code> has the key, why the outcome is not known and since when. When the
+write did not happen, call <code>runs.reconcileFailed(runId, step, reason, by, note)</code>: the next call then makes it again. The note may
+be null. A page that gets the ids back from a form makes the step with <code>new StepKey("refund", 1)</code>.</p>
+<p>The first answer stands. Another one is refused, and the exception says why:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/SettleAWriteJavaTest.java#refused -->
+<div class="highlight"><pre><span></span><code><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">runs</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="s">"refund-42"</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="s">"The bank has no such refund."</span><span class="p">,</span><span class="w"> </span><span class="s">"bob"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">);</span>
+<span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">ExecutionConflictException</span><span class="w"> </span><span class="n">refused</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">said</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">refused</span><span class="p">.</span><span class="na">getReason</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">", settled by "</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">runs</span><span class="p">.</span><span class="na">settledBy</span><span class="p">(</span><span class="s">"refund-42"</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">).</span><span class="na">getBy</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>For an operator's page, <code>runs.listRuns(50)</code> lists the runs, <code>runs.loadRun(runId)</code> returns one with its steps, and
+<code>runs.runRecord(runId)</code> tells as JSON text what happened in it and what to do next. When the database fails, these calls throw
+its <code>SQLException</code> or Kait's KAIT-E143 without declaring it, so catch <code>Exception</code> for that.</p>
+<p>The answer you record is a string, as <code>RecordedWrites</code> and tools have it. Settle a durable step of Kotlin code that returns
+another type from Kotlin.</p>
+<h2 id="search-it-for-a-history-that-writes-twice">Search it for a history that writes twice<a class="headerlink" href="#search-it-for-a-history-that-writes-twice" title="Permanent link">&para;</a></h2>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#verify -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">`no refund is made twice`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">verifyWrites</span><span class="p">(</span>
+<span class="w">        </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">RefundDesk</span><span class="p">(</span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">payments</span><span class="p">(</span><span class="n">system</span><span class="p">))</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">keyLifetime</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">24.</span><span class="n">hours</span><span class="p">,</span><span class="w"> </span><span class="c1">// how long the bank drops a repeated key</span>
+<span class="w">    </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"refund"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="s">"42"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1900</span><span class="p">).</span><span class="na">orThrow</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"the same request again"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="s">"42"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1900</span><span class="p">).</span><span class="na">orThrow</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">recover</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">desk</span><span class="p">.</span><span class="na">recover</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="n">Refund</span><span class="p">(</span><span class="s">"42"</span><span class="p">,</span><span class="w"> </span><span class="m">1900</span><span class="p">))).</span><span class="na">forEach</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">error</span><span class="p">(</span><span class="s">"not known: </span><span class="si">${</span><span class="nb">it</span><span class="p">.</span><span class="na">why</span><span class="si">}</span><span class="s">"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">WriteOutcome</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">.</span><span class="na">orThrow</span><span class="p">():</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="k">this</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Done</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">value</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">NotDone</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">error</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span>
+<span class="w">    </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Unknown</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">error</span><span class="p">(</span><span class="s">"not known: </span><span class="si">$</span><span class="n">why</span><span class="s">"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><a href="../verify/"><code>verifyWrites</code></a> stops the application before and after each stored change, loses answers and repeats requests. A
+<code>find</code> that answers wrongly is one of the mistakes it finds. An outcome that is not known has to be reported, so the test
+throws on it.</p>
+<p>For a <a href="#a-change-in-your-own-database">change in your own database</a> pass the application the data source that
+<code>system.database</code> returns. It counts a row when its transaction commits, so one that is rolled back is no write, and the
+search stops the process, breaks the connection and loses the answer at that commit:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#verify-own -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">`no credit is written twice`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runBlocking</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">file</span><span class="p">:</span><span class="w"> </span><span class="n">DataSource</span>
+<span class="w">    </span><span class="n">verifyWrites</span><span class="p">(</span>
+<span class="w">        </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()</span>
+<span class="w">            </span><span class="n">JdbcExecutionStore</span><span class="p">(</span><span class="n">file</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">,</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">).</span><span class="na">also</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">createSchema</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">counted</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">system</span><span class="p">.</span><span class="na">database</span><span class="p">(</span><span class="n">file</span><span class="p">,</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"SELECT order_id FROM credits"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">Credits</span><span class="p">(</span><span class="n">counted</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcExecutionStore</span><span class="p">(</span><span class="n">counted</span><span class="p">,</span><span class="w"> </span><span class="n">JdbcDialect</span><span class="p">.</span><span class="na">Sqlite</span><span class="p">,</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">))</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">    </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"credit"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">check</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">credit</span><span class="p">(</span><span class="s">"42"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1900</span><span class="p">)</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Done</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"the same request again"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">check</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">credit</span><span class="p">(</span><span class="s">"42"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1900</span><span class="p">)</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">WriteOutcome</span><span class="p">.</span><span class="na">Done</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../approval/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Approval by a person">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Approval by a person
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../structured-output/" class="md-footer__link md-footer__link--next" aria-label="Next: Structured output">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Structured output
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.4.0-alpha.1, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

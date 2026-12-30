@@ -1,9 +1,13 @@
 # Ktor
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-ktor` serves an agent over HTTP: one route that answers with JSON and one that streams server-sent events.
-Every Kotlin snippet on this page compiles in the repository's build.
+Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it
+do not. A later program may repeat them, so that it can be copied alone.
+
+> **Note:** These two routes store no run. For a run that another instance can resume or stop, use the `kaitTurns` routes
+> ([Runs that are stored](#runs-that-are-stored)).
 
 ## Dependencies
 
@@ -11,8 +15,8 @@ The snippets on this page use the Ktor CIO engine and, for the authenticated one
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-ktor:0.3.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-ktor:0.4.0-alpha.1")
     implementation("io.ktor:ktor-server-cio:3.6.3")
     implementation("io.ktor:ktor-server-auth:3.6.3")
 }
@@ -109,7 +113,7 @@ fun main() {
 }
 ```
 
-[`examples/ktor-chat`](https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/ktor-chat) is a complete app with Basic authentication and a tool.
+[`examples/ktor-chat`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/ktor-chat) is a complete app with Basic authentication and a tool.
 
 ## The two routes
 
@@ -147,6 +151,96 @@ waiting. To change that, set `heartbeatInterval` in `install(Kait)`, or set it t
 Client disconnect cancels the model call and asks running tools to stop. A handler that blocks, or a request it already
 sent, can still take effect.
 
+## Runs that are stored
+
+A run that `kaitAgent` serves lives in the request. It is not in the execution store, also when the agent has one, so
+nobody can resume it after a crash or stop it from another instance. The experimental `kaitTurns` routes store each run:
+
+| Routes | Stored |
+|---|---|
+| `kaitAgent`: `POST /chat`, `POST /chat/stream` | No run. The conversation is saved when the agent has a `checkpointer`. |
+| [`kaitStructuredOutput`](#one-typed-value) | No run. The conversation as above. |
+| [`kaitRuns`](https://ryvn-dev.github.io/kait/events/index.md#the-run-routes) | No run in the execution store. Its events stay in the memory of one process, for observers. |
+| `kaitTurns` | The run, its steps and its approvals, in the agent's `executionStore`. |
+
+Give the agent an `executionStore` ([which one](https://ryvn-dev.github.io/kait/stores/index.md#execution-store)) and register the routes inside your
+`authenticate` block. No tool has to ask for an approval:
+
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.kaitTurns
+import io.ktor.server.routing.Route
+
+fun Route.storedChat(agent: SimpleAgent) {
+    kaitTurns(agent, context = { }, path = "/turns")
+}
+```
+
+The client chooses the `runId`, and these routes serve the run's owner:
+
+| Route | Does |
+|---|---|
+| `POST /turns/{runId}` | starts the run with the chat body; answers JSON |
+| `POST /turns/{runId}/stream` | the same, as server-sent events |
+| `POST /turns/{runId}/resume` | goes on with a stored run, on any instance with the same store; answers JSON |
+| `POST /turns/{runId}/resume/stream` | the same, as server-sent events |
+| `POST /turns/{runId}/stop` | [asks the run to stop](https://ryvn-dev.github.io/kait/durable-steps/index.md#stopping-a-run), whichever instance runs it |
+
+- On a store with run leases, such as the two of Kait, a resume of a run that an instance is at work on gets 409
+  `turn_running`, and one whose instance is gone goes on once its lease of 30 seconds ended
+  ([Recovering turns](https://ryvn-dev.github.io/kait/durable-steps/index.md#recovering-turns)). Of a run without a lease, such as one that Kait 0.3 or
+  earlier started, the store does not tell a dead instance from a slow one: resume it only when you know that the
+  instance is gone ([Runs and versions](https://ryvn-dev.github.io/kait/stores/index.md#runs-and-versions)).
+- A job of yours that resumes runs without a request needs the store's run id and the owner. Keep the principal and the
+  client's `runId` in your own records: `turnRunIdFor(principalId, runId)` and `turnOwnerFor(principalId)` give both for
+  `agent.resume`. With `tenantOf` set, they are `runIdFor(principalId, runId, tenant)` and
+  `turnOwnerFor(principalId, tenant)`. The whole job is in
+  [Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md).
+
+### When a client asks twice
+
+A client that lost the answer, to a timeout or a dropped connection, sends its request again. Pass the agent's own store
+as `idempotencyKeys`. That request then starts no second turn: it gets the first answer, or a 409 when the turn is still at
+work or its answer was not kept ([limitations](https://ryvn-dev.github.io/kait/limitations/index.md)):
+
+```kotlin
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.kaitTurns
+import io.ktor.server.routing.Route
+
+fun Route.chatOnce(agent: SimpleAgent, store: ExecutionStore) {
+    kaitTurns(agent, context = { }, idempotencyKeys = store)
+}
+```
+
+The client makes one random key for each new request, and sends the same key when it sends that request again:
+
+```http
+POST /turns/run-1
+Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"
+Content-Type: application/json
+
+{"message": "Book the room"}
+```
+
+- While the first request is still at work, the second gets 409 `turn_running` with a `Retry-After` header. Wait that long
+  and send it again.
+- A key sent with another message, `conversationId` or run id gets 422 `idempotency_key_reused` (`KAIT-E290`).
+- Keys belong to the principal, and to the tenant with `tenantOf`. Two users with the same key do not meet.
+- The key's record and the answer are finished runs in your store, the key as a hash and the answer as text. They go when
+  you [delete finished runs](https://ryvn-dev.github.io/kait/stores/index.md#deleting-finished-runs), and the key is new again after that.
+- Without `idempotencyKeys` the header is ignored. `kaitAgent` does not read it either.
+
+Every answer to a repeated request is in [Ktor error mapping](https://ryvn-dev.github.io/kait/ktor-errors/index.md#a-start-request-sent-again).
+
+The routes for approvals, the answers and who may call what are in
+[Approval turns over HTTP](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor), and the failures in
+[Ktor error mapping](https://ryvn-dev.github.io/kait/ktor-errors/index.md#turn-routes).
+
 ## Conversation ids are not identity
 
 The conversation id that history is stored under is derived from the authenticated principal, never from the request
@@ -183,19 +277,25 @@ types:
 - 401: `unauthorized`
 - 403: `tool_denied`
 - 409: `unknown_outcome` and `conversation_version_conflict`. Both are not retryable: a write may already have happened,
-  or another turn was saved first, so reconcile or reload before sending again.
-- 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`
+  or another turn was saved first, so reconcile or reload before sending again. For a write, `why` and `since` of the
+  body say [what is known of it](https://ryvn-dev.github.io/kait/ktor-errors/index.md#the-why-and-since-fields).
+- 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`. A token budget over
+  every run of a key that is used up is `limit_exceeded`, not `budget_exceeded`
+  ([Limits and budgets](https://ryvn-dev.github.io/kait/ktor-errors/index.md#limits-and-budgets)).
 - 429: `rate_limited`
 - 500: `tool_error`, `checkpoint_failed`, `configuration_error`, `kait_error`, `internal_error`
 - 502: `provider_error`, `structured_output`
 - 504: `timeout`, `tool_timeout`
 
-The experimental run routes add `execution_conflict`, `run_conflict` and `run_cancelled` (409), `event_gap` (410),
-`not_found` (404) and `run_capacity` (503, retryable). The full table, with which types are retryable, is in
+The experimental run routes ([`kaitTurns`](#runs-that-are-stored) and [`kaitRuns`](https://ryvn-dev.github.io/kait/events/index.md#the-run-routes)) add
+`execution_conflict`, `run_conflict` and `run_cancelled` (409), `event_gap` (410), `not_found` (404) and `run_capacity`
+(503, retryable). The full table, with which types are retryable, is in
 [Ktor error mapping](https://ryvn-dev.github.io/kait/ktor-errors/index.md). On the built-in routes, once a write tool ran in the request, no failure is
 marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
 
-A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. Once a run exists, the body names it
+A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `turn_running`,
+for a turn at work in another request, and a 409 `step_running`, for a write in the way, when the route knows how long
+the wait can be ([`StepRunning`](https://ryvn-dev.github.io/kait/ktor-errors/index.md#steprunning)). Once a run exists, the body names it
 in `runId`. On the stream route every run failure, even one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`.
 
@@ -215,7 +315,7 @@ You can test a route without a server, a network or an API key, with Ktor's test
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
     testImplementation("io.ktor:ktor-server-test-host:3.6.3")
     testImplementation(kotlin("test"))
 }

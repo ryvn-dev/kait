@@ -1,6 +1,6 @@
 # Guarantees
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Kait's own runtime keeps these; each entry below has the exact terms.
 
@@ -104,18 +104,18 @@ retry is admitted again and passes every restriction again first); a
 denied, hidden, truncated or malformed call never runs.
 
 **Enforcement boundary.** `kait-core`,
-[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `execute()` refuses a call the request did not offer or that came
 from a truncated reply, and a handler called before the gate, twice or
 after the call finished (KAIT-E120);
-[`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
+[`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
 `enforcePolicyGate()` runs the tool's admission and then each
 restriction through `restrictionDenial()`, and a restriction that
 throws denies the call;
-[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
+[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` admits each retry again and asks every
 restriction again before it. `kait-api`,
-[`Tools.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt):
+[`Tools.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt):
 `admit()` answers `Denied`, `Admitted` or `NeedsApproval`, and
 `execute()` of an admission runs the handler once (KAIT-E134).
 
@@ -144,12 +144,12 @@ says, and `invoke` and `stream` refuse the whole model step before any
 of its tools runs.
 
 **Enforcement boundary.** `kait-core`,
-[`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
+[`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt):
 `approvalNeededError()` and `admitWith()`, which admits a
 `NeedsApproval` only with an approval the runtime loaded from its
 execution store, or for a call of a turn that keeps it as one
 `onlyWhen` needed no person for. `kait-api`,
-[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt): the
+[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt): the
 protected `admitApproved()` and `admitUnasked()` are the only ways to
 turn a `NeedsApproval` into a runnable admission.
 
@@ -175,16 +175,16 @@ person. A condition with `because` is asked again on a resume, as the
 next entry says, and only adds a person.
 
 **Enforcement boundary.** `kait-core`,
-[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `unasked()` asks the condition, and `execute()` reads only the kept
 answers;
-[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the tools checkpoint keeps them in the turn's saved state, which
 `save()` writes with a compare-and-set on the run's version;
-[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
+[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireSameTools()` refuses a call that needed no person under an
 agent whose tool has no condition (KAIT-E221). `kait-api`,
-[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt):
+[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt):
 `admitUnasked()` refuses a tool without a condition.
 
 **Verification boundary.** `ConditionalApprovalTest`.
@@ -210,10 +210,10 @@ asks the condition again for the calls it let through; its answer can
 add a person and never removes one.
 
 **Enforcement boundary.** `kait-core`,
-[`EarlierCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EarlierCalls.kt):
+[`EarlierCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EarlierCalls.kt):
 `before()` reads the calls from the turn's step records, approvals and
 messages;
-[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `unasked()` asks the condition in call order before any tool of the
 step runs, and `stillUnasked()` asks it again on a resume. The save
 that enters the step and the start of each write are a compare-and-set
@@ -244,13 +244,13 @@ enters a step holds each of its calls in the tool call limits that count
 it, before the first of them runs.
 
 **Enforcement boundary.** `kait-core`,
-[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 `save()` writes the counts with the turn's state, with a
 compare-and-set on the run's version;
-[`TurnLimits.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnLimits.kt):
+[`TurnLimits.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnLimits.kt):
 `counts()` gives each save what is used and what the calls without a
 result hold, and `countReached()` adds the calls a crash left recorded;
-[`ModelCaller.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
+[`ModelCaller.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
 `callModel()` counts an attempt before it is sent, and `chargeFailed()`
 charges what a failed one is known to have used.
 
@@ -277,13 +277,13 @@ it back, once, whoever records it. A call without a recorded end keeps
 its amount held.
 
 **Enforcement boundary.** `kait-store-jdbc`,
-[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
 `hold()` adds the amount where it fits, in the transaction that inserts
 the started step, and `settle()` ends it in the transaction of the
 step's end; `kait-core`,
-[`StoredLimits.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoredLimits.kt):
+[`StoredLimits.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoredLimits.kt):
 `asIntent()` writes what the call counts into the step's intent, and
-[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
+[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
 holds and settles it under the store's lock.
 
 **Verification boundary.** `StoredLimitTest`, `SqliteStoredLimitTest`,
@@ -309,13 +309,13 @@ always has a rule; `callAfterApproval` without one accepts any decider
 but the requesting principal.
 
 **Enforcement boundary.** `kait-core`,
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `decide()` reads the approval and asks for a new one when the binding
 differs, `start()` checks the approval again at the store's time and
 the approver rule through `accepts()`, then records the step's start
 from the version it loaded, where the tool's handler is called, after
 every `wrapToolCall` middleware. `kait-api`,
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `permits()` compares the whole binding and the expiry, `decideApproval()`
 asks the approver rule before it decides, and `startStep()` is a
 compare-and-set on the run's version.
@@ -334,12 +334,11 @@ comes from the application, and so does the rule: one that accepts
 everyone lets the requester approve. A decision recorded with the
 store's `decideApproval` without a rule is checked only when the call
 starts. An approval that expires in the moment between the last check of
-its expiry and the start of the step: `start()` reads the store's time,
-asks the approver rule and then starts the step in a second store call,
-which does not look at the expiry, so the call still runs. Closing that
-window is planned. A step the model calls again with the same
-arguments under a new call is a new operation and needs its own
-approval. A tool's own transient retries of the one approved call run
+its expiry and the start of the step: `start()` asks the approver rule,
+reads the store's time and then starts the step in a second store call,
+which does not look at the expiry, so the call still runs. A step the
+model calls again with the same arguments under a new call is a new
+operation and needs its own approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.
 
 ### An approval with changed arguments permits only those arguments
@@ -355,17 +354,17 @@ approval was requested for; and a resume after the changed call
 started runs neither it nor the model's call.
 
 **Enforcement boundary.** `kait-core`,
-[`TurnApprovals.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
+[`TurnApprovals.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
 `decide()` refuses a tool not declared editable and arguments that do
 not decode (`requireEditable()`);
-[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `approvalCall()` runs the changed call;
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `decide()` refuses an edit for a tool no longer editable or one whose
 derived binding differs. `kait-api`,
-[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt):
+[`Agent.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt):
 `Agent.inputError()` decodes the changed arguments;
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `ApprovalRecord.permits()` compares `approvedBinding`, the requested
 binding with the changed arguments' hash. The stores'
 `approveWithArguments()` record the arguments with the decision in one
@@ -398,11 +397,11 @@ resume moved meanwhile is left, and each turn is finished once
 however many processes sweep. A finished turn never starts a write.
 
 **Enforcement boundary.** `kait-core`,
-[`ExpiredTurns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt):
+[`ExpiredTurns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt):
 `finishExpiredTurns()` and `finishIfExpired()`, which read candidates
 from the store's approval listing and save the run finished at the
 version they loaded. `kait-api`,
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `listApprovals()` and `saveRun()`, a compare-and-set on the run's
 version; the stores refuse every later step start, approval and
 decision on a finished run (`RunFinished`).
@@ -434,14 +433,14 @@ before the approver rule is asked, and a decision posted with it
 decides only the approval it names.
 
 **Enforcement boundary.** `kait-core`,
-[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt):
+[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt):
 `newReference()`, `approvalReference()`, `approvalByReference()`.
 `kait-store-jdbc`,
-[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
 `newReference()`, `requestApproval()` and `migrateSchema()`, which
 write it under a unique index, and `approvalByReference()`.
 `kait-ktor`,
-[`KaitTurnRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
+[`KaitTurnRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
 `approvalOf()`, which resolves it and checks the tenant.
 
 **Verification boundary.** `ExecutionStoreContract` (in-memory, SQLite
@@ -467,11 +466,11 @@ the same operation id, and so never share the idempotency key a
 exception: they use the ids of the scope that opened them.
 
 **Enforcement boundary.** `kait-core`,
-[`OperationId.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
+[`OperationId.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
 `OperationId` joins fields with `:` and `@`, and `part()` writes `%`,
 `:` and `@` inside every run id, step id and call id as `%25`, `%3A`
 and `%40`.
-[`OperationId.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
+[`OperationId.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt):
 `operationIdFor()` is the one place a loop call gets its id.
 
 **Verification boundary.** `OperationIdEncodingTest`,
@@ -495,19 +494,19 @@ resumed run in any process on the same store reads that result back and
 never runs the write again.
 
 **Enforcement boundary.** `kait-core`,
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`recordedWrite()` and `settle()` read a step's record before anything
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`turnWrite()` and `settle()` read a step's record before anything
 runs, and `replay()` returns it.
-[`LoopRunScope.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `durableStep()` does the same for a block, and `loadOrCreate()`
 answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with `RunNotFound` instead of creating it again
 without its step records.
-[`TurnSteps.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnSteps.kt):
+[`TurnSteps.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnSteps.kt):
 `TurnSteps.run()`, which `turnStep` calls, finds the run of its turn by
 an id made of the scope's run id, the step's id and its version, so a
 later entry goes on with that turn and its recorded writes. `kait-api`,
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that already has a record.
 
 **Verification boundary.** `TurnApprovalTest`, `DurableStepTest`,
@@ -553,36 +552,45 @@ durable step with no recorded end, stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
 retry or second process runs it. A store failure while the start is
 recorded counts the same way: unless the store refused the start, the
-write is `Unknown`, although its handler never ran.
+write is `Unknown`, although its handler never ran. A turn of `start`,
+`resume` or `streamTurn` also does not send a new call of a write tool
+while an earlier request for it is open: one of an earlier model step
+of the same run with the same arguments or the same key of the tool's
+own key function, or one of another run that is not finished with the
+same such key. The model reads that the earlier request is being
+checked.
 
 **Enforcement boundary.** `kait-core`,
-[`Settlement.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt):
+[`Settlement.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt):
 `settle()` and `handlerThrewOutcome()` decide when a write's failure is
 unknown.
-[`ToolOperation.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
+[`ToolOperation.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
 `transition()` has no move out of `Unknown`.
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `startedConflict()` answers a started step with no end.
-[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
+[`UnsettledRequests.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/UnsettledRequests.kt):
+`unsettledRequest()` looks for an open earlier request right before a
+turn records the start of a write.
+[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports,
 and once a middleware left the handler running.
-[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `leftRunning()` ends a call whose middleware left its handler running,
 `store()` stores a call's end, in its step before the run's record, and
 `finish()` tells everyone only after that.
-[`EffectWatch.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
+[`EffectWatch.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
 `EffectWatch` sees the writes and durable steps that run inside a
 handler or a block.
-[`LoopRunScope.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `blockFailed()` records a block's failure only when `definiteFailure()`
 finds an exception that says nothing took effect, and `leftStarted()`
 reads back an inner step whose start failed.
-[`StoreRecording.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt):
+[`StoreRecording.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt):
 `recordOutcome()` repeats the record of an outcome, never the work,
 when the store throws `StoreConnectionException`, and says so when no
 try got through.
 `kait-api`,
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that was already started.
 
 **Verification boundary.** `UnknownWriteOutcomeTest`,
@@ -592,7 +600,11 @@ try got through.
 `StoreChangeOnceTest`, `LeftBehindWriteTest`,
 `WriteThatRunsAnAgentTest`, `InnerStepLeftStartedTest`,
 `CancelledBeforeRecordTest`, `ListenerCutOffToolTest`,
-`SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
+`SqliteConnectionLossTest`, `PostgresConnectionLossTest`,
+`InMemoryRecordedWritesTest`, `SqliteRecordedWritesTest`,
+`PostgresRecordedWritesTest`, `RepeatAfterUnknownTest`,
+`McpRepeatAfterUnknownTest`, `SqliteRepeatAfterUnknownTest`,
+`PostgresRepeatAfterUnknownTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.
@@ -605,8 +617,13 @@ key is what keeps that safe, if the system it calls drops a repeated
 one. A `durableStep` given `ToolRetryPolicy.Transient` runs its block
 again in the same way, inside one recorded start, and the block's own
 key is what keeps that safe. The model calling the tool again is a
-new operation. Reconciling an unknown outcome is the application's. A
-write of a run scope outside any step whose lost end is reported
+new operation, and it is sent beside an open one in `invoke` and
+`stream`, when a person approved it, when two turns start the same
+write at the same moment, when one reply holds the same call twice,
+under `WriteRepeat.NewWrite` with other arguments or in another run, and
+in another run when the store does not find runs by a key (KAIT-E245).
+Reconciling an unknown outcome is the application's. A write of a run
+scope outside any step whose lost end is reported
 `Completed` ([limitations](https://ryvn-dev.github.io/kait/limitations/index.md#tools-and-concurrency)). A
 call after approval whose start the store took before it refused the
 run's status ends `Failed`, though its step stays started and is not run
@@ -632,15 +649,15 @@ The exception's `startedHere` is true then, and its `leaseUntil` is the
 end of that lease.
 
 **Enforcement boundary.** `kait-core`,
-[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 `settledEnd()` reads the run's started steps before its history is saved
 or an `afterAgent` hook is told how it ended, and `finish()` is the only
 save that finishes a turn: a compare-and-set from the version this
 process last saw, refused once another process changed the run;
-[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
+[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireEarlierStepsEnded()` reads the steps before a resume goes on,
 and `withRecordedEnds()` gives the model the recorded end of a write;
-[`FinishRun.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt):
+[`FinishRun.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt):
 `finishRun()` refuses a run with a started step.
 
 **Verification boundary.** `UnsettledTurnTest`, `TurnStoreFailureTest`,
@@ -665,18 +682,18 @@ find a call ready to run, at most one records its start and runs it;
 the other gets a conflict or the recorded result.
 
 **Enforcement boundary.** `kait-api`,
-[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
+[`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` succeeds only from the run's current version.
 `kait-core`,
-[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
+[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
 and `kait-store-jdbc`,
-[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
 `startStep()` implements that compare-and-set, and the in-memory
 `saveRun()` takes versions from one counter of the whole store, so a
 run created again under an evicted run's id never matches a version
 the evicted run had.
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`start()` and `recordedWrite()` record the start before the handler
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`start()` and `turnWrite()` record the start before the handler
 runs.
 
 **Verification boundary.** `ApprovalCallTest`, `TurnApprovalTest`,
@@ -693,8 +710,10 @@ the compare-and-set; `ExecutionStoreContract` is the test kit for it.
 Writes of `invoke` and `stream`, which are not recorded. The JDBC
 execution store numbers a run whose rows were deleted with SQL from 1
 again, so a writer still holding a version of the deleted run can
-match the new one (`JdbcExecutionStoreContract` pins this as current
-behaviour); delete runs only when no process holds them.
+match the new one when that is not leased (`JdbcExecutionStoreContract`
+pins this as current behaviour); a change of a leased run, as every new
+turn on this store is, also needs its live lease. Delete runs only when
+no process holds them.
 
 ### A leased run's started step is never entered again
 
@@ -703,14 +722,14 @@ and no worker enters the block of a durable step that an earlier
 lease left started.
 
 **Enforcement boundary.** `kait-core`,
-[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt),
+[`InMemoryExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt),
 and `kait-store-jdbc`,
-[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+[`JdbcExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
 `withRunLease()` grants a lease only while no other is live and
 numbers it one higher, every change to a leased run checks the lease
 before anything else, a step records the number of the lease it was
 started under, and `startStep()` refuses a step that is already there.
-[`LoopRunScope.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `durableStep()` checks the lease after it records the start and before
 it enters the block or returns a recorded result, and `runStarted()`
 records no failure once the lease is lost.
@@ -721,7 +740,7 @@ records no failure once the lease is lost.
 
 **Evidence level.** Tested; rests on: store compare-and-set, store
 clock. The design is also checked with TLC within
-stated bounds ([Verification](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md)).
+stated bounds ([Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md)).
 
 **Outside the guarantee.** Runs created outside any lease, which keep
 the behaviour above. An effect a block sent before its lease ended may
@@ -744,8 +763,8 @@ would end over the call
 ([above](#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome)).
 
 **Enforcement boundary.** `kait-core`,
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`start()` and `recordedWrite()` write `owner` and `leaseUntil` into
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+`start()` and `turnWrite()` write `owner` and `leaseUntil` into
 the step's intent, `leaseFrom()` refuses to call the handler when the
 lease is already over, and `startedConflict()` tells `StepRunning`
 from `StepOutcomeUnknown`.
@@ -759,9 +778,11 @@ clock.
 
 **Outside the guarantee.** The lease bounds the owner, not the call it
 sent, which may still be in flight when `StepOutcomeUnknown` is
-thrown. The runtime enforces the lease, not the
-store: a reconciler that writes a step record by hand can end a step
-its live owner is still running. A step started by 0.1.0-alpha.1 has
+thrown. The runtime enforces the lease. The store checks one thing, and
+only in a leased run: it refuses to record the call as failed from a
+later lease before this one ended. In any other run a reconciler that
+writes a step record by hand can end a step its live owner is still
+running. A step started by 0.1.0-alpha.1 has
 no lease and is unknown at once.
 
 ### The lease is the handler's deadline
@@ -773,14 +794,14 @@ call `Unknown` whatever it then returns or throws, never `Completed`,
 never `Failed` and never retried.
 
 **Enforcement boundary.** `kait-core`,
-[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
+[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `withinLease()` bounds the handler by the lease read when the call
 started and, after the handler returned or threw, answers unknown when
 the lease end has passed on this process's monotonic time or the
 lease's deadline cut the handler off;
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `leaseFrom()` marks that end before it reads the store's time; and
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `approvalLease()` gives the default lease (the run timeout plus 30
 seconds, 10 minutes and 30 seconds without one).
 
@@ -809,25 +830,25 @@ returned that way keeps its outcome, `Completed`, in the run's record and
 its step.
 
 **Enforcement boundary.** `kait-core`,
-[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+[`ToolPipeline.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `execute()` checks for a cancellation before a call and again before
 its handler;
-[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
+[`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` before a retry;
-[`ModelCaller.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
+[`ModelCaller.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
 `callModel()` before each provider attempt;
-[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+[`TurnTools.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `unasked()` and `stillUnasked()` before each rule, and `explained()`
 before each `because`;
-[`RunLoop.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunLoop.kt):
+[`RunLoop.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunLoop.kt):
 `runLoop()` before each step, each hook and the save of the answer;
-[`RunScopes.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt):
+[`RunScopes.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt):
 `scopeRun()` and `scopeModelCall()` before each hook and the scope's
 block;
-[`ReadSteps.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ReadSteps.kt):
+[`ReadSteps.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ReadSteps.kt):
 `requireOpen()` before the block of a read step and each repeat.
 `kait-api`,
-[`Ports.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt): the
+[`Ports.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt): the
 ports of `asUnmanagedPort` before a handler or a model request.
 
 **Verification boundary.** `BlockingCancelTest`,
@@ -857,9 +878,9 @@ arguments. Any other call gets `ApprovalBindingMismatch`, no result,
 and the tool does not run.
 
 **Enforcement boundary.** `kait-core`,
-[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
+[`ApprovalCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `requireBinding()` runs before `replay()`, `recorded()` compares a
-turn's call with the binding kept at the pause, and `recordedWrite()`
+turn's call with the binding kept at the pause, and `turnWrite()`
 compares the tool and arguments hash of a turn's plain write.
 
 **Verification boundary.** `ApprovalReplayBindingTest`,
@@ -890,14 +911,14 @@ are checked for the calls that have not started: a call with a result
 or a step record is read back as recorded.
 
 **Enforcement boundary.** `kait-core`,
-[`TurnApprovals.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
+[`TurnApprovals.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
 `ownedRun()` answers another owner as a missing run (`RunNotFound`);
-[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
+[`TurnChecks.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireSameTools()` and `requireSameHistory()` refuse a changed setup
 (KAIT-E221) or a moved conversation (KAIT-E124), and
 `requireSettledBindings()` refuses a changed binding
 (`ApprovalBindingMismatch`);
-[`TurnCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt):
+[`TurnCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt):
 `resumeTurn()` runs all of them first.
 
 **Verification boundary.** `TurnOwnerTest`, `TurnChangedAgentTest`,
@@ -940,14 +961,14 @@ lease on any run above the child ended cannot settle the child, and an
 approval of the child is decided once, through the root run.
 
 **Enforcement boundary.** `kait-core`,
-[`ChildRuns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt):
+[`ChildRuns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt):
 `childRunId()` derives the child's id from the parent's run, step and
 call, and `hasUnstartedWork()` says whether the gate is asked again;
-[`ChildCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
+[`ChildCalls.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
 `ChildAncestry` checks the lease of every run above before the child
 saves its state, sends a model request or starts a tool's handler, and
 `giveUp()` and `finishBelow()` finish the runs a refused call leaves;
-[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+[`Turns.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the parent's state keeps the link, and the child's finished state keeps
 its answer. Both states are saved with the store's compare-and-set,
 and a lease is live or ended by the store's time.
@@ -957,7 +978,7 @@ and a lease is live or ended by the store's time.
 `RevokedDelegationTest`, `EndedDelegationTest`,
 `ChildUnsettledWritesTest`, and over SQLite and
 PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
-([ChildRun.tla](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/tla/ChildRun.tla)) checked within
+([ChildRun.tla](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/tla/ChildRun.tla)) checked within
 stated bounds; the model is not tied to this code.
 
 **Evidence level.** Tested; rests on: store compare-and-set, store
@@ -984,14 +1005,14 @@ its status, type and code, says a write already ran, and has
 `retryable: false`.
 
 **Enforcement boundary.** `kait-api`,
-[`Ports.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt):
+[`Ports.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt):
 `WriteCallRecorder` is told each time a write's handler is about to
 run;
-[`RunRegistry.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt):
+[`RunRegistry.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt):
 each registered run records its writes and tells them to the
 `WriteCallRecorder` of an observer before that observer gets the
 run's failure. `kait-ktor`,
-[`KaitRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt):
+[`KaitRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt):
 `WritesInRequest` installs one per request and `kaitHttpError()` with
 `afterWrite` clears `retryable` and adds the note.
 
@@ -1016,10 +1037,10 @@ run then exists, and every failure that finished the turn; a failure
 that kept the turn says to resume it.
 
 **Enforcement boundary.** `kait-ktor`,
-[`KaitTurnRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
+[`KaitTurnRoutes.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
 `turnHttpError()` with the `afterWrite` that a `WritesInRequest` of
 the request reports, and the start route's `onStart`. `kait-api`,
-[`FailureRules.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/FailureRules.kt):
+[`FailureRules.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/FailureRules.kt):
 `keepsTurn()`, the one rule that the runtime and the routes both ask.
 
 **Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`,
@@ -1044,10 +1065,10 @@ time such a block ends, the caller gets KAIT-E103, whichever limit ended
 first.
 
 **Enforcement boundary.** `kait-core`,
-[`RunDeadline.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt):
+[`RunDeadline.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt):
 `RunTimeout` with `bound()` and `expired()`, and `RunDeadline` with
 `timedOut()` and `nestedRun()`. `kait-api`,
-[`RunScope.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt):
+[`RunScope.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt):
 `withDeadline()` turns only its own expiry into KAIT-E103.
 
 **Verification boundary.** `DeadlineOwnershipTest`, `RunDeadlineTest`,
@@ -1069,7 +1090,7 @@ conversation that was evicted or cleared and then created again gets
 KAIT-E124 instead of overwriting it.
 
 **Enforcement boundary.** `kait-core`,
-[`InMemoryHistory.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt):
+[`InMemoryHistory.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt):
 one counter per store in `put()`, used by `compareAndSet()`.
 
 **Verification boundary.** `InMemoryConversationStoreTest`,
@@ -1089,14 +1110,14 @@ evicted run's versions (`EvictedRunResumeTest`).
 ### JDBC conversation versions survive SQL deletion
 
 **Guarantee.** `JdbcConversationStore` never hands out a version twice
-for one conversation id, also after the conversation's row is deleted
-with SQL: a conversation created again continues from its last version,
+for one conversation id, also after the conversation's row is deleted,
+by `deleteConversation` or with SQL: a conversation created again continues from its last version,
 so a writer holding a version from before the delete gets KAIT-E124
 instead of overwriting the new conversation, and a save that fails or
 is cut before its commit leaves no version behind.
 
 **Enforcement boundary.** `kait-store-jdbc`,
-[`JdbcConversationStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt):
+[`JdbcConversationStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt):
 `allocate()` takes the conversation's row in the high-water table
 (`FOR UPDATE` on PostgreSQL, the write lock on SQLite), compares the
 stored version and raises the row in the transaction of `save()`;
@@ -1128,7 +1149,7 @@ cannot both save: the second gets KAIT-E124, and a save from a
 coroutine that did not load expects no stored conversation.
 
 **Enforcement boundary.** `kait-core`,
-[`ConversationStoreCheckpointer.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt):
+[`ConversationStoreCheckpointer.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt):
 `load()` and `save()` remember the version per writer through
 `writerKey()` and `remember()`, and the store's compare-and-set refuses
 the second save.
@@ -1149,7 +1170,7 @@ came after them, even when a `beforeModel` hook returns copies of the
 messages.
 
 **Enforcement boundary.** `kait-core`,
-[`AfterModelTurn.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt):
+[`AfterModelTurn.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt):
 `positionBefore()` and `visibleAfter()` find where the rejected turn
 goes back in the list the hook returned.
 

@@ -1,11 +1,13 @@
 # Delegating to another agent
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 With `childAgent` (experimental), the model of one agent can hand a task to another agent in one tool call: an agent as
 a tool. The other agent works on the task as a run of its own, with its own instructions, model and tools. Its answer is
 the call's result. A turn that stops half way is resumed with both runs as they were, and a write the child already made
 is not made again.
+
+Each snippet on this page shows the imports that the ones above it do not.
 
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
@@ -115,6 +117,9 @@ A delegation runs in a turn (`start` or `streamTurn`), whose state the execution
 warehouse's provider refuses the API key after the reservation was made. The turn goes on once the key was replaced:
 
 ```kotlin
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.resume
+
 val owner = TurnOwner(principal = customer.id, tenant = "acme") // from your authenticated session
 val turn = try {
     shop().start("Please reserve a lamp.", customer, runId = "order-42", owner = owner)
@@ -125,7 +130,7 @@ val turn = try {
 }
 ```
 
-The runnable program is [`examples/child-agent`](https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/child-agent). It prints:
+The runnable program is [`examples/child-agent`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/child-agent). It prints:
 
 ```text
 stopped: KAIT-E301, status 401; reserved so far: [lamp (reserve:ann:lamp)]
@@ -140,7 +145,7 @@ model requests: 5
 |---|---|
 | The process stopped, the caller cancelled, a time limit ended, or the provider was unavailable, limited the rate or refused the API key (401, 403) | Both runs keep their state. `resume` with the parent's run id finds the same child and goes on from the last recorded point. A 401 or 403 is never retried by itself. |
 | The child had returned, and the parent stopped before it used the answer | `resume` reads the answer from the child's run. The child is not run again. |
-| A write of the child started and its end was not recorded | The write may have happened, so it is never run again. Until it is [reconciled](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) in the child's run, `resume` fails with KAIT-E126: `StepRunning` while that write's lease may be live, and `StepOutcomeUnknown` after. `store.runRecord` of the parent's run names the child's run and that write. |
+| A write of the child started and its end was not recorded | The write may have happened, so Kait does not run it again on its own. Until it is [reconciled](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) in the child's run, `resume` fails with KAIT-E126: `StepRunning` while that write's lease may be live, and `StepOutcomeUnknown` after. `store.runRecord` of the parent's run names the child's run and that write. |
 | The child failed for good, such as a request its provider rejects with 400 | The parent's model reads that the agent failed, with the error code and not the message, and can go on. When write tools of the child took effect, or may have, the text names them, says that the outcome of the task as a whole is unknown, and asks not to give the task again. The delegation's outcome is then `Unknown`, not `Failed`. |
 | A `resume` asked your `allow` or `restrictTools` rules again and they refused, or a middleware answered the call without calling the child | The parent's model reads the refusal or that answer, and the names of the writes of the child that took effect. When there are any, the delegation's outcome is `Unknown`. With `throwOnToolError`, or when a middleware throws before it calls the child, the exception fails the turn instead. The parent's run record then has the call as `Rejected` for a refusal or a call limit, and as `Failed` for any other exception that ends the turn. If in this case the child has such a write, KAIT-E123 is thrown and both runs stay open. Otherwise the child's run and every run below it are finished. Approvals they still waited for can no longer be decided. While the parent's turn is still open, as when the process stopped right after, a decision for one of them gets KAIT-E139 and changes nothing: `resume` without it. Once the turn is finished, it gets KAIT-E126 `RunFinished`. |
 | The end of such a call was recorded, and the parent stopped before its turn was finished | `resume` keeps that end. The parent's model reads it, or with `throwOnToolError` it fails the turn again. For that call, your `allow` and `restrictTools` rules and your `wrapToolCall` middleware are not asked again, and the child is not run. Lifting the refusal does not bring the call back: the task needs a new call, which is a new child run. |

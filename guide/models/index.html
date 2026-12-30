@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -847,6 +874,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1104,6 +1158,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Reasoning effort and other provider options
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pictures-pdf-and-sound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pictures, PDF and sound
       </span>
     </span>
   </a>
@@ -1385,6 +1450,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1529,6 +1621,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1591,6 +1737,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1902,6 +2075,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2759,6 +2959,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pictures-pdf-and-sound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Pictures, PDF and sound
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-provider-tolerates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2848,9 +3059,13 @@
 
 <h1 id="models">Models<a class="headerlink" href="#models" title="Permanent link">&para;</a></h1>
 <p>Kait talks to a model through a provider. The OpenAI provider comes with <code>kait</code> and speaks to OpenAI and to any server
-that speaks the same protocol, such as Ollama. A local Ollama server, with no key:</p>
+that speaks the same protocol, such as Ollama. Each snippet on this page shows the imports that the ones above it do not.
+A local Ollama server, with no key:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#local -->
-<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
 
 <span class="kd">val</span><span class="w"> </span><span class="nv">localAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
@@ -2890,6 +3105,10 @@ this page compiles in the repository's build.</p>
 <td><code>wrapModelCall</code> sees a failure only after the agent's own retries.</td>
 </tr>
 <tr>
+<td><a href="../files/#sending-files-with-a-message">Send a picture, PDF or sound</a></td>
+<td>Pass <code>UserInput(text, files)</code>. <code>openAi(...)</code> sends images, PDF, wav and mp3, and refuses any other type.</td>
+</tr>
+<tr>
 <td><a href="#reasoning-effort-and-other-provider-options">Set a provider option</a></td>
 <td>A top-level <code>extraBody</code> field replaces the whole field Kait sets by default.</td>
 </tr>
@@ -2913,7 +3132,7 @@ servers. It speaks the OpenAI Responses API when you opt in with <code>api = Ope
 <h3 id="the-dependency">The dependency<a class="headerlink" href="#the-dependency" title="Permanent link">&para;</a></h3>
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 <div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.3.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.1"</span><span class="p">)</span>
 <span class="p">}</span>
 </code></pre></div>
 <p>Typed tools and structured output use <code>@Serializable</code> data classes, so apply the Kotlin serialization plugin in your
@@ -3003,6 +3222,11 @@ not leak into core types.</p>
 <p>Each top-level <code>extraBody</code> field replaces the whole field Kait sets by default, such as <code>tool_choice</code>, <code>temperature</code>,
 <code>reasoning</code> or <code>stream_options</code> (whose <code>include_usage</code> reports streamed usage to budgets). <code>model</code>, <code>stream</code> and
 <code>messages</code>/<code>input</code> are always Kait's. <code>tools</code> and the structured-output format are Kait's whenever the request has them.</p>
+<h2 id="pictures-pdf-and-sound">Pictures, PDF and sound<a class="headerlink" href="#pictures-pdf-and-sound" title="Permanent link">&para;</a></h2>
+<p>A message can carry files (experimental): pass a <code>UserInput</code> with an <code>InputFile</code> for each. <code>openAi(...)</code> sends PNG, JPEG,
+GIF and WebP images, PDF, WAV and MP3 inline in either API, in the form that API takes, and refuses any other type with
+<a href="../../errors/#kait-e212">KAIT-E212</a> before anything is sent. Name a model that reads the kind you send.
+<a href="../files/#sending-files-with-a-message">Files</a> has the example, the sizes, and what a later turn sends.</p>
 <h2 id="what-the-provider-tolerates">What the provider tolerates<a class="headerlink" href="#what-the-provider-tolerates" title="Permanent link">&para;</a></h2>
 <p>Beyond the OpenAI shapes, the provider tolerates exactly these variations, each covered by a recorded-response test:</p>
 <ul>
@@ -3033,12 +3257,14 @@ used as it is.</p>
 <p><code>openAi(...)</code> returns an <code>AutoCloseable</code>. When the model is not kept for the life of the process, close it, or wrap it
 in <code>use { }</code>. It closes only a client Kait created.</p>
 <h2 id="check-your-endpoint">Check your endpoint<a class="headerlink" href="#check-your-endpoint" title="Permanent link">&para;</a></h2>
-<p><code>examples/live-test</code> runs invoke, streaming, tool calling, and structured output against a real endpoint. Run it from a
-clone of this repository:</p>
+<p><code>examples/live-test</code> runs invoke, streaming, tool calling, structured output, a picture and a PDF against a real endpoint.
+Run it from a clone of this repository:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">OPENAI_API_KEY</span><span class="o">=</span>...<span class="w"> </span>./gradlew<span class="w"> </span>:examples:live-test:run
 </code></pre></div>
 <p>It reads <code>KAIT_MODEL</code> (default <code>gpt-6-luna</code>), <code>KAIT_API</code> (<code>chat</code> by default, or <code>responses</code>), <code>OPENAI_BASE_URL</code>, and
-<code>HTTPS_PROXY</code> from the environment. The same probe runs against either API.</p>
+<code>HTTPS_PROXY</code> from the environment. The same probe runs against either API. <code>KAIT_LIVE_STEPS=5,6</code> runs only the steps
+with those numbers: 1 to 4 are the calls without a file, 5 is the picture and 6 the PDF. The program ends with a non-zero
+exit code when the answer about a file does not have the expected word or its call fails.</p>
 <p>A failing call names its <code>KAIT-E</code> code. For what each means and what to do, see the <a href="../../errors/">error reference</a>.</p>
 
 
@@ -3122,7 +3348,7 @@ clone of this repository:</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

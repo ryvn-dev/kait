@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -847,6 +874,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1285,6 +1339,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1429,6 +1510,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1491,6 +1626,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1802,6 +1964,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2651,6 +2840,7 @@
 a tool. The other agent works on the task as a run of its own, with its own instructions, model and tools. Its answer is
 the call's result. A turn that stops half way is resumed with both runs as they were, and a write the child already made
 is not made again.</p>
+<p>Each snippet on this page shows the imports that the ones above it do not.</p>
 <!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#parent -->
 <div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 
@@ -2749,7 +2939,10 @@ inside a run scope that you start and own. Its steps are recorded in the scope's
 <p>A delegation runs in a turn (<code>start</code> or <code>streamTurn</code>), whose state the execution store keeps. In this example the
 warehouse's provider refuses the API key after the reservation was made. The turn goes on once the key was replaced:</p>
 <!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#resume -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span><span class="w"> </span><span class="c1">// from your authenticated session</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ProviderException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span><span class="w"> </span><span class="c1">// from your authenticated session</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">shop</span><span class="p">().</span><span class="na">start</span><span class="p">(</span><span class="s">"Please reserve a lamp."</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
 <span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">ProviderException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
@@ -2758,7 +2951,7 @@ warehouse's provider refuses the API key after the reservation was made. The tur
 <span class="w">    </span><span class="n">shop</span><span class="p">().</span><span class="na">resume</span><span class="p">(</span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>The runnable program is <a href="https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/child-agent"><code>examples/child-agent</code></a>. It prints:</p>
+<p>The runnable program is <a href="https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/child-agent"><code>examples/child-agent</code></a>. It prints:</p>
 <div class="highlight"><pre><span></span><code>stopped: KAIT-E301, status 401; reserved so far: [lamp (reserve:ann:lamp)]
 answer: The warehouse says: Done: lamp is reserved.
 reserved: [lamp (reserve:ann:lamp)]
@@ -2783,7 +2976,7 @@ model requests: 5
 </tr>
 <tr>
 <td>A write of the child started and its end was not recorded</td>
-<td>The write may have happened, so it is never run again. Until it is <a href="../../durable-steps/#reconciling-a-started-step">reconciled</a> in the child's run, <code>resume</code> fails with KAIT-E126: <code>StepRunning</code> while that write's lease may be live, and <code>StepOutcomeUnknown</code> after. <code>store.runRecord</code> of the parent's run names the child's run and that write.</td>
+<td>The write may have happened, so Kait does not run it again on its own. Until it is <a href="../../durable-steps/#reconciling-a-started-step">reconciled</a> in the child's run, <code>resume</code> fails with KAIT-E126: <code>StepRunning</code> while that write's lease may be live, and <code>StepOutcomeUnknown</code> after. <code>store.runRecord</code> of the parent's run names the child's run and that write.</td>
 </tr>
 <tr>
 <td>The child failed for good, such as a request its provider rejects with 400</td>
@@ -2921,7 +3114,7 @@ resumed, has no <code>ToolFinished</code> of that call: the <code>resume</code> 
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

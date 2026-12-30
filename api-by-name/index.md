@@ -1,10 +1,10 @@
 # API by name
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The names you import, and what you can write inside `createAgent { }` and `tools { }`, from A to Z. Each one leads to the page that explains it and to its entry in the [API reference](https://ryvn-dev.github.io/kait/api/), which has every member and parameter.
 
-[A](#add) · [B](#budgetexceededexception) · [C](#canonicalargumentshash) · [D](#decide) · [E](#encodeagentevent) · [F](#failurerules) · [G](#guardrailresult) · [I](#indexeddocument) · [J](#jdbcconversationstore) · [K](#kait) · [L](#langchain4jdocumentindex) · [M](#managedtool) · [N](#nexttoolcall) · [O](#ontoolerror) · [P](#passage) · [R](#ratelimitexception) · [S](#savedfile) · [T](#temperature) · [U](#unknowncontentpart) · [V](#verifywrites) · [W](#withbudget)
+[A](#add) · [B](#budgetexceededexception) · [C](#canonicalargumentshash) · [D](#decide) · [E](#effectscenario) · [F](#failurerules) · [G](#genaimetricnames) · [H](#hostprocess) · [I](#indexeddocument) · [J](#jdbcconversationstore) · [K](#kait) · [L](#langchain4jdocumentindex) · [M](#managedtool) · [N](#nexttoolcall) · [O](#oldtoolresultsmiddleware) · [P](#passage) · [R](#ratelimitexception) · [S](#savedfile) · [T](#temperature) · [U](#unknowncontentpart) · [V](#verifyeffects) · [W](#withbudget)
 
 ## add
 
@@ -118,7 +118,7 @@ Explained in [Conversation and execution stores: Execution store](https://ryvn-d
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.ApprovalDecision`. A person's decision on one approval, made with approve or reject and passed to Agent.resume, which records it in the execution store.
 
-Explained in [Approve a tool call before it runs](https://ryvn-dev.github.io/kait/recipes/approve-a-tool-call/index.md). Reference: [`ApprovalDecision` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-approval-decision/index.html).
+Explained in [Search the model's moves: The application](https://ryvn-dev.github.io/kait/guide/search-moves/index.md#the-application). Reference: [`ApprovalDecision` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-approval-decision/index.html).
 
 ## ApprovalRecord
 
@@ -234,6 +234,12 @@ Interface in `kait-api`, `import dev.ryvn.kait.CheckpointVersioning`. How a Chec
 
 Explained in [Memory and per-request context: Concurrent calls on one conversation](https://ryvn-dev.github.io/kait/guide/memory/index.md#concurrent-calls-on-one-conversation). Reference: [`CheckpointVersioning` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-checkpoint-versioning/index.html).
 
+## checkPromises
+
+Function in `kait-test`, experimental, `import dev.ryvn.kait.test.checkPromises`. Compares what agents promise with the file `promises.txt` in dir, without a search.
+
+Explained in [Search for a history that writes twice: Keep what was searched as a file](https://ryvn-dev.github.io/kait/guide/verify/index.md#keep-what-was-searched-as-a-file). Reference: [`checkPromises` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/check-promises.html).
+
 ## childAgent
 
 Function in `kait-core`, experimental, `import dev.ryvn.kait.core.childAgent`. Lets this agent's model hand a task to agent under the tool name, described to the model by description.
@@ -334,7 +340,7 @@ Reference: [`ConversationStore` in kait-api](https://ryvn-dev.github.io/kait/api
 
 Class in `kait-core`, experimental, `import dev.ryvn.kait.core.ConversationStoreCheckpointer`. Checkpointer over a ConversationStore so today's agent gets compare-and-set saves.
 
-Explained in [Memory and per-request context: Concurrent calls on one conversation](https://ryvn-dev.github.io/kait/guide/memory/index.md#concurrent-calls-on-one-conversation). Reference: [`ConversationStoreCheckpointer` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-conversation-store-checkpointer/index.html).
+Explained in [Conversation and execution stores: Use it with an agent](https://ryvn-dev.github.io/kait/stores/index.md#use-it-with-an-agent). Reference: [`ConversationStoreCheckpointer` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-conversation-store-checkpointer/index.html).
 
 ## ConversationVersionConflictException
 
@@ -416,6 +422,12 @@ Class in `kait-api`, experimental, `import dev.ryvn.kait.DurableStepFailedExcept
 
 Explained in [Durable steps: What it guarantees](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-it-guarantees). Reference: [`DurableStepFailedException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-durable-step-failed-exception/index.html).
 
+## EffectScenario
+
+Class in `kait-test`, experimental, `import dev.ryvn.kait.test.EffectScenario`. The scenario of verifyEffects.
+
+Reference: [`EffectScenario` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-effect-scenario/index.html).
+
 ## encodeAgentEvent
 
 Function in `kait-api`, experimental, `import dev.ryvn.kait.encodeAgentEvent`. Encodes event as a schema version 2 envelope JSON object.
@@ -426,7 +438,7 @@ Explained in [Streamed events: The envelope](https://ryvn-dev.github.io/kait/eve
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.ExecutionConflictException`. An ExecutionStore change was refused for reason and nothing was written ([KAIT-E126](https://ryvn-dev.github.io/kait/errors/index.md#kait-e126)); reload the run before deciding again.
 
-Explained in [Search for a history that writes twice: A recovery that passes](https://ryvn-dev.github.io/kait/guide/verify/index.md#a-recovery-that-passes). Reference: [`ExecutionConflictException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-execution-conflict-exception/index.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`ExecutionConflictException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-execution-conflict-exception/index.html).
 
 ## ExecutionConflictReason
 
@@ -502,6 +514,12 @@ Class in `kait-test`, experimental, `import dev.ryvn.kait.test.FaultyStore`. An 
 
 Reference: [`FaultyStore` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-faulty-store.html), [`FaultyStore` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-faulty-store/index.html).
 
+## FileChange
+
+Class in `kait-tools-files`, experimental, `import dev.ryvn.kait.tools.files.FileChange`. What a write tool of fileTools is about to do, for the check that allows or denies it.
+
+Explained in [File tools: Let the model write](https://ryvn-dev.github.io/kait/guide/file-tools/index.md#let-the-model-write). Reference: [`FileChange` in kait-tools-files](https://ryvn-dev.github.io/kait/api/kait-tools-files/dev.ryvn.kait.tools.files/-file-change/index.html).
+
 ## FileContentPart
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.FileContentPart`. A file a run made or was given, named by reference.
@@ -510,7 +528,7 @@ Explained in [Conversation and execution stores: File store](https://ryvn-dev.gi
 
 ## fileMediaTypes
 
-Property in `kait-api`, experimental, inside `createAgent { }`. The media types a tool may hand over, such as `setOf("image/png")`; null, the default, for any.
+Property in `kait-api`, experimental, inside `createAgent { }`. The media types a message may come with and a tool may hand over, such as `setOf("image/png")`; null, the default, for any.
 
 Explained in [Files: Limits](https://ryvn-dev.github.io/kait/guide/files/index.md#limits). Reference: [`fileMediaTypes` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/file-media-types.html).
 
@@ -538,6 +556,24 @@ Interface in `kait-api`, experimental, `import dev.ryvn.kait.FileStoreProvider`.
 
 Explained in [Conversation and execution stores: Execution store](https://ryvn-dev.github.io/kait/stores/index.md#execution-store). Reference: [`FileStoreProvider` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-file-store-provider/index.html).
 
+## fileTools
+
+Function in `kait-tools-files`, experimental, `import dev.ryvn.kait.tools.files.fileTools`. Gives the model tools over the text files of the folder that root returns for the run's context.
+
+Explained in [File tools: Add it to an agent](https://ryvn-dev.github.io/kait/guide/file-tools/index.md#add-it-to-an-agent). Reference: [`fileTools` in kait-tools-files](https://ryvn-dev.github.io/kait/api/kait-tools-files/dev.ryvn.kait.tools.files/file-tools.html).
+
+## fileToolsContract
+
+Function in `kait-tools-files`, experimental, `import dev.ryvn.kait.tools.files.fileToolsContract`. What fileTools guarantees and what it does not.
+
+Reference: [`fileToolsContract` in kait-tools-files](https://ryvn-dev.github.io/kait/api/kait-tools-files/dev.ryvn.kait.tools.files/file-tools-contract.html).
+
+## fileWriteLanded
+
+Function in `kait-tools-files`, experimental, `import dev.ryvn.kait.tools.files.fileWriteLanded`. Whether the file has what the write that declared key was to put there.
+
+Explained in [File tools: When a write has no known end](https://ryvn-dev.github.io/kait/guide/file-tools/index.md#when-a-write-has-no-known-end). Reference: [`fileWriteLanded` in kait-tools-files](https://ryvn-dev.github.io/kait/api/kait-tools-files/dev.ryvn.kait.tools.files/file-write-landed.html).
+
 ## finishExpiredTurns
 
 Function in `kait-core`, experimental, `import dev.ryvn.kait.core.finishExpiredTurns`. Finishes, at most limit per call, the turns paused for a person that nobody continued, and returns their run ids.
@@ -556,6 +592,12 @@ Function in `kait-core`, experimental, `import dev.ryvn.kait.core.finishRun`. Ma
 
 Explained in [Approval turns (experimental): What is stored](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#what-is-stored). Reference: [`finishRun` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/finish-run.html).
 
+## GenAiMetricNames
+
+Class in `kait-otel`, experimental, `import dev.ryvn.kait.otel.GenAiMetricNames`. The names openTelemetryMetrics records under.
+
+Explained in [Tracing with OpenTelemetry: Metrics](https://ryvn-dev.github.io/kait/guide/tracing/index.md#metrics). Reference: [`GenAiMetricNames` in kait-otel](https://ryvn-dev.github.io/kait/api/kait-otel/dev.ryvn.kait.otel/-gen-ai-metric-names/index.html).
+
 ## GuardrailResult
 
 Interface in `kait-middleware`, `import dev.ryvn.kait.middleware.GuardrailResult`. Verdict of a guardrail check.
@@ -573,6 +615,12 @@ Explained in [Limits, retries and middleware: Advanced: middleware hooks](https:
 Class in `kait-api`, `import dev.ryvn.kait.GuardrailTripwireException`. A guardrail tripped and stopped the run ([KAIT-E112](https://ryvn-dev.github.io/kait/errors/index.md#kait-e112)).
 
 Explained in [Limits, retries and middleware: Production middleware](https://ryvn-dev.github.io/kait/production/index.md#production-middleware). Reference: [`GuardrailTripwireException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-guardrail-tripwire-exception/index.html).
+
+## HostProcess
+
+Class in `kait-test`, experimental, `import dev.ryvn.kait.test.HostProcess`. One process of a service that a search stops and starts again.
+
+Explained in [Search for a history that writes twice: Stop a service at each commit](https://ryvn-dev.github.io/kait/guide/verify/index.md#stop-a-service-at-each-commit). Reference: [`HostProcess` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-host-process/index.html).
 
 ## IndexedDocument
 
@@ -610,17 +658,29 @@ Class in `kait-core`, experimental, `import dev.ryvn.kait.core.InMemoryFileStore
 
 Explained in [Conversation and execution stores: File store](https://ryvn-dev.github.io/kait/stores/index.md#file-store). Reference: [`InMemoryFileStore` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-in-memory-file-store/index.html).
 
+## InputFile
+
+Class in `kait-api`, experimental, `import dev.ryvn.kait.InputFile`. One file of a UserInput, made with of from a path, from bytes or from a function that opens a stream.
+
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`InputFile` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-input-file/index.html).
+
 ## inputGuardrailMiddleware
 
-Function in `kait-middleware`, `import dev.ryvn.kait.middleware.inputGuardrailMiddleware`. Checks the text of the latest user message with check before the run; content parts are not checked.
+Function in `kait-middleware`, `import dev.ryvn.kait.middleware.inputGuardrailMiddleware`. Checks the text of the latest user message with check before the run; content parts are not checked, so what a picture, PDF or sound file of the message says reaches the model unchecked.
 
-Explained in [Go to production: Production controls](https://ryvn-dev.github.io/kait/guide/production/index.md#production-controls). Reference: [`inputGuardrailMiddleware` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/input-guardrail-middleware.html).
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`inputGuardrailMiddleware` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/input-guardrail-middleware.html).
 
 ## InterruptedWriteRecorder
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.InterruptedWriteRecorder`. Receives the ToolCallOutcome.Unknown result of a write a ToolPort started and that was then cancelled, before the port rethrows the cancellation.
 
 Reference: [`InterruptedWriteRecorder` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-interrupted-write-recorder/index.html).
+
+## invoke
+
+Function in `kait-api`, experimental, `import dev.ryvn.kait.invoke`. Agent.invoke for a message with files, such as a picture, a PDF or a recording; see UserInput.
+
+Explained in [Tracing with OpenTelemetry: Metrics](https://ryvn-dev.github.io/kait/guide/tracing/index.md#metrics). Reference: [`invoke` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/invoke.html).
 
 ## invokeStructuredOutput
 
@@ -632,13 +692,13 @@ Reference: [`invokeStructuredOutput` in kait-api](https://ryvn-dev.github.io/kai
 
 Class in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.JdbcConversationStore`. ConversationStore in one SQL table, a high-water table (`<tableName>_hwm`) and a schema marker (`<tableName>_schema`) over plain JDBC.
 
-Explained in [Conversation and execution stores: Which store](https://ryvn-dev.github.io/kait/stores/index.md#which-store). Reference: [`JdbcConversationStore` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-jdbc-conversation-store/index.html).
+Explained in [Encrypt stored text: A codec with AES-GCM](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#a-codec-with-aes-gcm). Reference: [`JdbcConversationStore` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-jdbc-conversation-store/index.html).
 
 ## JdbcDialect
 
 Class in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.JdbcDialect`. SQL dialect of a JdbcConversationStore; it selects the column types in JdbcConversationStore.schema.
 
-Explained in [Conversation and execution stores: Execution store](https://ryvn-dev.github.io/kait/stores/index.md#execution-store). Reference: [`JdbcDialect` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-jdbc-dialect/index.html).
+Explained in [Encrypt stored text: A codec with AES-GCM](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#a-codec-with-aes-gcm). Reference: [`JdbcDialect` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-jdbc-dialect/index.html).
 
 ## JdbcExecutionStore
 
@@ -662,7 +722,7 @@ Explained in [Ktor: Run it locally first](https://ryvn-dev.github.io/kait/guide/
 
 Function in `kait-ktor`, `import dev.ryvn.kait.ktor.kaitAgent`. Serves the agent set in `install(Kait) { ... }` at `POST [path]`, which answers with one JSON body, and at `POST [path]/stream`, which sends server-sent events; path defaults to `/chat`.
 
-Explained in [Ktor: Run it locally first](https://ryvn-dev.github.io/kait/guide/ktor/index.md#run-it-locally-first). Reference: [`kaitAgent` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/kait-agent.html).
+Explained in [Ktor: Runs that are stored](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored). Reference: [`kaitAgent` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/kait-agent.html).
 
 ## KaitConfig
 
@@ -706,11 +766,17 @@ Function in `kait-ktor`, experimental, `import dev.ryvn.kait.ktor.kaitHttpError`
 
 Explained in [Ktor: Writing your own route](https://ryvn-dev.github.io/kait/guide/ktor/index.md#writing-your-own-route). Reference: [`kaitHttpError` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/kait-http-error.html).
 
+## kaitMcpTimeouts
+
+Function in `kait-mcp`, experimental, `import dev.ryvn.kait.mcp.kaitMcpTimeouts`. Raises the time limits of the HTTP client an MCP transport is built on, so that `callTimeout` is what ends a call.
+
+Explained in [Tools: MCP tools (experimental)](https://ryvn-dev.github.io/kait/guide/tools/index.md#mcp-tools-experimental). Reference: [`kaitMcpTimeouts` in kait-mcp](https://ryvn-dev.github.io/kait/api/kait-mcp/dev.ryvn.kait.mcp/kait-mcp-timeouts.html).
+
 ## KaitRun
 
 Class in `kait-api`, `import dev.ryvn.kait.KaitRun`. Per-run scope installed by the runtime; read it in middleware and tools via `currentCoroutineContext()[KaitRun]`.
 
-Explained in [Limits, retries and middleware: Production middleware](https://ryvn-dev.github.io/kait/production/index.md#production-middleware). Reference: [`KaitRun` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-kait-run/index.html).
+Explained in [Tracing with OpenTelemetry: Metrics](https://ryvn-dev.github.io/kait/guide/tracing/index.md#metrics). Reference: [`KaitRun` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-kait-run/index.html).
 
 ## kaitRuns
 
@@ -752,7 +818,7 @@ Explained in [Tools: MCP tools (experimental)](https://ryvn-dev.github.io/kait/g
 
 Function in `kait-ktor`, experimental, `import dev.ryvn.kait.ktor.kaitTurns`. Registers the routes of turns that can pause for a person, inside your authenticate block.
 
-Explained in [Approval by a person (experimental): Over HTTP](https://ryvn-dev.github.io/kait/guide/approval/index.md#over-http). Reference: [`kaitTurns` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/kait-turns.html).
+Explained in [Ktor: Runs that are stored](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored). Reference: [`kaitTurns` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/kait-turns.html).
 
 ## Keep
 
@@ -812,7 +878,7 @@ Explained in [Approval turns (experimental): Declaring a tool that needs a perso
 
 Function in `kait-api`, experimental, `import dev.ryvn.kait.manifest`. Returns the versioned agent manifest.
 
-Explained in [Durable steps: What happened to this run?](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run). Reference: [`manifest` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/manifest.html).
+Explained in [Tools: Tools in a library (experimental)](https://ryvn-dev.github.io/kait/guide/tools/index.md#tools-in-a-library-experimental). Reference: [`manifest` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/manifest.html).
 
 ## manifestJson
 
@@ -822,7 +888,7 @@ Explained in [Tools: Error codes and the agent manifest](https://ryvn-dev.github
 
 ## maxFileBytes
 
-Property in `kait-api`, experimental, inside `createAgent { }`. The most bytes of one file a tool hands over with `toolFile`; default 16 MiB.
+Property in `kait-api`, experimental, inside `createAgent { }`. The most bytes of one file, sent with a message or handed over by a tool with `toolFile`; default 16 MiB.
 
 Explained in [Files: Limits](https://ryvn-dev.github.io/kait/guide/files/index.md#limits). Reference: [`maxFileBytes` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/max-file-bytes.html).
 
@@ -834,7 +900,7 @@ Explained in [Files: Limits](https://ryvn-dev.github.io/kait/guide/files/index.m
 
 ## maxFilesPerRun
 
-Property in `kait-api`, experimental, inside `createAgent { }`. The most files the tools of one run hand over, each content counted once; default 32.
+Property in `kait-api`, experimental, inside `createAgent { }`. The most files of one run, those of its message and those its tools hand over, each content counted once; default 32.
 
 Explained in [Files: Limits](https://ryvn-dev.github.io/kait/guide/files/index.md#limits). Reference: [`maxFilesPerRun` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/max-files-per-run.html).
 
@@ -872,7 +938,7 @@ Explained in [Go to production: Defaults](https://ryvn-dev.github.io/kait/guide/
 
 Class in `kait-api`, `import dev.ryvn.kait.MaxStepsExceededException`. Run used all maxSteps rounds without a final answer ([KAIT-E101](https://ryvn-dev.github.io/kait/errors/index.md#kait-e101)).
 
-Explained in [`completedToolCalls`: which tool calls ran before the step limit](https://ryvn-dev.github.io/kait/completed-tool-calls/index.md). Reference: [`MaxStepsExceededException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-max-steps-exceeded-exception/index.html).
+Explained in [`completedToolCalls`: which tool calls ran before the step limit: Use it to decide whether to look first](https://ryvn-dev.github.io/kait/completed-tool-calls/index.md#use-it-to-decide-whether-to-look-first). Reference: [`MaxStepsExceededException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-max-steps-exceeded-exception/index.html).
 
 ## maxToolOutputChars
 
@@ -890,7 +956,19 @@ Explained in [Tools: MCP tools (experimental)](https://ryvn-dev.github.io/kait/g
 
 Interface in `kait-api`, `import dev.ryvn.kait.Message`. One conversation message.
 
-Explained in [Delegating to another agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md). Reference: [`Message` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-message/index.html).
+Explained in [Testing: Start and resume a stored run](https://ryvn-dev.github.io/kait/guide/testing/index.md#start-and-resume-a-stored-run). Reference: [`Message` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-message/index.html).
+
+## messageFile
+
+Function in `kait-api`, experimental, `import dev.ryvn.kait.messageFile`. Experimental, for authors of a provider module.
+
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`messageFile` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/message-file.html).
+
+## MessageFiles
+
+Class in `kait-api`, experimental, `import dev.ryvn.kait.MessageFiles`. What messageFile asks for the bytes.
+
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`MessageFiles` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-message-files/index.html).
 
 ## middleware
 
@@ -1012,6 +1090,12 @@ Class in `kait-api`, experimental, `import dev.ryvn.kait.NextToolCall`. The call
 
 Reference: [`NextToolCall` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-next-tool-call/index.html).
 
+## oldToolResultsMiddleware
+
+Function in `kait-middleware`, experimental, `import dev.ryvn.kait.middleware.oldToolResultsMiddleware`. Sends the results of tools whole for the last keepExchanges exchanges only, and one line in place of each older one.
+
+Explained in [Old tool results](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md). Reference: [`oldToolResultsMiddleware` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/old-tool-results-middleware.html).
+
 ## onToolError
 
 Property in `kait-api`, experimental, inside `createAgent { }`. Called once with the tool's name and the failure for each tool call that failed while the model reads an error result in its place.
@@ -1040,13 +1124,31 @@ Explained in [Models: OpenAI and compatible servers](https://ryvn-dev.github.io/
 
 Function in `kait-api`, experimental, `import dev.ryvn.kait.openFile`. Opens file id of run runId, a part of AgentResult.files, for owner; close the stream.
 
-Explained in [Files: Reading a file](https://ryvn-dev.github.io/kait/guide/files/index.md#reading-a-file). Reference: [`openFile` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/open-file.html).
+Explained in [Files](https://ryvn-dev.github.io/kait/guide/files/index.md). Reference: [`openFile` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/open-file.html).
 
 ## openTelemetryListener
 
 Function in `kait-otel`, experimental, `import dev.ryvn.kait.otel.openTelemetryListener`. A listener for `listenerMiddleware` that reports each run to tracer as spans without content.
 
 Explained in [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md). Reference: [`openTelemetryListener` in kait-otel](https://ryvn-dev.github.io/kait/api/kait-otel/dev.ryvn.kait.otel/open-telemetry-listener.html).
+
+## openTelemetryMetrics
+
+Function in `kait-otel`, experimental, `import dev.ryvn.kait.otel.openTelemetryMetrics`. A listener for `listenerMiddleware` that records model calls, tokens, tool calls and runs with meter.
+
+Explained in [Tracing with OpenTelemetry: Metrics](https://ryvn-dev.github.io/kait/guide/tracing/index.md#metrics). Reference: [`openTelemetryMetrics` in kait-otel](https://ryvn-dev.github.io/kait/api/kait-otel/dev.ryvn.kait.otel/open-telemetry-metrics.html).
+
+## OpenWrite
+
+Class in `kait-core`, experimental, `import dev.ryvn.kait.core.OpenWrite`. A write that was started and has no recorded end, as openWrites lists it.
+
+Reference: [`OpenWrite` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-open-write/index.html).
+
+## openWrites
+
+Function in `kait-core`, experimental, `import dev.ryvn.kait.core.openWrites`. At most limit writes that were started and have no recorded end, over all runs of this store that are not finished, the oldest first; pass the last one as after to get the next.
+
+Explained in [File tools: When a write has no known end](https://ryvn-dev.github.io/kait/guide/file-tools/index.md#when-a-write-has-no-known-end). Reference: [`openWrites` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/open-writes.html).
 
 ## outputGuardrailMiddleware
 
@@ -1196,13 +1298,37 @@ Explained in [Models: Reasoning effort and other provider options](https://ryvn-
 
 Function in `kait-core`, experimental, `import dev.ryvn.kait.core.reconcileCompleted`. Records that the work of started step step of run runId was done, with result, as the runtime records it itself.
 
-Explained in [Durable steps: Reconciling a started step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step). Reference: [`reconcileCompleted` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/reconcile-completed.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`reconcileCompleted` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/reconcile-completed.html).
 
 ## reconcileFailed
 
 Function in `kait-core`, experimental, `import dev.ryvn.kait.core.reconcileFailed`. Records that the work of started step step of run runId did not happen and will not, for reason, as the runtime records a failure itself.
 
-Explained in [Run a plan: When a write has no known outcome](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#when-a-write-has-no-known-outcome). Reference: [`reconcileFailed` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/reconcile-failed.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`reconcileFailed` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/reconcile-failed.html).
+
+## recordedWrite
+
+Function in `kait-core`, experimental, `import dev.ryvn.kait.core.recordedWrite`. Makes one write and records it, without an agent or a model.
+
+Explained in [Record a write of your own code](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md). Reference: [`recordedWrite` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/recorded-write.html).
+
+## RecordedWrites
+
+Class in `kait-core`, experimental, `import dev.ryvn.kait.core.RecordedWrites`. RecordedWrite and `runScope` on store for Java and for other code that blocks.
+
+Explained in [Record a write of your own code: From Java](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#from-java). Reference: [`RecordedWrites` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-recorded-writes/index.html).
+
+## RecoveredTurn
+
+Interface in `kait-core`, experimental, `import dev.ryvn.kait.core.RecoveredTurn`. What recoverTurns found of one turn that is neither finished nor just waiting for an approval.
+
+Explained in [Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md). Reference: [`RecoveredTurn` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-recovered-turn/index.html).
+
+## recoverTurns
+
+Function in `kait-core`, experimental, `import dev.ryvn.kait.core.recoverTurns`. Resumes the turns of this agent whose worker is gone, one after another, and returns what it found.
+
+Explained in [Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md). Reference: [`recoverTurns` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/recover-turns.html).
 
 ## requestStop
 
@@ -1262,7 +1388,7 @@ Explained in [Streamed events: Starting a run once and observing it](https://ryv
 
 Interface in `kait-api`, `import dev.ryvn.kait.RunEnd`. How a run ended, reported to afterAgent hooks.
 
-Explained in [Limits, retries and middleware: Production middleware](https://ryvn-dev.github.io/kait/production/index.md#production-middleware). Reference: [`RunEnd` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-run-end/index.html).
+Explained in [Limits, retries and middleware: Advanced: middleware hooks](https://ryvn-dev.github.io/kait/production/index.md#advanced-middleware-hooks). Reference: [`RunEnd` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-run-end/index.html).
 
 ## RunEventGapException
 
@@ -1274,13 +1400,13 @@ Explained in [Streamed events: Starting a run once and observing it](https://ryv
 
 Function in `kait-ktor`, experimental, `import dev.ryvn.kait.ktor.runIdFor`. The registry run id the run routes use for runId of the authenticated principalId, for your own routes such as one that cancels a run; throws IllegalArgumentException for a blank argument.
 
-Explained in [Approval turns (experimental): Over HTTP with kait-ktor](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor). Reference: [`runIdFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/run-id-for.html).
+Explained in [Ktor: Runs that are stored](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored). Reference: [`runIdFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/run-id-for.html).
 
 ## RunLeases
 
 Interface in `kait-api`, experimental, `import dev.ryvn.kait.RunLeases`. An ExecutionStore that lets one worker at a time hold a run under a lease, so that another worker can continue a run whose worker stopped without running a started step twice.
 
-Explained in [Delegating to another agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md). Reference: [`RunLeases` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-run-leases/index.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`RunLeases` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-run-leases/index.html).
 
 ## RunOutcome
 
@@ -1302,9 +1428,11 @@ Explained in [Streamed events: De-duplicating and resuming](https://ryvn-dev.git
 
 ## runScope
 
+Function in `kait-core`, experimental, `import dev.ryvn.kait.core.runScope`. Runs block as run runId of this store, without an agent and without a model.
+
 Function in `kait-api`, experimental, `import dev.ryvn.kait.runScope`. Runs block as plain Kotlin over managed operations, as one run for the agent's middleware; see KaitRunScope.
 
-Explained in [Run a plan: The whole plan](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#the-whole-plan). Reference: [`runScope` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/run-scope.html).
+Explained in [Run a plan: The whole plan](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#the-whole-plan). Reference: [`runScope` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/run-scope.html), [`runScope` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/run-scope.html).
 
 ## RunSnapshot
 
@@ -1390,6 +1518,18 @@ Function in `kait-rag`, experimental, `import dev.ryvn.kait.rag.searchToolsPromp
 
 Explained in [Answers from your documents: Which tool for which question](https://ryvn-dev.github.io/kait/guide/retrieval/index.md#which-tool-for-which-question). Reference: [`searchToolsPrompt` in kait-rag](https://ryvn-dev.github.io/kait/api/kait-rag/dev.ryvn.kait.rag/search-tools-prompt.html).
 
+## SettledBy
+
+Class in `kait-core`, experimental, `import dev.ryvn.kait.core.SettledBy`. Who settled a step whose outcome was unknown, as `reconcileCompleted` or `reconcileFailed` was told.
+
+Reference: [`SettledBy` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-settled-by/index.html).
+
+## settledBy
+
+Property in `kait-core`, experimental, `import dev.ryvn.kait.core.settledBy`. Who settled this step and why, or null.
+
+Explained in [Record a write of your own code: Settle an unknown write](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#settle-an-unknown-write). Reference: [`settledBy` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/settled-by.html).
+
 ## SheetFile
 
 Class in `kait-tools-sheets`, experimental, `import dev.ryvn.kait.tools.sheets.SheetFile`. A workbook (`.xlsx`, `.xlsm`) or CSV file somebody uploaded, for sheetTools to read and for importTo to store as a SQLite database.
@@ -1448,19 +1588,25 @@ Explained in [Tools: Tools in a library (experimental)](https://ryvn-dev.github.
 
 Function in `kait-api`, experimental, `import dev.ryvn.kait.start`. Runs one turn as Agent.invoke does, under the stable runId.
 
-Explained in [Approve a tool call before it runs](https://ryvn-dev.github.io/kait/recipes/approve-a-tool-call/index.md). Reference: [`start` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/start.html).
+Explained in [Testing: Start and resume a stored run](https://ryvn-dev.github.io/kait/guide/testing/index.md#start-and-resume-a-stored-run). Reference: [`start` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/start.html).
 
 ## StepKey
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.StepKey`. Identity of a durable step in a run.
 
-Explained in [Run a plan: When a write has no known outcome](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#when-a-write-has-no-known-outcome). Reference: [`StepKey` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-step-key/index.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`StepKey` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-step-key/index.html).
 
 ## StepRecord
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.StepRecord`. What the store knows about one step; the subclass is the state, so an unknown outcome cannot be mistaken for a result.
 
-Explained in [Conversation and execution stores: Execution store](https://ryvn-dev.github.io/kait/stores/index.md#execution-store). Reference: [`StepRecord` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-step-record/index.html).
+Explained in [Search for a history that writes twice: A recovery that passes](https://ryvn-dev.github.io/kait/guide/verify/index.md#a-recovery-that-passes). Reference: [`StepRecord` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-step-record/index.html).
+
+## StoppingDriver
+
+Class in `kait-test`, experimental, `import dev.ryvn.kait.test.StoppingDriver`. HostProcess.stopping for a service whose framework opens its connections from configuration.
+
+Explained in [Test a service on Quarkus or Spring Boot](https://ryvn-dev.github.io/kait/guide/quarkus-spring-boot/index.md). Reference: [`StoppingDriver` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-stopping-driver/index.html).
 
 ## StopRequest
 
@@ -1480,17 +1626,41 @@ Class in `kait-api`, experimental, `import dev.ryvn.kait.StoreConnectionExceptio
 
 Explained in [Durable steps: What it guarantees](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-it-guarantees). Reference: [`StoreConnectionException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-store-connection-exception/index.html).
 
+## StoredContentCodec
+
+Interface in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.StoredContentCodec`. Turns the content a JDBC store is about to write into other bytes, and back when the store reads it, to encrypt it say.
+
+Explained in [Encrypt stored text: A codec with AES-GCM](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#a-codec-with-aes-gcm). Reference: [`StoredContentCodec` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-stored-content-codec/index.html).
+
+## StoredPlace
+
+Class in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.StoredPlace`. Where a piece of stored content is.
+
+Explained in [Encrypt stored text: A codec with AES-GCM](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#a-codec-with-aes-gcm). Reference: [`StoredPlace` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-stored-place/index.html).
+
 ## StoredRun
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.StoredRun`. A run with its steps, ordered by the version that recorded them, and its approvals, in the order they were requested.
 
 Explained in [Durable steps: Reconciling a started step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step). Reference: [`StoredRun` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-stored-run/index.html).
 
+## StoredRuns
+
+Class in `kait-core`, experimental, `import dev.ryvn.kait.core.StoredRuns`. What an operator does with the runs of store, for Java and for other code that blocks.
+
+Explained in [Record a write of your own code: From Java](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#from-java). Reference: [`StoredRuns` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-stored-runs/index.html).
+
 ## StorePoint
 
 Class in `kait-test`, experimental, `import dev.ryvn.kait.test.StorePoint`. A change of a run that an ExecutionStore is asked to store, where a FaultyStore can fail or stop.
 
 Reference: [`StorePoint` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-store-point/index.html).
+
+## StoreRunScope
+
+Class in `kait-core`, experimental, `import dev.ryvn.kait.core.StoreRunScope`. The steps of a run that has no agent, inside `runScope` on an execution store.
+
+Reference: [`StoreRunScope` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/-store-run-scope/index.html).
 
 ## stream
 
@@ -1556,7 +1726,7 @@ Explained in [Structured output: When the output stays invalid](https://ryvn-dev
 
 Function in `kait-middleware`, `import dev.ryvn.kait.middleware.summarizationMiddleware`. Compacts history before a model call once estimator (default `TokenEstimator.Approximate`) puts it at triggerTokens or more.
 
-Explained in [Go to production: Defaults](https://ryvn-dev.github.io/kait/guide/production/index.md#defaults). Reference: [`summarizationMiddleware` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/summarization-middleware.html).
+Explained in [Old tool results: This, a summary or a shorter history](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md#this-a-summary-or-a-shorter-history). Reference: [`summarizationMiddleware` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/summarization-middleware.html).
 
 ## systemPrompt
 
@@ -1598,7 +1768,7 @@ Reference: [`toJson` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/d
 
 Function in `kait-api`, `import dev.ryvn.kait.TokenEstimator`. Estimates token count of messages for budgeting and summarization.
 
-Explained in [Limits, retries and middleware: Production middleware](https://ryvn-dev.github.io/kait/production/index.md#production-middleware). Reference: [`TokenEstimator` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-token-estimator/index.html).
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`TokenEstimator` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-token-estimator/index.html).
 
 ## TokenPricing
 
@@ -1610,7 +1780,7 @@ Explained in [Put a cap on what a run may cost](https://ryvn-dev.github.io/kait/
 
 Class in `kait-api`, `import dev.ryvn.kait.Tool`. A registered tool.
 
-Explained in [Many tools: Match by meaning](https://ryvn-dev.github.io/kait/guide/tool-search/index.md#match-by-meaning). Reference: [`Tool` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tool/index.html).
+Explained in [Tools: MCP tools (experimental)](https://ryvn-dev.github.io/kait/guide/tools/index.md#mcp-tools-experimental). Reference: [`Tool` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tool/index.html).
 
 ## ToolAdmission
 
@@ -1646,7 +1816,7 @@ Explained in [Limits, retries and middleware: Advanced: middleware hooks](https:
 
 Function in `kait-core`, `import dev.ryvn.kait.core.toolCallLimitMiddleware`. Fails the run on tool call maxToolCalls + 1; the count includes the first call, and tool retries of one call do not count.
 
-Explained in [Go to production: Production controls](https://ryvn-dev.github.io/kait/guide/production/index.md#production-controls). Reference: [`toolCallLimitMiddleware` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/tool-call-limit-middleware.html).
+Explained in [Tools: Tools in a library (experimental)](https://ryvn-dev.github.io/kait/guide/tools/index.md#tools-in-a-library-experimental). Reference: [`toolCallLimitMiddleware` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/tool-call-limit-middleware.html).
 
 ## ToolCallOutcome
 
@@ -1756,6 +1926,18 @@ Interface in `kait-api`, experimental, `import dev.ryvn.kait.ToolPort`. Tool ope
 
 Reference: [`ToolPort` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tool-port/index.html).
 
+## ToolRefusalRecord
+
+Class in `kait-middleware`, experimental, `import dev.ryvn.kait.middleware.ToolRefusalRecord`. One refused tool call as seen by AgentListener.onToolRefused.
+
+Reference: [`ToolRefusalRecord` in kait-middleware](https://ryvn-dev.github.io/kait/api/kait-middleware/dev.ryvn.kait.middleware/-tool-refusal-record/index.html).
+
+## ToolRefusedBy
+
+Class in `kait-api`, experimental, `import dev.ryvn.kait.ToolRefusedBy`. What refused a tool call before its handler ran, as AgentMiddleware.onToolRefused is told.
+
+Reference: [`ToolRefusedBy` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tool-refused-by/index.html).
+
 ## ToolRestriction
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.ToolRestriction`. An agent-wide veto check registered with AgentBuilder.restrictTools; it runs only on calls that go through the agent.
@@ -1814,13 +1996,31 @@ Explained in [Go to production: Defaults](https://ryvn-dev.github.io/kait/guide/
 
 Function in `kait-core`, experimental, `import dev.ryvn.kait.core.toolWrites`. The writes of this run that have a step, with how each ended, in the order of StoredRun.steps.
 
-Explained in [Run a plan: When a write has no known outcome](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#when-a-write-has-no-known-outcome). Reference: [`toolWrites` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/tool-writes.html).
+Explained in [Run a plan: After a restart or a timeout: a write that may have run](https://ryvn-dev.github.io/kait/guide/run-a-plan/index.md#after-a-restart-or-a-timeout-a-write-that-may-have-run). Reference: [`toolWrites` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/tool-writes.html).
+
+## transactionStep
+
+Function in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.transactionStep`. Makes one change in the database this store is in, and records it in the same transaction, so that the change is there exactly when its record is.
+
+Explained in [Record a write of your own code: A change in your own database](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#a-change-in-your-own-database). Reference: [`transactionStep` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/transaction-step.html).
+
+## transactionStepIn
+
+Function in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.transactionStepIn`. TransactionStep in a transaction you opened, on its connection.
+
+Explained in [Record a write of your own code: A change in your own database](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#a-change-in-your-own-database). Reference: [`transactionStepIn` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/transaction-step-in.html).
+
+## TransactionSteps
+
+Class in `kait-store-jdbc`, experimental, `import dev.ryvn.kait.store.jdbc.TransactionSteps`. TransactionStep and transactionStepIn on store for Java and for other code that blocks.
+
+Explained in [Search a service on LangChain4j: Repair it](https://ryvn-dev.github.io/kait/guide/langchain4j/index.md#repair-it). Reference: [`TransactionSteps` in kait-store-jdbc](https://ryvn-dev.github.io/kait/api/kait-store-jdbc/dev.ryvn.kait.store.jdbc/-transaction-steps/index.html).
 
 ## Turn
 
 Class in `kait-api`, experimental, `import dev.ryvn.kait.Turn`. How a call of Agent.start or Agent.resume ended.
 
-Explained in [Approval by a person (experimental): Start, decide, resume](https://ryvn-dev.github.io/kait/guide/approval/index.md#start-decide-resume). Reference: [`Turn` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-turn/index.html).
+Explained in [Testing: Start and resume a stored run](https://ryvn-dev.github.io/kait/guide/testing/index.md#start-and-resume-a-stored-run). Reference: [`Turn` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-turn/index.html).
 
 ## TurnEvent
 
@@ -1834,17 +2034,23 @@ Class in `kait-api`, experimental, `import dev.ryvn.kait.TurnOwner`. Who a turn 
 
 Explained in [Approval by a person (experimental): Start, decide, resume](https://ryvn-dev.github.io/kait/guide/approval/index.md#start-decide-resume). Reference: [`TurnOwner` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-turn-owner/index.html).
 
+## turnOwner
+
+Function in `kait-core`, experimental, `import dev.ryvn.kait.core.turnOwner`. The owner the turn of this run was started for, which `resume` takes; null for a turn started without one and for a run that is no turn.
+
+Explained in [Durable steps: Recovering turns](https://ryvn-dev.github.io/kait/durable-steps/index.md#recovering-turns). Reference: [`turnOwner` in kait-core](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/turn-owner.html).
+
 ## turnOwnerFor
 
 Function in `kait-ktor`, experimental, `import dev.ryvn.kait.ktor.turnOwnerFor`. The owner the turn routes start and resume turns of the authenticated principalId in tenant for, for your own route over the same turns, with turnRunIdFor for the run id.
 
-Explained in [Approval turns (experimental): Over HTTP with kait-ktor](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor). Reference: [`turnOwnerFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/turn-owner-for.html).
+Explained in [Ktor: Runs that are stored](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored). Reference: [`turnOwnerFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/turn-owner-for.html).
 
 ## turnRunIdFor
 
 Function in `kait-ktor`, experimental, `import dev.ryvn.kait.ktor.turnRunIdFor`. The execution store's run id the turn routes use for runId of principalId in tenant.
 
-Explained in [Approval turns (experimental): Over HTTP with kait-ktor](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor). Reference: [`turnRunIdFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/turn-run-id-for.html).
+Explained in [Ktor: Runs that are stored](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored). Reference: [`turnRunIdFor` in kait-ktor](https://ryvn-dev.github.io/kait/api/kait-ktor/dev.ryvn.kait.ktor/turn-run-id-for.html).
 
 ## UnknownContentPart
 
@@ -1858,11 +2064,35 @@ Class in `kait-api`, `import dev.ryvn.kait.UnknownToolOutcomeException`. A write
 
 Explained in [Durable steps: What it guarantees](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-it-guarantees). Reference: [`UnknownToolOutcomeException` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-unknown-tool-outcome-exception/index.html).
 
+## UnknownWhy
+
+Interface in `kait-api`, experimental, `import dev.ryvn.kait.UnknownWhy`. Why it is not known whether a write took effect.
+
+Explained in [File tools: When a write has no known end](https://ryvn-dev.github.io/kait/guide/file-tools/index.md#when-a-write-has-no-known-end). Reference: [`UnknownWhy` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-unknown-why/index.html).
+
 ## Usage
 
 Class in `kait-api`, `import dev.ryvn.kait.Usage`. Token counts for one or more model calls; both default to 0.
 
 Explained in [Limits, retries and middleware: What a call returns](https://ryvn-dev.github.io/kait/production/index.md#what-a-call-returns). Reference: [`Usage` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-usage/index.html).
+
+## UserInput
+
+Class in `kait-api`, experimental, `import dev.ryvn.kait.UserInput`. What a user sends in one message when it is more than text.
+
+Explained in [Files: Sending files with a message](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message). Reference: [`UserInput` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-user-input/index.html).
+
+## VerifyEffects
+
+Class in `kait-test`, experimental, `import dev.ryvn.kait.test.VerifyEffects`. verifyEffects for a test in Java.
+
+Explained in [Use Kait with a coding agent: One prompt to paste](https://ryvn-dev.github.io/kait/guide/coding-agents/index.md#one-prompt-to-paste). Reference: [`VerifyEffects` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/-verify-effects/index.html).
+
+## verifyEffects
+
+Function in `kait-test`, experimental, `import dev.ryvn.kait.test.verifyEffects`. Searches for a history in which your service writes twice, or tells a caller something wrong because it was stopped or a commit failed.
+
+Explained in [Search for a history that writes twice: Stop a service at each commit](https://ryvn-dev.github.io/kait/guide/verify/index.md#stop-a-service-at-each-commit). Reference: [`verifyEffects` in kait-test](https://ryvn-dev.github.io/kait/api/kait-test/dev.ryvn.kait.test/verify-effects.html).
 
 ## verifyWrites
 
@@ -1882,6 +2112,12 @@ Function in `kait-api`, `import dev.ryvn.kait.withBudget`. Soft ceiling shared b
 
 Explained in [Limits, retries and middleware: Production middleware](https://ryvn-dev.github.io/kait/production/index.md#production-middleware). Reference: [`withBudget` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/with-budget.html).
 
+## withoutWrites
+
+Function in `kait-api`, experimental, `import dev.ryvn.kait.withoutWrites`. Experimental runtime seam, not for applications.
+
+Reference: [`withoutWrites` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/without-writes.html).
+
 ## withPagesWithoutText
 
 Function in `kait-rag-pdf`, experimental, `import dev.ryvn.kait.rag.pdf.withPagesWithoutText`. This index, with a report of the pages it could not look at.
@@ -1899,6 +2135,12 @@ Explained in [Ktor: Writing your own route](https://ryvn-dev.github.io/kait/guid
 Class in `kait-api`, experimental, `import dev.ryvn.kait.WriteCallRecorder`. Told each time the handler of a write tool is about to run in the coroutines under it, with the tool's name and the idempotency key it gets, by the runtime and by asUnmanagedPort.
 
 Explained in [Tools: A write tool](https://ryvn-dev.github.io/kait/guide/tools/index.md#a-write-tool). Reference: [`WriteCallRecorder` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-write-call-recorder/index.html).
+
+## WriteOutcome
+
+Interface in `kait-api`, experimental, `import dev.ryvn.kait.WriteOutcome`. What one recorded write came to, as a value rather than an exception, so that the text for a model or a customer never is the text of an error.
+
+Explained in [Record a write of your own code: Search it for a history that writes twice](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#search-it-for-a-history-that-writes-twice). Reference: [`WriteOutcome` in kait-api](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-write-outcome/index.html).
 
 ## WriteRepeat
 

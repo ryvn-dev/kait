@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -783,6 +783,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -845,6 +872,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1313,6 +1367,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1457,6 +1538,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1519,6 +1654,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1830,6 +1992,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2718,17 +2907,19 @@ Central from 0.3.0-alpha.1.</p>
 <li>A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
    from following them. Give <a href="../tools/">write tools</a> their own <code>allow</code> check.</li>
 <li>You bring the text and the index. Kait has no embeddings and no vector store of its own. <code>InMemoryDocumentIndex</code>
-   matches words, for tests and small data. For more, use a <a href="#an-index-in-a-langchain4j-store">LangChain4j store</a> or
-   implement <code>PassageSearch</code>.</li>
+   finds the passages that have any word of the query, best first, for tests and small data. It does not know the meaning
+   of a word or its other forms. For more, use a <a href="#an-index-in-a-langchain4j-store">LangChain4j store</a> or implement
+   <code>PassageSearch</code>.</li>
 </ol>
 <p>Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:</p>
 <ul>
-<li><a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF page by page, for an index of <code>kait-rag</code>. It
+<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF page by page, for an index of <code>kait-rag</code>. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.</li>
-<li><a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> gives the model tools over a workbook (<code>.xlsx</code>, <code>.xlsm</code>) or
+<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> gives the model tools over a workbook (<code>.xlsx</code>, <code>.xlsm</code>) or
   CSV file. It needs no index.</li>
 </ul>
 <h2 id="chat-with-a-pdf">Chat with a PDF<a class="headerlink" href="#chat-with-a-pdf" title="Permanent link">&para;</a></h2>
+<p>Each snippet on this page shows the imports that the ones above it do not.</p>
 <p>Extract the text page by page with a library of your choice or with <code>readPdf</code> of <code>kait-rag-pdf</code>.
 Index it with a locator for each page, and add the tools:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/Contracts.kt#agent -->
@@ -2771,6 +2962,8 @@ Index it with a locator for each page, and add the tools:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
+<p><code>history</code> is the checkpointer that keeps the conversation, for example <code>InMemoryCheckpointer()</code> of <code>dev.ryvn.kait.core</code>
+(<a href="../memory/">memory</a>).</p>
 <p><code>Citation</code> has the passage id and the locator, so a <a href="../structured-output/">typed answer</a> carries citations you can
 check:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/Contracts.kt#checked-answer -->
@@ -2784,6 +2977,9 @@ check:</p>
 <span class="w">    </span><span class="n">check</span><span class="p">(</span><span class="n">invented</span><span class="p">.</span><span class="na">isEmpty</span><span class="p">())</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"The answer cites passages that no tool returned: </span><span class="si">$</span><span class="n">invented</span><span class="s">"</span><span class="w"> </span><span class="p">}</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">answer</span><span class="p">.</span><span class="na">value</span>
 <span class="p">}</span>
+</code></pre></div>
+<p>The model writes such an answer as JSON, and so does a scripted model in a test:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The fee is 5 percent."</span><span class="p">,</span><span class="w"> </span><span class="nt">"citations"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"passageId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"contract-7#11-9b1c40de7a52"</span><span class="p">,</span><span class="w"> </span><span class="nt">"locator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"page 12"</span><span class="p">}]}</span>
 </code></pre></div>
 <ul>
 <li><code>invoke</code> and a completed turn return an <code>AgentResult</code>. There, use <code>result.sources()</code>, with no conversation needed.</li>
@@ -2800,6 +2996,7 @@ check:</p>
 <tr>
 <th>The question</th>
 <th>Tool</th>
+<th>Arguments</th>
 <th>What it returns</th>
 </tr>
 </thead>
@@ -2807,30 +3004,37 @@ check:</p>
 <tr>
 <td>A topic: "what happens when I pay late?"</td>
 <td><code>search</code></td>
+<td><code>query</code>, <code>cursor</code></td>
 <td>The best passages for the words, 5 unless you set <code>limit</code>. It ranks and does not enumerate</td>
 </tr>
 <tr>
 <td>An exact wording, a count, every occurrence: "how many pages mention a penalty?"</td>
 <td><code>find_text</code></td>
+<td><code>terms</code> (a list), <code>document</code>, <code>cursor</code></td>
 <td>How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page</td>
 </tr>
 <tr>
 <td>A place you know: "what is on page 12?"</td>
 <td><code>read_at</code></td>
+<td><code>document</code>, <code>locator</code></td>
 <td>The passages of that place in one document</td>
 </tr>
 <tr>
 <td>"What did I upload?"</td>
 <td><code>list_documents</code></td>
+<td><code>cursor</code></td>
 <td>Id, name when the index has one, and number of passages of each document</td>
 </tr>
 <tr>
 <td>A passage that was cut, or a known passage id</td>
 <td><code>read_passage</code></td>
+<td><code>id</code>, <code>from</code></td>
 <td>The text of one passage</td>
 </tr>
 </tbody>
 </table>
+<p>A call always has <code>query</code>, <code>terms</code>, <code>id</code>, and <code>document</code> and <code>locator</code> of <code>read_at</code>; the model may leave out the rest.
+A <a href="../testing/#a-scripted-tool-call">scripted model</a> in a test uses the same names.</p>
 <p><code>search</code> and <code>read_passage</code> are always there. The others are there when the index says that it can do it:
 <code>InMemoryDocumentIndex</code> has all three, a <a href="#an-index-in-a-langchain4j-store">LangChain4j store</a> has <code>read_at</code>.
 <code>searchToolsPrompt(index)</code>, in the example above, tells the model which one to take. Give it the names you gave
@@ -2911,7 +3115,7 @@ bring the store and the embedding model:</p>
   <code>searchesEveryPassage = true</code> when the store has no vector index: then it says that nothing matched. <code>read_passage</code> and
   <code>read_at</code> have no such mark, and can call a place empty that is not.</li>
 </ul>
-<p><a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md">Its README</a> says what the store has to do and what the index cannot see.</p>
+<p><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md">Its README</a> says what the store has to do and what the index cannot see.</p>
 <h2 id="your-own-index">Your own index<a class="headerlink" href="#your-own-index" title="Permanent link">&para;</a></h2>
 <p>Implement <code>PassageSearch</code> over your vector store or search service. Send the scope to the service as a filter, with AND.
 Filtering its best hits afterwards loses passages. Apply the scope to <code>fetch</code> and to later pages too, and put it in the
@@ -2998,7 +3202,7 @@ the model gets its tool:</p>
   contract skips its cases.</li>
 <li>An index that wraps another one returns the other's <code>abilities</code> and passes the calls on. <code>searchTools</code> reads <code>abilities</code>
   once, when the tools are registered.</li>
-<li>Override <code>fetchAt</code> when you index PDFs with <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a>, which uses it to find its
+<li>Override <code>fetchAt</code> when you index PDFs with <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a>, which uses it to find its
   report of the pages without text.</li>
 </ul>
 <h2 id="splitting-replacing-and-deleting">Splitting, replacing and deleting<a class="headerlink" href="#splitting-replacing-and-deleting" title="Permanent link">&para;</a></h2>
@@ -3108,7 +3312,7 @@ the model gets its tool:</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

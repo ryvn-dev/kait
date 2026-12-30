@@ -1,9 +1,12 @@
 # Conversation and execution stores
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Experimental: every type on this page needs
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
+
+Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that
+it can be copied alone.
 
 A conversation store keeps the message history of each conversation
 together with a version number. Saving is compare-and-set: a save
@@ -20,6 +23,8 @@ instead of silently erasing the first one's turn.
 | One machine: local tools, small apps | `JdbcConversationStore(dataSource, JdbcDialect.Sqlite)` in kait-store-jdbc |
 | Several application instances | `JdbcConversationStore(dataSource, JdbcDialect.PostgreSql)` in kait-store-jdbc |
 
+These are the only two databases: there is no dialect for any other.
+
 kait-store-jdbc talks to `javax.sql.DataSource` only. Its POM names
 no JDBC driver: add the one you run (`org.xerial:sqlite-jdbc` or
 `org.postgresql:postgresql`) and the connection pool you already use.
@@ -29,9 +34,9 @@ module the same version:
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-store-jdbc:0.3.0-alpha.1")
-    runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.4.0-alpha.1")
+    runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc:3.55.0.0
 }
 ```
 
@@ -84,6 +89,15 @@ connection's lock before the store counts it as contention.
 ## Use it with an agent
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.store.jdbc.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.JdbcDialect
+import org.sqlite.SQLiteDataSource
+
 val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:kait.db" }
 val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
@@ -337,11 +351,15 @@ and have callers load again.
   earlier version before the move. The order of the steps, and the one
   after which going back needs the backup:
   [Upgrading JDBC tables](https://ryvn-dev.github.io/kait/compatibility/index.md#upgrading-jdbc-tables).
+- Encryption. Both stores write content as plain JSON. A `codec` of yours can encrypt it, while ids, idempotency keys
+  and states stay readable ([Encrypt stored text](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md), experimental). Rows from before are read
+  as they are, but for old [content that looks encoded](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#content-that-looks-encoded).
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
-  ([Deleting finished runs](#deleting-finished-runs)); delete or
-  expire conversation rows with SQL. Delete from the conversation
-  table only: the high-water row keeps the conversation's last version
+  ([Deleting finished runs](#deleting-finished-runs)). Delete one
+  conversation with `deleteConversation(id)`, which does nothing for an
+  id without one; expire many with SQL. With SQL, delete from the
+  conversation table only: the high-water row keeps the conversation's last version
   so that a conversation created again continues from it, and deleting
   or lowering it lets an old version match again. The high-water
   table has no expiry and keeps every conversation id.
@@ -354,7 +372,9 @@ and have callers load again.
 
 Experimental. `durableStep` and `callAfterApproval` on a run scope
 opened with `runScope(executionStore, runId, context)` write to it
-(see [Durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md)), and so do the
+(see [Durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md)), and so do
+`recordedWrite` and `runScope` on the store itself, without an agent
+(see [Record a write of your own code](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md)), and the
 turns of `start` and `resume` in the built-in loop (see
 [Approval turns](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md)); `invoke`
 and `stream` do not. An execution store records a run in flight so that another process can
@@ -394,6 +414,105 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
 | One machine | `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)` in kait-store-jdbc |
 | Several application instances | `JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)` in kait-store-jdbc |
 
+### A restart in a test
+
+To see that a run outlives its process, open a second store object
+over the same database file. This test starts a turn through one
+store and finishes it through the other. Beside `kait`, it needs
+`kait-store-jdbc`, `kait-test` and `org.xerial:sqlite-jdbc`:
+
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.JdbcDialect
+import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import org.junit.jupiter.api.io.TempDir
+import org.sqlite.SQLiteDataSource
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.hours
+
+@Serializable
+data class Refund(val order: String)
+
+class Staff(val user: String)
+
+class RestartTest {
+    @TempDir
+    lateinit var directory: Path
+
+    private val refunds = mutableListOf<String>()
+
+    /** A store object of its own over the one database file, as each process has. */
+    private fun openStore() = JdbcExecutionStore(
+        SQLiteDataSource().apply { url = "jdbc:sqlite:${directory.resolve("kait.db")}" },
+        JdbcDialect.Sqlite,
+    )
+
+    private fun refundAgent(store: ExecutionStore) = createAgent<Staff>(
+        FakeModel.byRound(FakeStep.toolCall("refund", """{"order":"order-1"}"""), FakeStep.reply("Refunded.")),
+    ) {
+        executionStore = store
+        tools {
+            writeTool<Refund>(
+                "refund",
+                "Refunds an order.",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { refund, _ -> "refund:${refund.order}" },
+                approval = requireApproval(
+                    principal = { _, staff -> staff.user },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> "1" },
+                    approvers = { _, decidedBy -> decidedBy == "manager-ann" },
+                    expiresIn = 1.hours,
+                ),
+            ) { _, _, key -> refunds += key; "refunded" }
+        }
+    }
+
+    @Test
+    fun `a run that waits in one process is finished by the next one`() = runBlocking {
+        val owner = TurnOwner(principal = "sam", tenant = "acme")
+
+        val store = openStore()
+        store.createSchema()
+        val first = refundAgent(store).start("Refund order-1.", Staff("sam"), runId = "case-42", owner = owner)
+        assertIs<Turn.AwaitingApproval>(first)
+        assertEquals(emptyList(), refunds)
+
+        // The restart: a new store, a new agent and a new model. Only the file is the same.
+        val restarted = refundAgent(openStore())
+        val waiting = restarted.pendingApprovals("case-42", owner).single()
+        val yes = ApprovalDecision.approve(waiting.approvalId, by = "manager-ann")
+        val second = restarted.resume("case-42", Staff("sam"), owner, yes)
+
+        assertEquals("Refunded.", assertIs<Turn.Completed>(second).result.text)
+        assertEquals(listOf("refund:order-1"), refunds)
+    }
+}
+```
+
+The run id and the owner are the test's own, the context is built
+again, and the approval is read from the store. Both agents are in one
+JVM, so the test does not show a process that is killed in the middle
+of a write: for that, `TwoProcessTest` above stops a real one.
+
 ### Runs and versions
 
 - `saveRun(runId, status, state, RunSnapshot.NO_VERSION)` creates a
@@ -418,14 +537,18 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
   others by run id. A listed run may still be running in another
-  process: unless the run is leased ([Run leases](#run-leases)), the
-  store records no owner, lease or heartbeat (an approval step's
+  process. A turn that `start` began on a store with run leases is
+  leased, and `recoverTurns` goes on with those whose process is gone
+  ([Recovering turns](https://ryvn-dev.github.io/kait/durable-steps/index.md#recovering-turns)); a whole job is in
+  [Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md).
+  Of a run that is not leased ([Run leases](#run-leases)), such as a run
+  scope opened outside a lease or a turn that Kait 0.3 or earlier started, the
+  store records no lease or heartbeat (an approval step's
   intent carries a lease; see
   [The approval lease](#the-approval-lease)). Do not
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
-  ([Reconciling a started step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step)),
-  or take its run lease first.
+  ([Reconciling a started step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step)).
 - The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState `40001`,
   or `40P01` for a deadlock), and SQLite when another connection keeps
@@ -437,12 +560,31 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   under read committed: the version conflict, the recorded version of
   an identical `completeStep` or `failStep`, or `ApprovalDecided`. If
   every try is aborted, the change throws KAIT-E126 `StaleVersion`
-  with the version it could read, and nothing was written. The store
-  contract runs on PostgreSQL under all three levels
+  with the version it could read, and nothing was written. When that is
+  the version the change expected, nobody changed the run: the message
+  says that other transactions kept changing a row this change needs,
+  or kept the database locked, and to make the same change again. The
+  store contract runs on PostgreSQL under all three levels
   (`PostgresExecutionStoreContractTest`,
   `PostgresRepeatableReadExecutionStoreContractTest`,
   `PostgresSerializableExecutionStoreContractTest`), and a held SQLite
   lock is tested in `SqliteLockContentionTest`.
+- On PostgreSQL `startStep`, `completeStep`, `failStep` and
+  `deleteFinishedRuns` run at read committed whatever level the session
+  has, and the session's level is put back afterwards. Steps of many
+  runs can count toward one [total](#totals-of-limits), so their
+  transactions change one row; at read committed each waits for the one
+  before it, and at the levels above the database aborts it instead,
+  past the five tries when a total is busy. A pool set to repeatable
+  read or serializable can stay as it is. The store takes a connection
+  of its own for each change, but for `transactionStepIn`, which writes
+  on yours ([A step in your own
+  transaction](https://ryvn-dev.github.io/kait/durable-steps/index.md#a-step-in-your-own-transaction)). It and
+  `transactionStep` leave the level as it is, so none of yours changes.
+  But the
+  database does not check a step's transaction against your
+  serializable ones: if you read or write Kait's tables in one, lock
+  the rows you depend on.
 
 ### Steps
 
@@ -547,6 +689,15 @@ process, and any process that resumes the run later, runs the same
 code:
 
 ```kotlin
+import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalRecord
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.runScope
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Duration
+import java.time.Instant
+
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite) // PostgreSql when several hosts share it
 val managers: suspend (ApprovalRecord, String) -> Boolean = { _, decidedBy -> decidedBy.startsWith("manager-") }
 val agent = createAgent<Session> {
@@ -592,11 +743,12 @@ val call = agent.runScope(store, "refund-o-1", session) {
 }
 when (call) {
     is ApprovalCall.Waiting -> askApprover(call.approval.approvalId)
-    is ApprovalCall.Done -> when (call.result.outcome) {
-        ToolCallOutcome.Completed -> println(call.result.text)
-        ToolCallOutcome.Rejected, ToolCallOutcome.Failed -> println("not refunded: ${call.result.text}")
-        // Ask the other system by the idempotency key, then reconcile the step. Do not report "not refunded".
-        ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> println("may be refunded: ${call.result.text}")
+    is ApprovalCall.Done ->
+        if (call.result.outcome == ToolCallOutcome.Completed) println(call.result.text) else println("not refunded: ${call.result.text}")
+    // The refund may have been made. Do not retry it: tell the person, and have somebody ask the other system by the key.
+    is ApprovalCall.Unknown -> {
+        println("We are checking whether your refund went through.")
+        askSomebodyToSettle(call.step, call.unknown.key)
     }
 }
 ```
@@ -616,6 +768,10 @@ returned and not recorded. Then, by the step's approval:
 - Approved by a decider the call's approver rule refuses (see
   below): not used; a new pending approval is requested and `Waiting`
   returns it.
+- The tool was called and may have taken effect without an answer:
+  `ApprovalCall.Unknown`, with the key to ask the other system by. A
+  later call of the step throws `ExecutionConflictException` with the
+  same `unknown`, until you [settle the step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step).
 - Approved and `permits` this call at the store's time
   (`ExecutionStore.now()`): the call goes through the `wrapToolCall`
   middleware, and where the tool's handler is called the approval is
@@ -742,11 +898,12 @@ over the call. What a safe reconcile does with a "not found" is in
 [durable steps](https://ryvn-dev.github.io/kait/durable-steps/index.md#when-the-other-system-has-no-record-of-it).
 Plainly:
 
-- The lease is enforced by Kait's runtime through the store's time,
-  not by the store. The store does not read `leaseUntil`, so a custom
-  runtime or your own code that writes the store directly, such as a
-  reconciler calling `completeStep` or `failStep`, is outside it and
-  must wait until `leaseUntil` has passed.
+- The lease is enforced by Kait's runtime through the store's time.
+  The store reads `leaseUntil` for one thing: in a
+  [leased run](#run-leases) it refuses `failStep` from a later lease
+  with `StepRunning` until then, and takes `completeStep` at once. For
+  any other run your own code that writes the store directly must wait
+  until `leaseUntil` has passed before it records a failure.
 - The deadline cancels the handler; it cannot stop what the tool
   started outside the process. Cancellation stops a handler at its
   next suspension point, and one that blocks its thread is not
@@ -827,7 +984,12 @@ schema-qualified one such as `app.kait_`. Call `createSchema()` at
 start-up: it runs the statements below in one transaction and checks
 the tables ([Schema checks](#schema-checks)). To manage them
 yourself, take them from `store.schema`, and still call
-`createSchema()`. Each change is one transaction that starts with an
+`createSchema()`. From Java, open the store with
+`new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)`, or with your
+codec as the third argument, and call `createSchemaBlocking()`.
+`migrateSchemaBlocking()` and `deleteFinishedRunsBlocking(before, limit)`
+are there too, and `JdbcConversationStore` and `JdbcFileStore` open the
+same way. Each change is one transaction that starts with an
 `UPDATE ... WHERE version = ?` on the run row; a change to a leased
 run first locks its row in `<prefix>run_leases`
 ([Run leases](#run-leases)).
@@ -1368,11 +1530,11 @@ do {
 - A run finished with `finishRun(evenWithStartedSteps = true)` is a
   finished run like any other, so its started step goes with it, and
   that was the only record of a write that may have landed.
-- A deleted run id is a new run to the next `start` or `runScope`: its
-  steps run again, and its versions start from 1. The step records are
-  what keeps work from running twice, so choose an instant further back
-  than the last retry or resume with a run's id can come, and never
-  delete a run a process still holds.
+- A deleted run id is a new run to the next `start`, `runScope` or
+  `recordedWrite`: its steps run again, and its versions start from 1.
+  The step records are what keeps work from running twice, so choose an
+  instant further back than the last retry or resume with a run's id can
+  come, and never delete a run a process still holds.
 - A finished run stays while its run lease is held. The run of a [child
   agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md) stays until the run above it is finished,
   because a resume of that run still reads the child's answer; a later
@@ -1380,6 +1542,13 @@ do {
 - The age is `updated_at`, the database's time of the run's last change,
   also in a store given a `clock`. On SQLite it is in whole seconds, and
   a run changed in the second of the instant stays.
+- The records of `Idempotency-Key` headers
+  ([`idempotencyKeys`](https://ryvn-dev.github.io/kait/guide/ktor/index.md#when-a-client-asks-twice) of
+  `kaitTurns`) are finished runs whose ids start with
+  `kait-idempotency-`: two for each start with a key, and one that holds
+  the answer as text once the turn ended. They go like any other, and the
+  key is new after that, so keep them longer than a client may send a
+  request again.
 - Each call reads the finished runs by age. Kait creates no index for
   it; with many runs add one:
   `CREATE INDEX kait_runs_finished ON kait_runs (updated_at, run_id) WHERE status = 'finished'`.
@@ -1421,7 +1590,8 @@ has the cases, and passes a store that throws KAIT-E249 instead:
   once, in the change that records the end.
 - `addToLimitTotal(key, amount)` adds to `used` in one change. On
   PostgreSQL that change runs at read committed whatever level the
-  session has: under repeatable read or serializable the database
+  session has, as the start and the end of a step and the deletion of
+  finished runs do: under repeatable read or serializable the database
   aborts a writer whose row another transaction changed first, and
   the writers of one busy total then abort each other past the store's
   five tries; at read committed each waits for the one before it. The
@@ -1456,6 +1626,14 @@ change the run's version. On PostgreSQL a lease transaction waits at
 most 10 seconds for a lock or a statement; give the data source a pool
 whose connection timeout is below 10 seconds as well.
 
+Every new turn is leased, so an agent with a `JdbcExecutionStore` renews
+one lease for each turn at work, every 10 seconds, whatever the turn waits
+for. A renewal holds a connection for one short transaction and runs on
+a thread of its own, not on the store's `dispatcher`, so a dispatcher
+whose threads are all busy does not stop it. A turn that
+gets none for 29 seconds loses its lease, and its caller gets KAIT-E126
+`StaleVersion`.
+
 A run created outside any lease cannot be leased while workers may
 run it: two workers, one checking leases and one not, would share it.
 To enrol such runs, stop every worker, then change their rows:
@@ -1474,12 +1652,16 @@ keep the lease in their intent.
 runtime looks at the store object it was given and uses each one only if
 that object implements it. A class written as `ExecutionStore by inner` implements
 `ExecutionStore` and nothing else, whatever `inner` can do, and nothing
-fails when you pass it. It loses, silently:
+fails when you pass it. Without `RunLeases` Kait logs a WARN, once for
+each agent built, when the agent has a write tool; nothing tells of the
+rest. It loses:
 
 - without `RunLeases`, the check of the run's lease before a step's
   block, a tool's handler and each retry. A worker whose lease ended
   can then still make a write while another worker continues the run, so
-  two workers can run the same write;
+  two workers can run the same write. New turns run without a lease, so
+  a second `resume` of a turn at work is not refused before it asks the
+  model, and `recoverTurns` refuses the store (KAIT-E220);
 - without `RunRecords`, everything the agent records. The record the
   wrapped store keeps then holds only that store's own changes, such as
   a step started or completed, and no model call, tool call, retry or
@@ -1504,6 +1686,14 @@ implements every optional interface of the store it wraps and forwards
 it:
 
 ```kotlin
+import dev.ryvn.kait.FileStore
+import dev.ryvn.kait.FileStoreProvider
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
+import kotlinx.serialization.json.JsonElement
+
 /** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records, stop requests and the file store included. */
 class NotifyingStore(
     private val inner: JdbcExecutionStore,
@@ -1816,6 +2006,8 @@ visible only once it is complete. The example is written against a
 small interface that stands for your client:
 
 ```kotlin
+import java.io.InputStream
+
 /** What the store below needs from an object storage client; yours has these under other names. */
 interface Bucket {
     /** Uploads one object, visible only once the whole upload ended; false, and nothing changed, when the key is taken. */
@@ -1839,6 +2031,16 @@ are not the bytes the part names or the save was cancelled (rules 1 and
 3), and never puts the text of a run id into a key (rule 9):
 
 ```kotlin
+import dev.ryvn.kait.FileContentPart
+import dev.ryvn.kait.SavedFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.time.Clock
+
 class ObjectFileStore(private val bucket: Bucket, private val clock: Clock = Clock.systemUTC()) : FileStore {
 
     override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream): Unit = withContext(Dispatchers.IO) {
@@ -1913,6 +2115,8 @@ Run the contract against it. `createStore` must return a store over
 new, empty storage each time:
 
 ```kotlin
+import dev.ryvn.kait.test.FileStoreContract
+
 class ObjectFileStoreContractTest : FileStoreContract() {
     private lateinit var bucket: Bucket
 
@@ -1929,6 +2133,12 @@ The contract cannot make your storage fail, so add one test of your
 own that an upload the storage fails half way leaves no file:
 
 ```kotlin
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
 @Test
 fun `an upload the storage fails half way leaves no file`(): Unit = runBlocking {
     val bucket = MemoryBucket()

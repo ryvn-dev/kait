@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="VerifyWrites stops your application at every change it stores and loses or delays its outside calls (experimental)">
+        <meta name="description" content="VerifyWrites stops your application at the changes it stores, as far as its budget goes, and loses or delays its outside calls; verifyEffects stops a service without a store of Kait at its commits and loses the answers of the calls you wrap (both experimental)">
       
       
       
@@ -20,7 +20,7 @@
         <link rel="prev" href="../testing/">
       
       
-        <link rel="next" href="../search-moves/">
+        <link rel="next" href="../langchain4j/">
       
       
         
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -783,6 +783,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -845,6 +872,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1170,6 +1224,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1400,6 +1481,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Keep what was searched as a file">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-agent-of-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the agent of production
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-baseline-file-of-03" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The baseline file of 0.3
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1410,6 +1519,67 @@
       </span>
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stop-a-service-at-each-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stop a service at each commit
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stop a service at each commit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-commit-that-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A commit that fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-write-that-leaves-the-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A write that leaves the database
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From Java
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-it-cannot-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When it cannot search
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1432,6 +1602,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="What it tries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-the-model-asks-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the model asks twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1461,6 +1648,60 @@
   
 </nav>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1535,6 +1776,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1846,6 +2114,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2650,6 +2945,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Keep what was searched as a file">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-agent-of-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the agent of production
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-baseline-file-of-03" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The baseline file of 0.3
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2660,6 +2983,67 @@
       </span>
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stop-a-service-at-each-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stop a service at each commit
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stop a service at each commit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-commit-that-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A commit that fails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-write-that-leaves-the-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A write that leaves the database
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#from-java" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        From Java
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-it-cannot-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When it cannot search
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2682,6 +3066,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="What it tries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-the-model-asks-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the model asks twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2735,14 +3136,21 @@
 
 
 <h1 id="search-for-a-history-that-writes-twice">Search for a history that writes twice<a class="headerlink" href="#search-for-a-history-that-writes-twice" title="Permanent link">&para;</a></h1>
-<p><code>verifyWrites</code> in <code>kait-test</code> takes your application, stops it at every change it stores, loses and delays its outside
-calls, moves the clock, and looks for a history in which a write is made twice, dropped, or reported wrongly. It is
-experimental. Every Kotlin snippet on this page compiles in the repository's build.</p>
+<p><code>verifyWrites</code> in <code>kait-test</code> takes your application, stops it at each change it stores, as far as the budget goes, loses
+and delays its outside calls, moves the clock, has the model ask twice, and looks for a history in which a write is made
+twice, left open, or reported wrongly. It answers one question: do the writes your script asks for stay right when something fails, or when
+the model asks for one of them again? It does not answer what happens when the model asks for something else, such as
+one amount in two parts: for that question use <a href="../search-moves/"><code>searchMoves</code></a>, which plays the model. It is
+experimental. Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not.</p>
+<p>A service without an agent of Kait, with a database of its own or calls to other systems, has a smaller search that needs no
+store, <code>verifyEffects</code>: see <a href="#stop-a-service-at-each-commit">stop a service at each commit</a>.</p>
 <p>Rules:</p>
 <ol>
 <li>Build everything the application keeps in memory inside <code>app</code>. It is called again after every stop.</li>
 <li>Give the agent the <code>store</code> of that block, and let its write tools call <code>system.act(key)</code> with the idempotency key the
-   handler got, in place of the real system. Settle an unknown write with <code>system.find(key)</code>.</li>
+   handler got, in place of the real system. Settle an unknown write with <code>system.find(key)</code>.
+   A write into the application's own database is counted by its commit, through <code>system.database(...)</code>
+   (<a href="../record-a-write/#search-it-for-a-history-that-writes-twice">an example</a>).</li>
 <li>Script the model with <code>FakeModel.byRound</code> or <code>FakeModel.byPrompt</code>. <code>FakeModel.ofSteps</code> begins again after a restart.</li>
 <li>Put one request into each <code>call</code>, with the same business id each time: a caller who got no answer asks again.</li>
 <li>A <code>call</code> that returns says "done" and one that throws says "not done, or not known". <code>recover</code> throws while a write is
@@ -2753,9 +3161,26 @@ experimental. Every Kotlin snippet on this page compiles in the repository's bui
 </ol>
 <h2 id="the-test">The test<a class="headerlink" href="#the-test" title="Permanent link">&para;</a></h2>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#test -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.CrashTest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.CountingSystem</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeStep</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.verifyWrites</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.test.runTest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.Test</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.hours</span>
+
+<span class="nd">@Test</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">`no payout is made twice`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runTest</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">verifyWrites</span><span class="p">(</span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">payouts</span><span class="p">()</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">verifyWrites</span><span class="p">(</span>
+<span class="w">        </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">payouts</span><span class="p">()</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">keyLifetime</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">24.</span><span class="n">hours</span><span class="p">,</span><span class="w"> </span><span class="c1">// how long the bank drops a repeated key</span>
+<span class="w">    </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"request"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">request</span><span class="p">(</span><span class="s">"p1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 <span class="w">        </span><span class="n">call</span><span class="p">(</span><span class="s">"approve"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="s">"p1"</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ann"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 <span class="w">        </span><span class="n">recover</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">recover</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
@@ -2773,11 +3198,12 @@ experimental. Every Kotlin snippet on this page compiles in the repository's bui
 <span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">payingModel</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">byRound</span><span class="p">(</span><span class="n">FakeStep</span><span class="p">.</span><span class="na">toolCall</span><span class="p">(</span><span class="s">"pay"</span><span class="p">,</span><span class="w"> </span><span class="s">"""{"id":"p1"}"""</span><span class="p">),</span><span class="w"> </span><span class="n">FakeStep</span><span class="p">.</span><span class="na">reply</span><span class="p">(</span><span class="s">"Done."</span><span class="p">))</span>
 </code></pre></div>
 <p>The test says how to build the application on a store, what its callers do, and what it does when it comes up. It runs
-some 800 histories in a few seconds.</p>
+1000 histories, which is the default <code>budget</code>, in a few seconds, and says how many it left out.</p>
 <h2 id="a-counterexample">A counterexample<a class="headerlink" href="#a-counterexample" title="Permanent link">&para;</a></h2>
 <p>It comes as an AssertionError. The first line of its message says which rule broke, whether it is a rule of Kait or one
-of yours, and how to replay the history. This one is from the same application with one difference: <code>approve</code> asked the
-bank as soon as the outcome of a payment was unknown, did not look at <code>startedHere</code>, and took "not found" for "not paid":</p>
+of yours, and how to replay the history. This one is from the same application with two differences: it ran on a store of
+its own that keeps no <a href="../../durable-steps/#run-leases">run leases</a>, and <code>approve</code> asked the bank as soon as the outcome of
+a payment was unknown, did not look at <code>startedHere</code>, and took "not found" for "not paid":</p>
 <div class="highlight"><pre><span></span><code>verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect. This is a rule of Kait.
 Replay it with replay = listOf("late@act#1")
 Found: step "tool-call:0:0" of run "p1" is stored as failed, and "pay-p1" took effect.
@@ -2785,7 +3211,8 @@ What to do: The application took "not found" for "did not happen" while the firs
 at startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, [...]
 Add  replay = listOf("late@act#1")  to verifyWrites(...) and leave it there: it runs first, and the search goes on
 after it.
-To run it alone, change no code: KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "&lt;this test&gt;"
+To run it alone, change no code: KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest.no
+payout is made twice"
 The history, late@act#1:
   1. The caller calls "request".
   2. Run "p1" stores a request for a person's approval of step "tool-call:0:0".
@@ -2800,7 +3227,50 @@ The history, late@act#1:
   [...]
   15. The write with key "pay-p1" takes effect.
 </code></pre></div>
-<p>Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a passing test prints:</p>
+<p>When the history breaks more rules than one, the report lists the others above the steps, and under them the rules that
+other histories break, each with its replay and its own shortest history. One that has the cause of a finding above it says so
+under "What to do", and needs no repair of its own.</p>
+<p><strong>A rule of yours can break in more ways than one.</strong> A rule that wants exactly one refund finds none in one history and two in
+another. The report tells the ways apart by the message of the failed check, and each has a finding of its own with its
+shortest history: "This is your rule, broken in another way." It shows three ways of a rule, and a line names the histories of
+the others. A rule of Kait has one finding. Histories with two faults are searched until the first that breaks a rule, so a
+finding there has one way too.</p>
+<p>A store with run leases, such as the two of Kait, refuses step 9 with <code>StepRunning</code> until the lease of the write is over
+(<code>VerifyWritesTest</code>). What the outside system still does after that lease it cannot know, so the recovery has to
+(<a href="#a-recovery-that-passes">a recovery that passes</a>).</p>
+<p><strong>Where to read it.</strong> Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a
+passing test prints. So the class says what happened, and the report is also a file in the build folder:</p>
+<div class="highlight"><pre><span></span><code>BookingDeskTest &gt; a guest who cancels is told so wherever the desk stops() FAILED
+    dev.ryvn.kait.test.RuleBrokenByCounterexampleError at BookingDeskTest.kt:18
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Build</th>
+<th>The file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gradle</td>
+<td><code>build/kait/counterexamples/&lt;test class&gt;.&lt;test&gt;.txt</code></td>
+</tr>
+<tr>
+<td>Maven</td>
+<td><code>target/kait/counterexamples/&lt;test class&gt;.&lt;test&gt;.txt</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The first line</strong> of the file is the broken rule, and the whole report comes after it.</li>
+<li><strong>The name</strong> has a <code>-</code> for each space or other sign, and a long one is cut and ends in a few characters of its hash.</li>
+<li><strong>The next run</strong> of the test deletes the file before it searches, so it says what the last run of that test found.</li>
+<li><strong>Where <code>CI</code> is set</strong> no file is written, and none where the search finds no build folder. When the file cannot be written,
+  the test fails with the whole report all the same, and its last line says why there is no file.</li>
+<li><strong><code>RuleBrokenByCounterexampleError</code></strong> is an AssertionError; catch it as that. A search that could not be made, or a promise
+  that changed, comes as a plain AssertionError.</li>
+</ul>
+<p>To have the report on the console too, ask Gradle for it:</p>
 <!-- illustrative: Gradle test options, not compiled code. -->
 <div class="highlight"><pre><span></span><code><span class="n">tasks</span><span class="p">.</span><span class="na">test</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">useJUnitPlatform</span><span class="p">()</span>
@@ -2811,11 +3281,83 @@ The history, late@act#1:
 <span class="p">}</span>
 </code></pre></div>
 <h2 id="keep-a-found-history-as-a-test">Keep a found history as a test<a class="headerlink" href="#keep-a-found-history-as-a-test" title="Permanent link">&para;</a></h2>
-<p>Leave the history in <code>replay</code> once the application is corrected. It runs first, and the search goes on after it:</p>
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
-<div class="highlight"><pre><span></span><code><span class="n">verifyWrites</span><span class="p">(</span>
+<p>One line in the scenario names a folder in your repository, one for each test. Commit the folder:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#keep -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Path</span>
+
+<span class="n">verifyWrites</span><span class="p">(</span>
 <span class="w">    </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">payouts</span><span class="p">()</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">keyLifetime</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">24.</span><span class="n">hours</span><span class="p">,</span><span class="w"> </span><span class="c1">// how long the bank drops a repeated key</span>
+<span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"request"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">request</span><span class="p">(</span><span class="s">"p1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"approve"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="s">"p1"</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ann"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="n">recover</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">recover</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="n">keep</span><span class="p">(</span><span class="n">Path</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"src/test/resources/kait/payouts"</span><span class="p">))</span><span class="w"> </span><span class="c1">// commit this folder</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The history that a report begins with is then written to a file of its own, and the report names it. The other histories of the
+report are not kept: once the first is repaired, the next run finds what is left and keeps that. Every run plays the kept
+files first and searches after them. While a kept history breaks a rule, the run ends there, and its report has that history
+alone. So the test fails until the application is repaired, and fails again when the fault comes back. Once it is repaired,
+the pass names each kept file that was played, with what the callers are told now. A search compares answers, and does not
+know which one is right: a test of its own has to say that.</p>
+<div class="highlight"><pre><span></span><code>The kept history was played first and breaks no rule of this search any more: 43e76b14.txt (stop-after@commit#1):
+"cancel" was told "cancelled". That is what the callers are told now; whether it is right, the search does not know.
+</code></pre></div>
+<p>The file of a kept history:</p>
+<div class="highlight"><pre><span></span><code># A history that broke a rule, kept by verifyWrites. Commit this file: the test plays it first in every run, before it
+# searches.
+# Broken rule: A write stored as failed took no effect
+verifyWrites  late@act#1
+
+The history, late@act#1:
+  1. The caller calls "request".
+  [...]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>In the folder</th>
+<th>Written</th>
+<th>Where <code>CI</code> is set</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>histories/&lt;name&gt;.txt</code>, one for each history that a report began with</td>
+<td>when a search finds one</td>
+<td>is played, never written; the report prints the line to keep</td>
+</tr>
+<tr>
+<td><code>promises.txt</code>, <a href="#keep-what-was-searched-as-a-file">what was searched, and the settings of the agent</a></td>
+<td>by the first search without a counterexample, and when you accept a change</td>
+<td>is compared, never written; the test fails when it is missing</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Build services</strong> set the environment variable <code>CI</code>. Where it is set, to anything but <code>false</code> or <code>0</code>, no file is written.</li>
+<li><strong>Two branches</strong> that find different histories add different files, and two that find the same one add the same file: the
+  name of a file comes from its content. Such branches merge without a conflict.</li>
+<li><strong>A file by hand</strong> works too, under any name that ends in <code>.txt</code>. The first line that does not begin with <code>#</code> counts:
+  <code>verifyWrites</code>, then the history. The rest of the file is for its reader.</li>
+<li><strong>A history that cannot begin</strong> any more, because the scenario no longer has its event, fails the test. The message names
+  the file, the event and the events there are. Delete the file when that change was meant; the review sees it.</li>
+<li><strong>Under <code>src/test/resources</code></strong> Gradle sees that a kept file changed, and runs the test again. For another place, name the
+  folder in the build: <code>tasks.test { inputs.dir("kait") }</code>.</li>
+<li><strong>One folder for each test.</strong> Two different tests that name one folder in the same test run are refused with
+  <a href="../../errors/#kait-e258">KAIT-E258</a>, and so is a folder that belongs to <code>searchMoves</code>. When they run in two processes,
+  nothing sees both, and the second fails because its promises differ.</li>
+</ul>
+<p>Without a folder, leave the history in <code>replay</code>. It runs first too, and the search goes on after it:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertTrue</span>
+
+<span class="n">verifyWrites</span><span class="p">(</span>
+<span class="w">    </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">payouts</span><span class="p">()</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">keyLifetime</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">24.</span><span class="n">hours</span><span class="p">,</span>
 <span class="w">    </span><span class="n">replay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"late@act#1"</span><span class="p">),</span><span class="w"> </span><span class="c1">// runs first, and the search goes on after it</span>
 <span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"request"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">request</span><span class="p">(</span><span class="s">"p1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
@@ -2826,52 +3368,159 @@ The history, late@act#1:
 </code></pre></div>
 <p>A history names its faults by the event they come at: <code>late@act#1</code> is the first outside call, <code>stop-after@StepStart#2</code> the
 second start of a write, <code>again@approve#1</code> the first <code>approve</code>. It stays valid until the scenario no longer has that
-event. Then the test fails and says so.</p>
+event. Then the test fails and says so. When only the second of two faults is not reached, the rest of the history runs and
+the test can pass: read "Never reached" in its report.</p>
 <p><strong>To run one history alone</strong>, change no code. Set the environment variable <code>KAIT_VERIFY_REPLAY</code> for one run of the test:</p>
-<div class="highlight"><pre><span></span><code><span class="nv">KAIT_VERIFY_REPLAY</span><span class="o">=</span><span class="s2">"late@act#1"</span><span class="w"> </span>./gradlew<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--rerun<span class="w"> </span>--tests<span class="w"> </span><span class="s2">"PayoutsTest"</span>
+<div class="highlight"><pre><span></span><code><span class="nv">KAIT_VERIFY_REPLAY</span><span class="o">=</span><span class="s2">"late@act#1"</span><span class="w"> </span>./gradlew<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--rerun<span class="w"> </span>--tests<span class="w"> </span><span class="s2">"PayoutsTest"</span><span class="w"> </span><span class="c1"># with Gradle</span>
+<span class="nv">KAIT_VERIFY_REPLAY</span><span class="o">=</span><span class="s2">"late@act#1"</span><span class="w"> </span>./mvnw<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-Dtest<span class="o">=</span><span class="s2">"PayoutsTest"</span><span class="w">              </span><span class="c1"># with Maven</span>
 </code></pre></div>
-<p>Only that history runs then, whatever <code>replay</code> and <code>budget</code> say in the test, and its steps are printed even when it
+<p>The report prints this command with the name of the test, for the build it finds in the folder the test runs in.</p>
+<p>Only that history runs then, whatever <code>replay</code>, <code>budget</code> and the kept files say, and its steps are printed even when it
 passes. Several go with commas between them. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was searched".
 Name the test with <code>--tests</code>, since other scenarios may not have the event. Gradle does not see that the variable changed:
 without <code>--rerun</code> it takes the result of the run before for this one, so pass <code>--rerun</code> also on the first run without the
 variable.</p>
-<p><code>budget = 0</code> in the test does the same for the histories of <code>replay</code>. The test then searches nothing until somebody takes
-it out, and still passes, so do not leave it there.</p>
+<p><code>budget = 0</code> in the test does the same for the kept histories and those of <code>replay</code>. The test then searches nothing until
+somebody takes it out, and still passes, so do not leave it there. With <code>keep</code> it fails where <code>CI</code> is set.</p>
 <h2 id="what-the-report-begins-with">What the report begins with<a class="headerlink" href="#what-the-report-begins-with" title="Permanent link">&para;</a></h2>
-<p>A report begins with what the configuration of your application leaves open, before it says what was searched. Nothing is
-passed for this: the search reads the configuration that the runs of the scenario recorded in the store. These are the
-rows of <code>notEstablished</code> in the <a href="../tools/#error-codes-and-the-agent-manifest">agent manifest</a>, a line each:</p>
-<div class="highlight"><pre><span></span><code>Not established for this application, by its configuration; the list sees names and settings, never code:
+<p>The first line of a pass says what was played, and which search answers the question it leaves open. When a write was not
+asked for a second time, it says so. Then comes what the configuration of your application leaves open, before the report
+says what was searched. Nothing is passed for this: the search reads the configuration that the runs of the scenario
+recorded in the store. These are the rows of <code>notEstablished</code> in the
+<a href="../tools/#error-codes-and-the-agent-manifest">agent manifest</a>, a line each:</p>
+<div class="highlight"><pre><span></span><code>The model asked as your script says, and once more for each write. Other orders of calls: searchMoves.
+Not established for this application, by its configuration; the list sees names and settings, never code:
   - write-end-needs-a-person (cannotBeVerified), pay: When one of these writes is cut off, nothing here can tell
     whether it took effect. [...] A history with lost, late or stop-in-flight can show it.
   - key-lifetime (cannotBeVerified), pay: A repeat of these writes has no second effect only while the outside system
-    remembers the idempotency key. [...] A history with key-over or again-later can show it.
+    remembers the idempotency key. [...] This test declares it with keyLifetime: 1d. [...]
   - recorded-results-are-readable (takenOver), pay: The results of approved calls stay in the execution store. [...]
   - outside-the-agent (lost): A call that goes around the agent has none of its restrictions, middleware, limits,
     steps, records and approvals, and no manifest shows it: [...]
-verifyWrites: no counterexample found in 848 histories of these kinds:
+verifyWrites: no counterexample found in 1001 histories of these kinds:
 </code></pre></div>
 <p>A row has its id, the word of its class (<code>takenOver</code>, <code>weaker</code>, <code>cannotBeVerified</code> or <code>lost</code>), the tools, middleware or
 store it is about, a sentence, and the faults of the search that can show it, when there are any. A pass says nothing
 about a row. With a counterexample the rows come after its history. A store that keeps no run records has no
-configuration to read, and the first line says so.</p>
+configuration to read, and a line in place of the rows says so.</p>
 <p>When the test passes <code>keyLifetime</code>, the row <code>key-lifetime</code> says the lifetime the test declared, since the search goes by
 it. An agent that a tool hands work to, and any other agent the scenario runs, has its own rows after these, under a
 line that names it by its tools.</p>
 <h2 id="keep-what-was-searched-as-a-file">Keep what was searched as a file<a class="headerlink" href="#keep-what-was-searched-as-a-file" title="Permanent link">&para;</a></h2>
 <p>A search covers the rules it checked, with the faults it tried, for one configuration. Later somebody takes an
-<code>invariant</code> out, or removes an approval from a tool, and the test still passes. One line in the scenario keeps what the
-search covered in a file, and the test fails when that no longer matches:</p>
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#baseline -->
-<div class="highlight"><pre><span></span><code><span class="n">verifyWrites</span><span class="p">(</span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">payouts</span><span class="p">()</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"request"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">request</span><span class="p">(</span><span class="s">"p1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
-<span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"approve"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="s">"p1"</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ann"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
-<span class="w">    </span><span class="n">recover</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">recover</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
-<span class="w">    </span><span class="n">baseline</span><span class="p">(</span><span class="n">Path</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"kait-verify.json"</span><span class="p">))</span><span class="w"> </span><span class="c1">// compared when the file is there; written on request</span>
+<code>invariant</code> out, or removes an approval from a tool, and the test still passes. <code>promises.txt</code> in the folder of
+<a href="#keep-a-found-history-as-a-test"><code>keep</code></a> has a line for each of these, and the test fails when one changes:</p>
+<div class="highlight"><pre><span></span><code>kait-promises 2
+[...]
+agent payouts  limit maxSteps  8/turn
+[...]
+agent payouts  tool pay  allow  yes
+agent payouts  tool pay  approval  always
+agent payouts  tool pay  idempotency-key  yes
+[...]
+fault  late  searched
+[...]
+rule  "The same business write is not made under two keys"  searched
+</code></pre></div>
+<p>The first search without a counterexample writes the file. From then on nothing in it changes by itself. Say somebody adds
+<code>onlyWhen</code> to the approval of <code>pay</code>, so that a small payout needs no person. No payout is made twice, and the test fails:</p>
+<div class="highlight"><pre><span></span><code>verifyWrites: a promise of this application got looser: a person has to approve "pay" only in some calls now.
+  looser: a person has to approve "pay" only in some calls now
+    line 27 of src/test/resources/kait/payouts/promises.txt:
+    agent payouts  tool pay  approval  always -&gt; conditional
+What to do: undo the change of the code, unless somebody decided it. Then accept it with the reason, which the file
+keeps for the review:
+  KAIT_VERIFY_ACCEPT="&lt;who decided this, and why&gt;" ./gradlew test --rerun --tests "PayoutsTest.no payout is made twice"
+That writes src/test/resources/kait/payouts/promises.txt; commit it with the change of the code.
+</code></pre></div>
+<p>When the change also breaks a rule, the counterexample comes first, and its report names the changed promise below it.</p>
+<p><strong>Accept a change</strong> by running this one test with <code>KAIT_VERIFY_ACCEPT</code>, and commit the file with the change of the code. For
+a promise that gets looser the value is the reason. <code>yes</code> or a blank is refused, and the reason stays in the file, so the
+review reads it:</p>
+<div class="highlight"><pre><span></span><code>accepted 2026-12-28 looser  agent payouts  tool pay  approval  always -&gt; conditional
+  because "Finance decided it: a payout under 20 euros needs no person."
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>The change</th>
+<th>Is</th>
+<th>To accept it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An approval, an <code>allow</code> rule, an idempotency key, a limit or a restriction that is gone or weaker</td>
+<td>looser</td>
+<td>a reason</td>
+</tr>
+<tr>
+<td>More retries, a new tool that writes, a tool that no longer says that it writes</td>
+<td>looser</td>
+<td>a reason</td>
+</tr>
+<tr>
+<td>A rule or a fault that is gone; a write that is now <code>repeatable</code>; a call that now has a <code>sameAnswer</code></td>
+<td>looser</td>
+<td>a reason</td>
+</tr>
+<tr>
+<td>The file of a kept history that is not there</td>
+<td>looser</td>
+<td>restore the file, such as from git, and there is nothing to accept; a reason when somebody decided that it goes</td>
+</tr>
+<tr>
+<td>The reverse of one of these, for a setting of an agent</td>
+<td>tighter</td>
+<td><code>yes</code></td>
+</tr>
+<tr>
+<td>Any other setting: a description, a schema, the model, the order of the middleware</td>
+<td>other</td>
+<td><code>yes</code></td>
+</tr>
+<tr>
+<td>A rule, a fault or a kept history that is new</td>
+<td>no failure; the report names it</td>
+<td><code>yes</code> adds the line</td>
+</tr>
+</tbody>
+</table>
+<p>What is no change: another order of the tools, another version of Kait, another number of histories, another name of the
+folder. A setting that a newer Kait adds to the manifest is one, and is accepted with <code>yes</code> where it is not looser.</p>
+<ul>
+<li><strong>A line that no run has</strong>, such as a setting with a typing error, fails the test and is named with its number.</li>
+<li><strong>Your own comments</strong>, lines that begin with <code>#</code>, stay above the line they stand above when the file is written again.</li>
+<li><strong>A merge</strong> takes the lines of both sides. Two lines that say different things about one fact are refused with their
+  numbers, and so is a file with the marks of an unfinished merge (<a href="../../errors/#kait-e258">KAIT-E258</a>).</li>
+<li><strong>Set the variable for one test</strong>, with <code>--tests</code>. Every other test with <code>keep</code> that runs then accepts its changes too.</li>
+<li><strong>The file holds names and settings.</strong> The code inside a handler, an <code>allow</code> rule or a key function is not in it, nor are
+  <code>budget</code>, <code>seed</code> and <code>keyLifetime</code>. A person who edits a line by hand accepts it without a reason; the review sees the
+  line, and the test does not.</li>
+<li><strong>Nothing searched, nothing compared</strong>: with <code>budget = 0</code> or <code>KAIT_VERIFY_REPLAY</code> the report says so, and where <code>CI</code> is set
+  the test fails.</li>
+</ul>
+<h3 id="check-the-agent-of-production">Check the agent of production<a class="headerlink" href="#check-the-agent-of-production" title="Permanent link">&para;</a></h3>
+<p>The search runs the agent that the test builds. <code>checkPromises</code> compares an agent with the same file and searches nothing,
+so it can take the one that your application builds for production:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#check-promises -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.checkPromises</span>
+
+<span class="nd">@Test</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">`the payouts of production keep the promises that were searched`</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">production</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Payouts</span><span class="p">(</span><span class="n">InMemoryExecutionStore</span><span class="p">(),</span><span class="w"> </span><span class="n">bank</span><span class="p">(</span><span class="n">CountingSystem</span><span class="p">()),</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">))</span>
+<span class="w">    </span><span class="n">checkPromises</span><span class="p">(</span><span class="n">Path</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"src/test/resources/kait/payouts"</span><span class="p">),</span><span class="w"> </span><span class="n">production</span><span class="p">.</span><span class="na">agent</span><span class="p">)</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><strong>Write it.</strong> Run the test once with the environment variable <code>KAIT_VERIFY_BASELINE=write</code>, and commit the file. It is
-written at no other time. A relative path is taken from the directory the test runs in, with Gradle the project's.</p>
+<p>It does not compare the stores and the model, which a test replaces. Pass every agent that the search ran, in the order in
+which their runs start. For an application without a search it writes and keeps the settings alone.</p>
+<h3 id="the-baseline-file-of-03">The baseline file of 0.3<a class="headerlink" href="#the-baseline-file-of-03" title="Permanent link">&para;</a></h3>
+<p><code>baseline(file)</code> is deprecated; use <code>keep(dir)</code>. It still works, and a file that 0.3 wrote is still read. To change over,
+add <code>keep(dir)</code> beside it, run the test once, commit the folder, and take <code>baseline</code> and its file out.</p>
+<p><strong>Write it.</strong> <code>baseline(Path.of("kait-verify.json"))</code> in the scenario names the file. Run the test once with the environment
+variable <code>KAIT_VERIFY_BASELINE=write</code>, and commit the file. It is written at no other time. A relative path is taken from
+the directory the test runs in, with Gradle the project's.</p>
 <p><strong>In CI.</strong> Nothing more is needed: with the file there, a search without a counterexample compares with it. A file that
 is not there is no failure, and the report says how to write one. Set <code>KAIT_VERIFY_BASELINE=require</code> in CI to fail then
 too. A test that keeps a file then also fails when it searched nothing, as with a <code>budget = 0</code> that was left in it.</p>
@@ -2924,7 +3573,7 @@ the first run recorded it; <code>searched</code>, with <code>rule</code>, <code>
 An application with several agents has the others under <code>otherConfigurations</code>, and a change there is named with its
 place, such as <code>otherConfigurations[0].tools[look_up].description</code>, and with the agent that is. A file of a newer version than your
 <code>kait-test</code> reads, or one that is no baseline, is refused with <a href="../../errors/#kait-e256">KAIT-E256</a> and left as it is.</p>
-<p>The file is for <code>verifyWrites</code>. <a href="../search-moves/"><code>searchMoves</code></a>, which plays the model, keeps no file.</p>
+<p>The baseline is for <code>verifyWrites</code> alone; <a href="../search-moves/"><code>searchMoves</code></a> has <code>keep</code> too.</p>
 <p>The file holds names and settings. The code inside a handler, an <code>allow</code> rule or a key function is not in it, so a
 change there passes; the list "Not searched" says so each time. With <code>budget = 0</code> or <code>KAIT_VERIFY_REPLAY</code> nothing is
 searched, and the file is neither compared nor written; with <code>KAIT_VERIFY_BASELINE=require</code> the test fails and says why.</p>
@@ -2934,12 +3583,22 @@ no answer until the call can no longer land
 (<a href="../../durable-steps/#when-the-other-system-has-no-record-of-it">durable steps</a>). The exception carries the two facts you
 need to decide:</p>
 <ul>
-<li><code>startedHere</code> is true when this very <code>start</code> or <code>resume</code> sent the call. That one throws <code>StepOutcomeUnknown</code> at once.</li>
+<li><code>startedHere</code> is true when this very <code>start</code> or <code>resume</code> sent the call. That one throws <code>StepOutcomeUnknown</code> at once,
+  while the call may still be on its way. Record a payment you find; "not found" is no answer yet, and on a store with run
+  leases <code>reconcileFailed</code> throws <code>StepRunning</code> until <code>leaseUntil</code>.</li>
 <li><code>leaseUntil</code> is the last moment the call could be sent. A resume that finds the write already started throws
   <code>StepRunning</code> until then and <code>StepOutcomeUnknown</code> after. Add the longest time your outside system works on a request.</li>
 </ul>
+<p>Look at the time before you ask the outside system. If you look at it after, a call can land between its "not found" and
+your look at the clock, and you record a write that happened as failed.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#recover -->
-<div class="highlight"><pre><span></span><code><span class="cm">/** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionConflictException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionConflictReason</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.reconcileCompleted</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.reconcileFailed</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
+
+<span class="cm">/** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */</span>
 <span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">recover</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">open</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">listResumableRuns</span><span class="p">(</span><span class="n">limit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">100</span><span class="p">).</span><span class="na">filterNot</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">goOn</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">runId</span><span class="p">)</span><span class="w"> </span><span class="p">}.</span><span class="na">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">runId</span><span class="w"> </span><span class="p">}</span>
 <span class="w">    </span><span class="n">check</span><span class="p">(</span><span class="n">open</span><span class="p">.</span><span class="na">isEmpty</span><span class="p">())</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"outcome still unknown: </span><span class="si">$</span><span class="n">open</span><span class="s">"</span><span class="w"> </span><span class="p">}</span>
@@ -2952,14 +3611,15 @@ need to decide:</p>
 <span class="w">            </span><span class="n">agent</span><span class="p">.</span><span class="na">resume</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
 <span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="kc">true</span>
 <span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionConflictException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">step</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">e</span>
-<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">reason</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ExecutionConflictReason</span><span class="p">.</span><span class="na">StepRunning</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="c1">// its lease is not over</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">reason</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ExecutionConflictReason</span><span class="p">.</span><span class="na">StepRunning</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="c1">// another process has the run or the write</span>
 <span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">.</span><span class="na">reason</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">ExecutionConflictReason</span><span class="p">.</span><span class="na">StepOutcomeUnknown</span><span class="p">)</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">e</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="na">step</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">e</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">settled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">!</span><span class="n">mayStillLand</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="c1">// look at the time before you ask the bank</span>
 <span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">answer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">bank</span><span class="p">.</span><span class="na">find</span><span class="p">(</span><span class="s">"pay-</span><span class="si">$</span><span class="n">id</span><span class="s">"</span><span class="p">)</span>
 <span class="w">            </span><span class="k">when</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                </span><span class="n">answer</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileCompleted</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="n">answer</span><span class="p">)</span>
-<span class="w">                </span><span class="n">mayStillLand</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="c1">// "not found" is no answer yet</span>
-<span class="w">                </span><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="s">"not paid"</span><span class="p">)</span>
+<span class="w">                </span><span class="n">settled</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">store</span><span class="p">.</span><span class="na">reconcileFailed</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">step</span><span class="p">,</span><span class="w"> </span><span class="s">"not paid"</span><span class="p">)</span>
+<span class="w">                </span><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="c1">// "not found" is no answer yet</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">        </span><span class="p">}</span>
 <span class="w">    </span><span class="p">}</span>
@@ -2973,10 +3633,20 @@ need to decide:</p>
 </code></pre></div>
 <p>The application around it:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#application -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">Payouts</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">bank</span><span class="p">:</span><span class="w"> </span><span class="n">Bank</span><span class="p">,</span><span class="w"> </span><span class="n">chatModel</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.StepRecord</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.pendingApprovals</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">Payouts</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">bank</span><span class="p">:</span><span class="w"> </span><span class="n">Bank</span><span class="p">,</span><span class="w"> </span><span class="n">chatModel</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"shop"</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span>
 
-<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatModel</span>
 <span class="w">        </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
 <span class="w">        </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
@@ -3006,6 +3676,459 @@ need to decide:</p>
 <span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">store</span><span class="p">.</span><span class="na">loadRun</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="o">?.</span><span class="na">steps</span><span class="p">.</span><span class="na">orEmpty</span><span class="p">().</span><span class="na">any</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">StepRecord</span><span class="p">.</span><span class="na">Completed</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="s">"paid"</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s">"not paid"</span>
 <span class="w">    </span><span class="p">}</span>
 </code></pre></div>
+<h2 id="stop-a-service-at-each-commit">Stop a service at each commit<a class="headerlink" href="#stop-a-service-at-each-commit" title="Permanent link">&para;</a></h2>
+<p><code>verifyEffects</code> is the same search for a service with a database of its own, or one that calls other systems, on any
+framework. It needs no store and reads no record: it goes by what takes effect and what callers are told. The test hands
+the service <code>stopping(...)</code> around its <code>DataSource</code>; the service's own code does not change and has no line of Kait:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDesk.kt#desk -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">javax.sql.DataSource</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">BookingDesk</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">database</span><span class="p">:</span><span class="w"> </span><span class="n">DataSource</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="n">id</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">database</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">autoCommit</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">statusOf</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">NoSuchElementException</span><span class="p">(</span><span class="s">"there is no booking </span><span class="si">$</span><span class="n">id</span><span class="s">"</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">status</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="s">"cancelled"</span><span class="p">)</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">commit</span><span class="p">()</span>
+<span class="w">        </span><span class="s">"cancelled"</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">status</span><span class="p">(</span><span class="n">id</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">database</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">statusOf</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"unknown"</span>
+<span class="p">}</span>
+</code></pre></div>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#test -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.verifyEffects</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">org.sqlite.SQLiteDataSource</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.io.File</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">BookingDeskTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`a guest who cancels is told so wherever the desk stops`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">verifyEffects</span><span class="p">(</span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">BookingDesk</span><span class="p">(</span><span class="n">stopping</span><span class="p">(</span><span class="n">kept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()</span><span class="w"> </span><span class="p">}))</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">call</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="s">"b1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="n">call</span><span class="p">(</span><span class="s">"look"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">status</span><span class="p">(</span><span class="s">"b1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">newDatabase</span><span class="p">():</span><span class="w"> </span><span class="n">DataSource</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">File</span><span class="p">.</span><span class="na">createTempFile</span><span class="p">(</span><span class="s">"desk"</span><span class="p">,</span><span class="w"> </span><span class="s">".db"</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">deleteOnExit</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">database</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SQLiteDataSource</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jdbc:sqlite:</span><span class="si">$</span><span class="n">file</span><span class="s">"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">database</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">connection</span><span class="p">.</span><span class="na">createStatement</span><span class="p">().</span><span class="na">use</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="nb">it</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">(</span><span class="s">"CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT NOT NULL)"</span><span class="p">)</span>
+<span class="w">                </span><span class="nb">it</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">(</span><span class="s">"INSERT INTO bookings VALUES ('b1', 'booked')"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">database</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The search stops the process just before each commit, right after it, and after each <code>call</code> that was answered. Then it
+builds the service again on the same database, and a caller who got no answer asks again. After a stop the database holds
+what was committed and nothing else: what was open is rolled back, and the stopped code gets an <code>SQLException</code> from every
+connection it still has, as after a lost connection. So a pool and a transaction manager clean up as they do then, and the
+next process finds no transaction of the last one on its thread. A framework that catches this exception, wraps it, or
+makes a text for a model of it changes nothing: the search knows that it stopped the process, and nobody is told what the
+stopped process says.</p>
+<p>It also breaks the connection at each commit while the process goes on, once after the database has carried the commit out
+and once before the commit arrives. See <a href="#a-commit-that-fails">a commit that fails</a>.</p>
+<p><strong>When a framework opens the connections</strong>, the test has no <code>DataSource</code> to wrap. It names <code>StoppingDriver</code> as the JDBC driver
+in the configuration of the test instead: <a href="../quarkus-spring-boot/">a service on Quarkus or Spring Boot</a>.</p>
+<p><strong>What it finds.</strong> The first answer of a call has to be the one it gives without a fault. Four faults it shows:</p>
+<table>
+<thead>
+<tr>
+<th>The service</th>
+<th>The history</th>
+<th>The caller is told</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>deletes the booking and then answers</td>
+<td><code>stop-after@commit#1</code></td>
+<td>"there is no booking b1", although it was cancelled</td>
+</tr>
+<tr>
+<td>commits the status "cancelling" before the work, and takes it back in a <code>catch</code></td>
+<td><code>stop-after@commit#1</code></td>
+<td>"is already being cancelled", for ever</td>
+</tr>
+<tr>
+<td>keeps in memory which bookings are cancelled</td>
+<td><code>stop-after-answer@cancel#1</code></td>
+<td>first "cancelled", then "booked"</td>
+</tr>
+<tr>
+<td>says in a <code>catch</code> that it did not work</td>
+<td><code>lost@commit#1</code></td>
+<td>"b1 is not cancelled", although it is</td>
+</tr>
+</tbody>
+</table>
+<p>The report for the first of them:</p>
+<div class="highlight"><pre><span></span><code>verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. This is a rule of
+Kait. Replay it with replay = listOf("stop-after@commit#1")
+Found: The process stopped right after commit#1 (DELETE FROM bookings). After that "cancel" was refused to the end,
+8 days later, with NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
+Told at last: "cancel" was refused with NoSuchElementException: there is no booking b1.
+What the 7 repeats of "cancel" changed: no row, as far as the statements show: commit#2 (DELETE FROM bookings:
+0 rows), [...]
+What to do: What the call did was committed before its answer got out, and the repeat does not know that it was
+done. Store what was done where the repeat finds it, such as a status in place of a deleted row, [...]
+[...]
+The history, stop-after@commit#1:
+  1. The caller calls "cancel".
+  2. The database carries out commit#1 (DELETE FROM bookings).
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "cancel" again.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
+  7. "cancel" throws NoSuchElementException: there is no booking b1.
+  [...]
+  14. 10m, then 1h, then 1d, then 7d pass, and each time the same happens.
+</code></pre></div>
+<p><strong>What the repeat changed</strong> names each commit of the call as it was made again, with its rows, as far as the statements show.
+Changes that the call had committed before the stop too are named after them: what is there twice may have been done twice.</p>
+<p><strong>What to do</strong> depends on what was committed when the process stopped, and the report says which of these it was:</p>
+<table>
+<thead>
+<tr>
+<th>Committed</th>
+<th>The repeat</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>all that the call does</td>
+<td>does not know that it was done</td>
+<td>Look for the row that the call wrote before writing again, and answer from it: by the id of the request when the call takes one, else by the values of the row, which a unique constraint can hold. When the call deletes, store what was done, such as a status, in the same transaction.</td>
+</tr>
+<tr>
+<td>the first of two commits in one call</td>
+<td>does the first part again</td>
+<td>Make all changes of the call in one transaction, with one commit. The repeat then finds all of the work or none of it.</td>
+</tr>
+<tr>
+<td>only a part, such as a mark that the work has begun</td>
+<td>is turned away, and the work is never done</td>
+<td>The same: one transaction. When something outside the database comes between the two, let the start of the application or a time limit take the mark back.</td>
+</tr>
+<tr>
+<td>nothing</td>
+<td>went another way all the same</td>
+<td>Look for what outlived the stop: a static field, a file, another system.</td>
+</tr>
+</tbody>
+</table>
+<p>Under a rule of your own the report says the first or the second of these when the repeat made a change again that the call had
+committed before.</p>
+<p><strong>What counts as a commit:</strong> <code>commit()</code>; a statement or a batch in auto-commit mode, unless it only reads; <code>setAutoCommit(true)</code>
+after a statement; and <code>COMMIT</code> as a statement. The commits are counted, and beside its number each has what it did, by the
+verb and the table: <code>commit#3 (INSERT INTO bookings, UPDATE rooms)</code>. No value of a statement is printed. A transaction that
+wrote nothing is <code>(only reads)</code>, and a change that met no row says <code>: 0 rows</code>. For a service with two databases give each a
+name, <code>stopping(kept { newDatabase() }, rows = null, name = "payments")</code>, and it is <code>commit#3 in payments (...)</code>. Without names
+the report takes both for one, and may tell you to put two commits into one transaction that no transaction can hold.</p>
+<p>What a framework defines on each connection that it opens, such as with <code>CREATE EXTENSION IF NOT EXISTS vector</code>, is no commit of a
+call. Once a connection of the history, or one that <code>kept { }</code> used, has begun with it, it gets no number and no fault. The list
+"Not searched" names what was left out. A commit that may have changed a row always counts.</p>
+<p><strong>Your own rules</strong> over the rows go into <code>invariant</code>. It runs at the end of every history on the service that runs then, so
+what it keeps only in memory counts too. To count a row for each write in <code>system.effects</code>, name the query that returns
+its key: <code>stopping(kept { newDatabase() }, rows = "SELECT id FROM refunds")</code>. Then a row that is there twice breaks a rule of Kait.</p>
+<p>A write that is made twice and answers the same both times breaks no rule of Kait: the caller is told the same. A second row
+of an insert is such a write. It needs a rule of yours over the rows, or <code>rows</code>. Say "at most one" in it: when the commit of an
+insert never arrives there is no row, and the caller is told that it failed, so a rule that wants exactly one breaks there in a
+service that is right. In Java the rule gets the process and the service, and may throw:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#rows -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">aBookingNeverHasTwoRowsWhereverTheDeskStops</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">VerifyEffects</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="n">process</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">BookingDesk</span><span class="p">(</span><span class="n">process</span><span class="p">.</span><span class="na">stopping</span><span class="p">(</span><span class="n">database</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">process</span><span class="p">.</span><span class="na">kept</span><span class="p">(()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()))))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">call</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">,</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">desk</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="s">"b1"</span><span class="p">))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">invariant</span><span class="p">(</span><span class="s">"a booking has at most one row"</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">process</span><span class="p">,</span><span class="w"> </span><span class="n">desk</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="k">try</span><span class="w"> </span><span class="p">(</span><span class="kd">var</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">database</span><span class="p">.</span><span class="na">getConnection</span><span class="p">();</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="n">statement</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">createStatement</span><span class="p">();</span>
+<span class="w">                    </span><span class="kd">var</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">statement</span><span class="p">.</span><span class="na">executeQuery</span><span class="p">(</span><span class="s">"SELECT COUNT(*) FROM bookings WHERE id = 'b1'"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">rows</span><span class="p">.</span><span class="na">next</span><span class="p">();</span>
+<span class="w">                </span><span class="n">assertTrue</span><span class="p">(</span><span class="n">rows</span><span class="p">.</span><span class="na">getInt</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="s">"there are "</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">rows</span><span class="p">.</span><span class="na">getInt</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">" rows of b1"</span><span class="p">);</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">        </span><span class="p">.</span><span class="na">run</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>database</code> is a field of the test. The rule reads over a connection of its own, which no stop touches. Put what it found into the
+message: the report tells <a href="#a-counterexample">the ways in which a rule breaks</a> apart by it.</p>
+<p><strong>How it starts again.</strong> Without more, the block <code>app</code> is called again. When a start after a stop is another thing than the
+first one, such as closing the context of a framework and opening a new one, say it in the scenario with <code>restart { ... }</code>.
+It returns the new service, and calls <code>stopping(kept { ... })</code> again as <code>app</code> does. What neither block builds has outlived
+the stop. The first line of a pass says so, and what was not played:</p>
+<div class="highlight"><pre><span></span><code>verifyEffects, effects only: no record of the service was read. Stopped before and after each commit (1), and after each
+answer (2), then started again; callers without an answer asked again. Lost the answer of each commit (1), and each
+commit (1) before it arrived. Not played: a commit that the database refuses; a write outside the database, which
+actBlocking(...) would wrap; a caller who has an answer and asks again; two callers at once. Not rebuilt by app { }:
+static fields, files, threads and other systems.
+Without a fault the commits were: commit#1 (UPDATE bookings).
+</code></pre></div>
+<p>The second line names what each commit did, for the first eight, and says how many more there were. Read it. When a commit
+that should change a row <code>(only reads)</code> or says <code>: 0 rows</code>, no stop came between a change and its answer, and the pass says
+little. Most often the row was already changed when the history began.</p>
+<p>An answer that is another one in each run, such as one with a time in it, is not compared. That line names the call, and a line
+of its own shows the two answers: see that it is an id or a time, and not a desk that found its work done.</p>
+<p><strong>Each history has to begin with the same rows.</strong> The scenario runs twice without a fault, and the search compares what each
+commit of the two did: the verb and the table of each change, and how many rows it touched. When a commit differs it cannot
+search, and it shows both:</p>
+<div class="highlight"><pre><span></span><code>verifyEffects cannot search: commit#1 did not do the same in two runs without a fault, so a run with a stop has
+nothing to be compared with.
+The first commit that differs:
+  first run:   commit#1 (DELETE FROM bookings: 1 row)
+  second run:  commit#1 (DELETE FROM bookings: 0 rows)
+[...]
+</code></pre></div>
+<p>Most often one database then serves every history, and the second run met the rows as the first one left them. Make the
+database new for each history, as <code>kept { newDatabase() }</code> does above. Where a framework has one database for all of them, put
+every row back to its start inside <code>kept { }</code>: delete it and insert it again. A seed with <code>ON CONFLICT DO NOTHING</code> passes over
+the row that an earlier history changed.</p>
+<p>A service in which the time decides how many rows a change touches, such as an update of what is older than now, needs a clock
+that the test sets.</p>
+<p>A pass begins with <code>verifyEffects: this pass may say little</code> when no call changed a row, and none reached a wrapped call or
+ran an agent of Kait. An earlier run of the test may have left the row changed.</p>
+<p>When the driver gives no number of rows, as for <code>DELETE ... RETURNING</code> or a stored procedure, only the verb and the name are
+compared, and a line of the pass names that change.</p>
+<p><strong>Another answer that is as true.</strong> A desk may tell a guest who asks again "Booking b1 was already cancelled." The search
+cannot know that this is true, so it reports it, and under the history stands the line that accepts it. Put that line into
+the scenario only when both answers are true. The report leaves it out when it knows better: when the work was not done, when
+the call only deletes, which leaves nothing to know it by, or when the answer passes on what the database said as it refused
+the repeat:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#same-answer -->
+<div class="highlight"><pre><span></span><code><span class="n">verifyEffects</span><span class="p">(</span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">FrankDesk</span><span class="p">(</span><span class="n">stopping</span><span class="p">(</span><span class="n">kept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()</span><span class="w"> </span><span class="p">}))</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">call</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="s">"b1"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="n">sameAnswer</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">repeat</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">repeat</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"Booking b1 was already cancelled."</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>It gets the answer without a fault and the one after it, when they are not equal. Name the answer you accept: <code>{ _, _ -&gt; true }</code>
+also accepts "there is no booking b1". A call that is refused to the end, and a write made twice, stay findings. A pass says
+which calls got another answer that you accepted.</p>
+<p><code>verifyWrites</code> takes <code>stopping(...)</code> in its app block too, for an application with an agent on a store of Kait and a
+database of its own.</p>
+<h3 id="a-commit-that-fails">A commit that fails<a class="headerlink" href="#a-commit-that-fails" title="Permanent link">&para;</a></h3>
+<p>When a link drops or a database fails over during a commit, the driver throws, and the service cannot tell from that
+whether the commit was carried out. The search plays both, and the process goes on:</p>
+<table>
+<thead>
+<tr>
+<th>The history</th>
+<th>The database</th>
+<th>The service</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lost@commit#1</code></td>
+<td>has carried the commit out</td>
+<td>gets an <code>SQLException</code> with the state <code>08006</code> from the commit</td>
+</tr>
+<tr>
+<td><code>unsent@commit#1</code></td>
+<td>never got it, and rolls it back</td>
+<td>gets the same exception</td>
+</tr>
+</tbody>
+</table>
+<p>The connection is of no use after it, also for a rollback, and a new one works. This is how the driver of PostgreSQL
+behaves. A commit that changed no row has nothing to lose, so it only fails to arrive.</p>
+<p>The usual mistake is a <code>catch</code> that takes the exception for a "no". It tells the guest that nothing happened, or pays back
+what was paid, and the guest asks for it a second time:</p>
+<div class="highlight"><pre><span></span><code>Found: The answer to commit#1 (UPDATE bookings) was lost. After that "cancel" was told "That did not work. b1 is not
+cancelled.". Without a fault it is told "cancelled".
+What to do: A commit that fails may have been carried out all the same, and the driver does not say which. Read your
+own row, or the mark that the work was done, again on a new connection before anyone is told that it failed, and before
+anything is taken back or made again.
+</code></pre></div>
+<p>Read the row again, then answer from it:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/LookingDesk.kt#desk -->
+<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">LookingDesk</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">database</span><span class="p">:</span><span class="w"> </span><span class="n">DataSource</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">desk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BookingDesk</span><span class="p">(</span><span class="n">database</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="n">id</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">desk</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="n">id</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">failure</span><span class="p">:</span><span class="w"> </span><span class="n">SQLException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// The commit may have gone through all the same: the row knows.</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">desk</span><span class="p">.</span><span class="na">status</span><span class="p">(</span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"cancelled"</span><span class="p">)</span><span class="w"> </span><span class="s">"cancelled"</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="k">throw</span><span class="w"> </span><span class="n">failure</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>transactionStep</code> of <code>kait-store-jdbc</code> does this for you: it reads its record again before it says that a step failed.</p>
+<p>Without the <code>catch</code> the exception reaches the caller, who asks again and gets the usual answer. A framework that hands the
+message of an exception to a model, as LangChain4j does by default, makes an answer of it. Look at the row inside the tool there.</p>
+<ul>
+<li><strong>What a caller may be told.</strong> After a lost answer: the usual answer, or an exception when the next try gets the usual
+  answer. After a commit that did not arrive the call may say that it failed, because it did, and the answers that follow
+  are not compared. A service that hides this failure is found by a later call that reads the change. Without such a call
+  the pass says how many histories hid one. When the connection breaks twice in one call, nobody could look, and the answer
+  is not compared either.</li>
+<li><strong>An honest "I do not know"</strong> is reported too, as the search cannot read it. When it says no more than that, accept it
+  with <code>sameAnswer</code>.</li>
+<li><strong>There is no switch for these two.</strong> A driver of a database in the same process may never lose an answer, and the one you
+  use in production can.</li>
+</ul>
+<h3 id="a-write-that-leaves-the-database">A write that leaves the database<a class="headerlink" href="#a-write-that-leaves-the-database" title="Permanent link">&para;</a></h3>
+<p>A payment or a mail is no commit. Wrap that one call in <code>system.actBlocking(key) { ... }</code>, or in <code>system.act(key) { ... }</code>
+when it suspends. It returns what the call returns. A service that takes its client as an interface does not change
+either, as the wrapped line stands in the test. One that makes its client itself has to take it as a parameter first:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDesk.kt#desk -->
+<div class="highlight"><pre><span></span><code><span class="cm">/** What the desk needs of its payment provider; in production this is a client of it. */</span>
+<span class="kd">fun</span><span class="w"> </span><span class="kd">interface</span><span class="w"> </span><span class="nc">Payments</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span>
+<span class="p">}</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">RefundDesk</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">database</span><span class="p">:</span><span class="w"> </span><span class="n">DataSource</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">payments</span><span class="p">:</span><span class="w"> </span><span class="n">Payments</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">refund</span><span class="p">(</span><span class="n">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">database</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">connection</span><span class="p">.</span><span class="na">receiptOf</span><span class="p">(</span><span class="n">order</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="n">payments</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"refund-</span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="p">).</span><span class="na">also</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">note</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="nb">it</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#test -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.HostProcess</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">RefundDeskTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`no order is refunded twice`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">verifyEffects</span><span class="p">(</span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refundDesk</span><span class="p">()</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">keyLifetime</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">24.</span><span class="n">hours</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="c1">// how long the provider drops a repeated key</span>
+<span class="w">            </span><span class="n">call</span><span class="p">(</span><span class="s">"refund"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="s">"o1"</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5000</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="n">HostProcess</span><span class="p">.</span><span class="nf">refundDesk</span><span class="p">():</span><span class="w"> </span><span class="n">RefundDesk</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">payments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Payments</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">system</span><span class="p">.</span><span class="na">actBlocking</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"receipt for </span><span class="si">$</span><span class="n">cents</span><span class="s"> cents of </span><span class="si">$</span><span class="n">order</span><span class="s">"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">RefundDesk</span><span class="p">(</span><span class="n">stopping</span><span class="p">(</span><span class="n">kept</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()</span><span class="w"> </span><span class="p">}),</span><span class="w"> </span><span class="n">payments</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">newDatabase</span><span class="p">():</span><span class="w"> </span><span class="n">DataSource</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">file</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">File</span><span class="p">.</span><span class="na">createTempFile</span><span class="p">(</span><span class="s">"refunds"</span><span class="p">,</span><span class="w"> </span><span class="s">".db"</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">deleteOnExit</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">database</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SQLiteDataSource</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jdbc:sqlite:</span><span class="si">$</span><span class="n">file</span><span class="s">"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">database</span><span class="p">.</span><span class="na">connection</span><span class="p">.</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">connection</span><span class="p">.</span><span class="na">createStatement</span><span class="p">().</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">(</span><span class="s">"CREATE TABLE refunds (order_id TEXT PRIMARY KEY, receipt TEXT NOT NULL)"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">database</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The block in this test stands in for the provider, so a real client that the service gets is not wrapped, and the search
+sees nothing of what it sends. Wrap the client you hand the service, behind the interface it takes; it is then called in every
+history, so point it at a test system:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#real-client -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">PaymentClient</span><span class="p">(</span><span class="s">"https://sandbox.payments.example"</span><span class="p">)</span>
+<span class="kd">val</span><span class="w"> </span><span class="nv">payments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Payments</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">system</span><span class="p">.</span><span class="na">actBlocking</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>The search now stops the process before and after the wrapped call too, and lets the call take effect while its caller
+gets an <code>IOException</code> in place of the answer. Without <code>keyLifetime</code> every call counts, and it finds the stop between the
+refund and the row that notes it:</p>
+<div class="highlight"><pre><span></span><code>The history, stop-after@act#1:
+  1. The caller calls "refund".
+  2. The outside system gets a call with key "refund-o1".
+  3. The write with key "refund-o1" takes effect.
+  4. The process stops right after that call, before it does anything with the answer [stop-after@act#1].
+  5. A new process starts.
+  6. The caller calls "refund" again.
+  7. The outside system gets a call with key "refund-o1".
+  8. The write with key "refund-o1" takes effect, for the second time.
+</code></pre></div>
+<ul>
+<li><strong>The key</strong> is the idempotency key that the call sends. When it sends none, pass what the call does, such as
+  <code>"refund o1 50"</code>, and leave <code>keyLifetime</code> out: nothing drops the second call then.</li>
+<li><strong>After a lost answer</strong> the caller may be told anything that is true: that it could not be done, or that nobody knows. No
+  rule compares the answer. A call that only throws to the end, although its write took effect, is a finding.</li>
+<li><strong>A block that throws</strong> made no effect, as when the provider refuses.</li>
+</ul>
+<h3 id="from-java">From Java<a class="headerlink" href="#from-java" title="Permanent link">&para;</a></h3>
+<p><code>VerifyEffects</code> is the same search with lambdas of Java. It blocks the thread of the test, and each lambda may throw a checked
+exception:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#java -->
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.VerifyEffects</span><span class="p">;</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">org.junit.jupiter.api.Test</span><span class="p">;</span>
+
+<span class="nd">@Test</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">aGuestWhoCancelsIsToldSoWhereverTheDeskStops</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">VerifyEffects</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="n">process</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">BookingDesk</span><span class="p">(</span><span class="n">process</span><span class="p">.</span><span class="na">stopping</span><span class="p">(</span><span class="n">process</span><span class="p">.</span><span class="na">kept</span><span class="p">(()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()))))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">call</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">,</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">desk</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="s">"b1"</span><span class="p">))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">call</span><span class="p">(</span><span class="s">"look"</span><span class="p">,</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">desk</span><span class="p">.</span><span class="na">status</span><span class="p">(</span><span class="s">"b1"</span><span class="p">))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">run</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>restart</code>, <code>invariant</code>, <code>recover</code>, <code>sameAnswer</code>, <code>keep</code>, <code>keyLifetime</code>, <code>replay</code> and <code>budget</code> are methods of it as well.
+A call returns what the caller is told, and the search compares it as text. A method that returns nothing has no answer of
+its own, so the lambda says one:</p>
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#void -->
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">java.sql.SQLException</span><span class="p">;</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">javax.sql.DataSource</span><span class="p">;</span>
+
+<span class="kd">record</span> <span class="nc">SilentDesk</span><span class="p">(</span><span class="n">DataSource</span><span class="w"> </span><span class="n">database</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">void</span><span class="w"> </span><span class="nf">cancel</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">id</span><span class="p">)</span><span class="w"> </span><span class="kd">throws</span><span class="w"> </span><span class="n">SQLException</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="p">(</span><span class="kd">var</span><span class="w"> </span><span class="n">connection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">database</span><span class="p">.</span><span class="na">getConnection</span><span class="p">();</span>
+<span class="w">                </span><span class="kd">var</span><span class="w"> </span><span class="n">update</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">connection</span><span class="p">.</span><span class="na">prepareStatement</span><span class="p">(</span><span class="s">"UPDATE bookings SET status = 'cancelled' WHERE id = ?"</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">update</span><span class="p">.</span><span class="na">setString</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">id</span><span class="p">);</span>
+<span class="w">            </span><span class="n">update</span><span class="p">.</span><span class="na">executeUpdate</span><span class="p">();</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="nd">@Test</span>
+<span class="kt">void</span><span class="w"> </span><span class="nf">aCallOfAVoidMethodReturnsWhatTheCallerIsTold</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">VerifyEffects</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="n">process</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">SilentDesk</span><span class="p">(</span><span class="n">process</span><span class="p">.</span><span class="na">stopping</span><span class="p">(</span><span class="n">process</span><span class="p">.</span><span class="na">kept</span><span class="p">(()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">newDatabase</span><span class="p">()))))</span>
+<span class="w">        </span><span class="p">.</span><span class="na">call</span><span class="p">(</span><span class="s">"cancel"</span><span class="p">,</span><span class="w"> </span><span class="n">desk</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">desk</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="s">"b1"</span><span class="p">);</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="s">"cancelled"</span><span class="p">;</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">        </span><span class="p">.</span><span class="na">run</span><span class="p">();</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A lambda with a block has to return something. <code>return null;</code> stands for a call without an answer.
+<code>process.getSystem().actBlocking("refund o1 50", () -&gt; payments.refund("o1", 50))</code> wraps a call that leaves the
+database. The report is the same, and what it asks you to add is Java, such as <code>.replay("stop-after@commit#1")</code>.</p>
+<h3 id="when-it-cannot-search">When it cannot search<a class="headerlink" href="#when-it-cannot-search" title="Permanent link">&para;</a></h3>
+<p>The test fails with <code>verifyEffects cannot search: ...</code> when a pass would say nothing. The usual reasons:</p>
+<table>
+<thead>
+<tr>
+<th>The message says</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>there is nothing to stop at</td>
+<td>Hand the service its database through <code>stopping(...)</code>, or wrap the call that leaves it in <code>actBlocking(...)</code>.</td>
+</tr>
+<tr>
+<td>the database that <code>stopping(...)</code> gave saw no commit</td>
+<td>The service uses another <code>DataSource</code>. Give it what <code>stopping(...)</code> returns, in a framework in place of the <code>DataSource</code> bean, or below its pool as the JDBC driver where JTA commits below that bean.</td>
+</tr>
+<tr>
+<td>the service does not start again after a stop</td>
+<td>Build the service inside <code>app { }</code>, or say in <code>restart { }</code> how it starts again. A proxy of a container may be the same each time, when the object behind it is new.</td>
+</tr>
+<tr>
+<td>a call throws without any fault</td>
+<td>The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it.</td>
+</tr>
+<tr>
+<td>a commit did not do the same in two runs without a fault</td>
+<td>The report has the two commits side by side. Put every row back to its start inside <code>kept { }</code>, or give each history its own database.</td>
+</tr>
+<tr>
+<td>the scenario does not go the same way each time</td>
+<td>The report has the first answer and the first step that differ, side by side. Look for a random choice, or for something that an earlier history left behind: an open transaction, a static field, work that goes on after an answer.</td>
+</tr>
+<tr>
+<td>the service could not get a connection to its database, so its pool ran out</td>
+<td>The pool of a framework that keeps running lived through the stops. Let <code>kept { }</code> take its connection from the <code>DataSource</code> of the service: <a href="../quarkus-spring-boot/#your-service-on-quarkus">on Quarkus</a>. If it does, raise the limit of the pool in the configuration of the test, or start the framework in <code>app { }</code>. If none of this helps, look in the history that the report shows for a connection that the service does not give back after a failure.</td>
+</tr>
+<tr>
+<td>after a stop the application still uses the database of the process that stopped</td>
+<td>Call <code>stopping(...)</code> in each of <code>app { }</code> and <code>restart { }</code>, and build on its result all that uses the database.</td>
+</tr>
+</tbody>
+</table>
+<p>An <code>OutOfMemoryError</code>, a <code>LinkageError</code> and any other error after which the JVM may not go on end the test as they are. Every
+other error that a call throws, such as that of <code>TODO()</code>, counts as an exception does.</p>
 <h2 id="adopting-it-in-an-existing-application">Adopting it in an existing application<a class="headerlink" href="#adopting-it-in-an-existing-application" title="Permanent link">&para;</a></h2>
 <p>The search needs three things handed in: the store, the outside system and the model. An application that builds them
 itself changes in these lines, and its production code passes what it built before.</p>
@@ -3072,6 +4195,22 @@ faults, then those with two, up to <code>budget</code> histories in all:</p>
 <td>the process stops just before or right after a change is stored; a new one starts, runs <code>recover</code>, and the caller asks again</td>
 </tr>
 <tr>
+<td><code>stop-before</code>, <code>stop-after</code> at <code>commit</code></td>
+<td>the same at each commit through <a href="#stop-a-service-at-each-commit"><code>stopping</code></a></td>
+</tr>
+<tr>
+<td><code>lost</code>, <code>unsent</code> at <code>commit</code></td>
+<td>the connection breaks at that commit, which is stored or never arrives, and <a href="#a-commit-that-fails">the process goes on</a></td>
+</tr>
+<tr>
+<td><code>stop-before</code>, <code>stop-after</code> at <code>act</code></td>
+<td>the same at each call in <a href="#a-write-that-leaves-the-database"><code>act(key) { }</code> or <code>actBlocking(key) { }</code></a></td>
+</tr>
+<tr>
+<td><code>stop-after-answer</code></td>
+<td>the process stops after a call was answered, and starts again before the next; only with <code>stopping</code> or in <code>verifyEffects</code></td>
+</tr>
+<tr>
 <td><code>store-down</code></td>
 <td>the store takes no change from here until the call ends</td>
 </tr>
@@ -3107,11 +4246,56 @@ faults, then those with two, up to <code>budget</code> histories in all:</p>
 <td><code>again</code>, <code>again-later</code></td>
 <td>a caller repeats an answered call, at once or a day later</td>
 </tr>
+<tr>
+<td><code>asked-again</code></td>
+<td>the model asks once more for a write whose result it just got, with the same arguments</td>
+</tr>
 </tbody>
 </table>
+<p><code>verifyEffects</code> plays <code>stop-before</code>, <code>stop-after</code>, <code>stop-after-answer</code>, <code>lost</code>, and <code>unsent</code> at a commit, and none of the
+others. A call in <code>act(key) { }</code> or <code>actBlocking(key) { }</code> gets the stops and <code>lost</code> in <code>verifyWrites</code> too;
+<code>act(key, answer)</code> gets them all.</p>
 <p>After the last call up to eight days pass, in steps. In each step <code>recover</code> runs, and callers who got an exception ask
 again.</p>
 <p><code>seed</code> decides which pairs come first when the budget does not hold them all. The same arguments give the same search.</p>
+<h3 id="when-the-model-asks-twice">When the model asks twice<a class="headerlink" href="#when-the-model-asks-twice" title="Permanent link">&para;</a></h3>
+<p>A real model can ask for a write again although it has the result. With the fault <code>asked-again</code> your <code>FakeModel</code> does so:
+it gets the result of a completed write, makes the same call under a new call id, and then goes on with the script.
+Nothing in the test changes for this. The steps of <code>byRound</code>, <code>byPrompt</code> and <code>ofSteps</code>, and a handler, are asked as if
+the second call had not been made; <code>FakeModel.requests</code> holds it. Another model double does not ask twice, and neither
+does a <code>FakeModel</code> that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
+not asked for again, and neither is one whose key the outside system has forgotten by then. So the search does not play a user
+who reads "not known" and insists on the write in a later turn
+(<a href="../../production/#when-a-write-can-run-twice">what happens then</a>). The write of the second call
+starts at once: a process that loses the turn there, and one that goes on with it after <code>keyLifetime</code>, are not searched.</p>
+<p>When the second call writes again, the test fails. When the key was the same both times and the test passes no
+<code>keyLifetime</code>, that is no counterexample: the search cannot tell whether the outside system still drops the repeated
+key. It then fails with one line, <code>verifyWrites cannot search: ...</code>, which names the tool and asks for <code>keyLifetime</code>. If
+another history with as many faults breaks a rule, the report is about that one. What to do depends on the write:</p>
+<table>
+<thead>
+<tr>
+<th>Your write</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The same request is the same write, as for a payment</td>
+<td>Give the tool an <code>idempotencyKey</code> made from the business id, and pass <code>keyLifetime</code>, how long the outside system drops a repeated key.</td>
+</tr>
+<tr>
+<td>The outside system drops no repeated key</td>
+<td>Refuse the second call in the <code>allow</code> check of the tool, or let a person decide.</td>
+</tr>
+<tr>
+<td>Making it again changes nothing, as setting the same address does</td>
+<td>Say <code>repeatable("change_address")</code> in the scenario.</td>
+</tr>
+</tbody>
+</table>
+<p>A second call that <code>allow</code> refuses, or that waits for a person, breaks no rule; one that a person approves is a write
+like the others. When that person decides after <code>keyLifetime</code>, the outside system no longer knows the key.</p>
 <h2 id="what-it-checks">What it checks<a class="headerlink" href="#what-it-checks" title="Permanent link">&para;</a></h2>
 <ul>
 <li>One idempotency key takes effect once. If the real system drops a repeated key for a limited time, pass that time, such
@@ -3139,6 +4323,13 @@ again.</p>
   while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
   alone. What such an answer says of the open write is for an <code>invariant</code> to check.</li>
 <li>A call ends although the outside system never answers.</li>
+<li>With <a href="#stop-a-service-at-each-commit"><code>stopping</code></a>, a stop changes nothing that a caller is told: the first answer of each
+  call is the one it gives without a stop. A call that is still refused after the eight days breaks this too. The rule
+  holds in histories where stops at commits and after answers are all that went wrong.</li>
+<li>With <code>stopping</code>, <a href="#a-commit-that-fails">a commit that reports a failure</a> misleads no caller. This is the same rule for
+  histories in which the connection broke at a commit.</li>
+<li>In <code>verifyEffects</code>, a call that is refused to the end after a wrapped call lost its answer took no effect. Of the rules
+  above it checks the first two and the two about a stop and a failed commit; the others read the record of a write.</li>
 <li>Your own rules hold: <code>invariant("at most one payout is made") { ... }</code>, checked at the end of every history. Put the
   numbers into the check's message, <code>assertTrue(paid &lt;= 100, "$paid was paid")</code>. The report prints it, with the write
   that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
@@ -3150,16 +4341,29 @@ wrong.</p>
 <h2 id="what-it-cannot-show">What it cannot show<a class="headerlink" href="#what-it-cannot-show" title="Permanent link">&para;</a></h2>
 <ul>
 <li>The search tries no more than two faults at once, and no pairs beyond the budget. The report counts what it left out.</li>
-<li>It does not really kill the process. The stopped code still unwinds here, so its <code>finally</code> blocks run. Keep one test
-  that kills a process.</li>
+<li>It does not really kill the process. The stopped code still unwinds here, so its <code>finally</code> and <code>catch</code> blocks run. They
+  no longer reach the database or a wrapped call. Keep one test that kills a process.</li>
+<li>When the process stops on another thread than the one of the call, such as that of a server, nobody may answer the client
+  in the call. After a second the search interrupts it. A client that no interrupt reaches, such as one that reads from a
+  plain socket, waits until its own time limit, and the report says how long. Give it a short one.</li>
 <li>It does not run two processes, or two calls, at the same time. One call runs after the other.</li>
 <li>It makes no outside call that takes effect after the lease of its write, so it does not notice a recovery that believes
   "not found" too soon after the lease. Yours has to add the time the outside system takes.</li>
-<li>It puts no faults into other systems. Faults come at the store and at <code>system</code>. What else survives a stop, such as the
-  application's own database, is made in <code>createStore</code>, which is called once for each history, and never fails.</li>
+<li>It puts no faults into other systems. Faults come at the store, at <code>system</code>, and at the commits of a database that the
+  application got from <code>system.database(...)</code> or <code>stopping(...)</code>. What else survives a stop is made in <code>createStore</code>, which
+  is called once for each history, and never fails.</li>
+<li>Through <code>stopping(...)</code> a connection breaks only at a commit, and a new one works at once: no statement before it fails, no
+  database stays away, and none refuses a commit because of a conflict or a constraint. <code>system.database(...)</code> plays its
+  faults only at commits that add a counted row.</li>
+<li>A batch in auto-commit mode counts as one commit, and a driver can commit parts of it. A <code>SELECT</code> that calls a function
+  which writes is taken for a read. A commit on the driver's own connection, got with <code>unwrap</code>, is not seen, and neither is
+  a second database that was not wrapped.</li>
+<li><code>verifyEffects</code> sees a write that leaves the database only where it is wrapped. What stopped code still does to an object
+  of <code>kept { }</code> that is no database, such as a list in memory, is not held back.</li>
 <li>It does not test the real outside system. <code>system</code> does what this page says. Whether the real one looks up a key as
   <code>find</code> does is for you to check.</li>
-<li>It does not show what a real model would ask for. The scripted model asks for the same calls each time.</li>
+<li>It does not show what a real model would ask for. The scripted model asks for the same calls each time, and at most
+  once more for a write.</li>
 </ul>
 
 
@@ -3220,13 +4424,13 @@ wrong.</p>
         
         
           
-          <a href="../search-moves/" class="md-footer__link md-footer__link--next" aria-label="Next: Search the model&#x27;s moves">
+          <a href="../langchain4j/" class="md-footer__link md-footer__link--next" aria-label="Next: Search a service on LangChain4j">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Search the model's moves
+                Search a service on LangChain4j
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -3243,7 +4447,7 @@ wrong.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

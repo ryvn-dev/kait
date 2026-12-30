@@ -29,6 +29,8 @@ module:kait-test
 dev.ryvn.kait.test
 module:kait-tools-code
 dev.ryvn.kait.tools.code
+module:kait-tools-files
+dev.ryvn.kait.tools.files
 module:kait-tools-sheets
 dev.ryvn.kait.tools.sheets
 module:kait-tools-sql

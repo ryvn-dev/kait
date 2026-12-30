@@ -1,16 +1,16 @@
 # Kait documentation
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This index lists every page, by kind. If you are new here, start with the [quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md).
 
 
 ## Get started
 
-- [Quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md): from an empty directory to an agent and its test without a key, then a real model, a first
-  tool and streaming
-- [Use Kait with a coding agent](https://ryvn-dev.github.io/kait/guide/coding-agents/index.md): let your coding agent read this documentation, with a server or
-  without one
+- [Quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md): a test for the service you already have, then from an empty directory to an agent and its test
+  without a key, a real model, a first tool and streaming
+- [Use Kait with a coding agent](https://ryvn-dev.github.io/kait/guide/coding-agents/index.md): a prompt to paste, and how to let your coding agent read this
+  documentation, with a server or without one
 - [MCP server](https://ryvn-dev.github.io/kait/mcp/index.md): one command that gives Claude Code, Cursor, VS Code, Codex or OpenCode a search of these pages
 - [Why Kait, and when not to use it](https://ryvn-dev.github.io/kait/guide/why/index.md): the design, the status and the roadmap
 - [Modules and requirements](https://ryvn-dev.github.io/kait/modules/index.md): what each artifact holds, and the JDK and Kotlin versions it needs
@@ -22,11 +22,15 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Tools](https://ryvn-dev.github.io/kait/guide/tools/index.md): read tools, write tools with a check, what the model reads when a tool fails, MCP tools
 - [Many tools](https://ryvn-dev.github.io/kait/guide/tool-search/index.md): the model finds tools with a search instead of reading all of them in every call
   (experimental)
-- [Files](https://ryvn-dev.github.io/kait/guide/files/index.md): a tool hands a file over, the model reads one line, the application reads the bytes (experimental)
+- [Old tool results](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md): one line in place of the results of earlier questions, so that a long
+  conversation does not send them all again (experimental)
+- [Files](https://ryvn-dev.github.io/kait/guide/files/index.md): send a picture, PDF or sound with a message; a tool hands a file over and the application reads the bytes (experimental)
 - [A tools module of your own](https://ryvn-dev.github.io/kait/guide/tools-module/index.md): tools other people can add to their agents, from a template that
   states and tests what they do (experimental)
 - [Approval by a person](https://ryvn-dev.github.io/kait/guide/approval/index.md): a turn that stops before a write until someone decides, over a limit or
   always (experimental)
+- [Record a write of your own code](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md): `transactionStep` for your own database and `recordedWrite` for
+  another system keep one write on record without an agent or a model, from Kotlin and from Java (experimental)
 - [Structured output](https://ryvn-dev.github.io/kait/guide/structured-output/index.md): a data class back instead of text
 - [Memory and per-request context](https://ryvn-dev.github.io/kait/guide/memory/index.md): what an agent remembers between turns, and what your tools know
   about the caller
@@ -40,15 +44,19 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 - [Answers from your documents](https://ryvn-dev.github.io/kait/guide/retrieval/index.md): search as a tool, a scope for each caller, citations you can check (experimental)
 - [SQL tools](https://ryvn-dev.github.io/kait/guide/sql-tools/index.md): the model reads a SQLite database and cannot write to it (experimental)
+- [File tools](https://ryvn-dev.github.io/kait/guide/file-tools/index.md): the model reads the text files of one folder, and writes there only with a check of yours (experimental)
 - [Code tools](https://ryvn-dev.github.io/kait/guide/code-tools/index.md): the model writes a Python program that runs in a Docker container, with what that isolates and what it does not (experimental)
 
 ### Test and run
 
 - [Testing](https://ryvn-dev.github.io/kait/guide/testing/index.md): offline tests with `FakeModel`
-- [Search for a history that writes twice](https://ryvn-dev.github.io/kait/guide/verify/index.md): `verifyWrites` stops your application at every change it stores and loses or delays its outside calls (experimental)
+- [Search for a history that writes twice](https://ryvn-dev.github.io/kait/guide/verify/index.md): `verifyWrites` stops your application at the changes it stores, as far as its budget goes, and loses or delays its outside calls; `verifyEffects` stops a service without a store of Kait at its commits and loses the answers of the calls you wrap (both experimental)
+- [Search a service on LangChain4j](https://ryvn-dev.github.io/kait/guide/langchain4j/index.md): a test in Java that stops a booking desk at each commit, two repairs, a refund made twice, and the found histories kept as files (experimental)
+- [Test a service on Quarkus or Spring Boot](https://ryvn-dev.github.io/kait/guide/quarkus-spring-boot/index.md): the driver that lets a test stop a service whose framework opens its connections, what a new process is on each, and what to do when it cannot search (experimental)
 - [Search the model's moves](https://ryvn-dev.github.io/kait/guide/search-moves/index.md): `searchMoves` plays the model and looks for a sequence of calls and outside events that breaks a rule of yours (experimental)
 - [Ktor](https://ryvn-dev.github.io/kait/guide/ktor/index.md): serve an agent over HTTP with JSON and server-sent events
-- [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md): one span per run, model call and tool call, without content (experimental)
+- [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md): one span per run, model call and tool call, and metrics for a dashboard, without content (experimental)
+- [Encrypt stored text](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md): your cipher between the JDBC stores and their tables, and what stays readable (experimental)
 - [Go to production](https://ryvn-dev.github.io/kait/guide/production/index.md): the defaults, and what to decide about time limits, retries, budgets and guardrails
 
 ## Recipes
@@ -63,6 +71,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Cap the cost of a run](https://ryvn-dev.github.io/kait/recipes/cap-the-cost-of-a-run/index.md): stop a run when its tokens cost more than you allow
 - [Answer from your own documents](https://ryvn-dev.github.io/kait/recipes/answers-from-your-documents/index.md): search as a tool, and the pages an answer
   was given (experimental)
+- [Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md): a job that resumes them and settles a
+  write that was cut off (experimental)
 
 ## Reference
 

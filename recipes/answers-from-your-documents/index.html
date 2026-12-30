@@ -20,7 +20,7 @@
         <link rel="prev" href="../cap-the-cost-of-a-run/">
       
       
-        <link rel="next" href="../../errors/">
+        <link rel="next" href="../finish-stopped-runs/">
       
       
         
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1693,6 +1855,33 @@
 
       </a>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2504,10 +2693,10 @@ other Kait modules (on Maven Central from 0.3.0-alpha.1).</p>
   says.</li>
 <li><code>sources()</code> lists what the search returned, not what the answer rests on. To have the model name the passages it used,
   and to check them, see <a href="../../guide/retrieval/#chat-with-a-pdf">Chat with a PDF</a>.</li>
-<li><code>InMemoryDocumentIndex</code> matches words, for tests and small data. For more, use a
+<li><code>InMemoryDocumentIndex</code> finds the passages that have any word of the query, for tests and small data. For more, use a
   <a href="../../guide/retrieval/#an-index-in-a-langchain4j-store">LangChain4j store</a>, or implement
   <a href="../../guide/retrieval/#your-own-index"><code>PassageSearch</code></a> over your own search service.</li>
-<li>You extract the text of your files yourself, page by page. <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> does it for
+<li>You extract the text of your files yourself, page by page. <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> does it for
   a PDF that holds text, not for a scan. It is experimental, and on Maven Central from 0.3.0-alpha.1.</li>
 </ul>
 <p>The full page is <a href="../../guide/retrieval/">Answers from your documents</a>.</p>
@@ -2570,13 +2759,13 @@ other Kait modules (on Maven Central from 0.3.0-alpha.1).</p>
         
         
           
-          <a href="../../errors/" class="md-footer__link md-footer__link--next" aria-label="Next: Errors">
+          <a href="../finish-stopped-runs/" class="md-footer__link md-footer__link--next" aria-label="Next: Finish the runs a stopped instance left">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Errors
+                Finish the runs a stopped instance left
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2593,7 +2782,7 @@ other Kait modules (on Maven Central from 0.3.0-alpha.1).</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

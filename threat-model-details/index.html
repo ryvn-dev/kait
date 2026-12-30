@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2883,8 +3072,10 @@ Run it against a store of your own.</p>
 <li>On PostgreSQL, expiry and leases use the server's clock. On SQLite, and for a store given a <code>clock</code>, they use the
   clock of each process's host. A wrong clock there makes approvals live longer or leases end early.</li>
 <li><code>JdbcExecutionStore</code> numbers a run created again under a deleted run's
-  id from 1, so a writer that still holds an old version can match it.
-  Delete runs only when no process holds them.</li>
+  id from 1, so a writer that still holds an old version can match it
+  when the new run is not leased. A change of a leased run, as every new
+  turn on this store is, also needs its live lease. Delete runs only
+  when no process holds them.</li>
 <li>Whoever can write to the database can approve a call, finish a run or
   forge a result. Kait does not sign or check the rows.</li>
 </ul>
@@ -2903,8 +3094,9 @@ seconds on the store's time and is renewed every 10 seconds.</p>
 <li>The lease's random value never leaves the store and its holder, and no
   message or log names it.</li>
 </ul>
-<p>The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it, not the store.
-Code of yours that records a step's outcome by hand has to wait for <code>leaseUntil</code> itself.</p>
+<p>The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it. In a leased run the
+store also refuses to record that call as failed before <code>leaseUntil</code>. For any other run, code of yours that records a
+failure by hand has to wait for <code>leaseUntil</code> itself.</p>
 <h2 id="run-records">Run records<a class="headerlink" href="#run-records" title="Permanent link">&para;</a></h2>
 <p>The built-in stores keep a record of each run, for the question "what
 happened to this run?". You can hand it to someone who may not see the
@@ -2952,12 +3144,14 @@ conversation.</p>
 <h2 id="data-at-rest-and-in-logs">Data at rest and in logs<a class="headerlink" href="#data-at-rest-and-in-logs" title="Permanent link">&para;</a></h2>
 <ul>
 <li>A paused turn is stored as plain JSON: the user's message, the history, the step's calls with their arguments, and
-  results it already has. Kait encrypts none of it. It is dropped when the turn completes or fails for good. A turn
+  results it already has. Kait encrypts none of it unless you give the JDBC stores
+  <a href="../guide/encrypt-stored-text/">a codec</a>. It is dropped when the turn completes or fails for good. A turn
   nobody resumes stays until you delete it.</li>
 <li>Step records keep each write's result or failure text, and approval
   records keep who decided. Both stay with the run.</li>
 <li>Conversation history is stored as the checkpointer you chose stores
-  it, unencrypted in the ones Kait ships.</li>
+  it, unencrypted in the ones Kait ships unless you give
+  <code>JdbcConversationStore</code> a codec.</li>
 <li>Kait logs through SLF4J. A failed tool call is logged with the tool's name and run id. Unless the handler threw
   <code>ToolException</code>, the exception your code threw is logged too. If your exceptions quote customer data, so does the log.
   <code>onToolError</code> replaces the default report.</li>
@@ -3015,12 +3209,13 @@ missing for it to pass, and <code>./gradlew checkDisabledTests</code> fails when
 <p>These tests depend on where they run:</p>
 <ul>
 <li>Tests whose class name starts with <code>Postgres</code> run only when <code>KAIT_TEST_POSTGRES_URL</code> is set. Most are in
-  <code>kait-store-jdbc</code>. The others are <code>PostgresStructuredOutputRaceTest</code> (<code>kait-ktor</code>), <code>PostgresReadChildrenTest</code>
-  (<code>kait-strategies</code>) and <code>PostgresApprovalServiceTest</code> (<code>examples/approval-ktor-postgres</code>), which its build leaves out
-  instead of skipping.</li>
+  <code>kait-store-jdbc</code>. The others are <code>PostgresStructuredOutputRaceTest</code> and <code>PostgresIdempotencyKeyRoutesTest</code>
+  (<code>kait-ktor</code>), <code>PostgresReadChildrenTest</code> (<code>kait-strategies</code>) and <code>PostgresApprovalServiceTest</code>
+  (<code>examples/approval-ktor-postgres</code>), which its build leaves out instead of skipping.</li>
 <li>One test of <code>OpenAiWireEdgeCaseTest</code> (<code>kait-openai</code>), on slow calls through the default HTTP client, is skipped where
   something intercepts HTTP to the loopback address.</li>
 <li><code>ReleaseGuardGitTest</code> (<code>gradle/release-guard</code>) is skipped where <code>git</code> is not on the <code>PATH</code>.</li>
+<li>Two tests of <code>PromisesTest</code> (<code>kait-test</code>) are skipped where <code>git</code> is not on the <code>PATH</code>.</li>
 <li>Two tests of <code>PdfLimitsTest</code> (<code>kait-rag-pdf</code>), on a parser that does not stop in time, are skipped on Windows, which
   has no <code>mkfifo</code>.</li>
 <li>One test of <code>ImportTest</code> (<code>kait-tools-sheets</code>), on an upload that is gone or may not be read, stops before its last
@@ -3123,7 +3318,7 @@ missing for it to pass, and <code>./gradlew checkDisabledTests</code> fails when
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

@@ -1,13 +1,17 @@
 # `completedToolCalls`: which tool calls ran before the step limit
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `MaxStepsExceededException` (KAIT-E101) carries `completedToolCalls`, a `List<String>` of tool names. No other
 exception has it.
 
 ## Use it to decide whether to look first
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 ```kotlin
+import dev.ryvn.kait.MaxStepsExceededException
+
 val writeTools = setOf("refund")
 val answer = try {
     agent.invoke("Refund order 7").text
@@ -31,7 +35,7 @@ to, by the call's idempotency key. Nothing that ran is undone.
 
 | Part | What it covers |
 |---|---|
-| [What the list holds](#what-the-list-holds) | Its order, its guarantee, and what it does not say |
+| [What the list holds](#what-the-list-holds) | Its order, what it names, and what it does not say |
 | [What is named and what is not](#what-is-named-and-what-is-not) | One row for each way a call can end |
 | [`toolCalls`](#which-calls-a-run-made-and-whether-every-write-went-through) | Each call of the run that is over, with its outcome and key |
 | [`allWritesCompleted`](#when-allwritescompleted-is-true) | One answer for all writes of a run |
@@ -42,8 +46,8 @@ to, by the call's idempotency key. Nothing that ran is undone.
 
 - It holds one name for each tool call of the run that is over when `maxSteps` stops it, in the order the model asked
   for them. A tool called twice is named twice.
-- It guarantees that a write of this run that took effect, or may have, is named. The one exception is a handler that
-  writes and then throws `ToolDeniedException`, which says that it refused the call.
+- It names a write of this run that took effect, or may have. The one exception is a handler that writes and then throws
+  `ToolDeniedException`, which says that it refused the call.
 - It does not say that a call succeeded. "Completed" means over. A call that failed is named, and so is a write whose
   outcome is unknown (KAIT-E123).
 
@@ -78,6 +82,10 @@ The count in the message of KAIT-E101 ("2 tool call(s) ran") is the size of this
 them: the tool, whether it writes, its outcome, whether its handler was called, and the idempotency key of a write.
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+
 val result = agent.invoke("Refund order 7")
 val answer = if (result.allWritesCompleted) {
     "Refunded."
@@ -111,6 +119,8 @@ When the process is gone, ask the store. `toolWrites()` reads the writes of a ru
 run by the idempotency key of a write:
 
 ```kotlin
+import dev.ryvn.kait.core.toolWrites
+
 val outcomes = store.listRuns(limit = 10, idempotencyKey = key).flatMap { run ->
     store.loadRun(run.runId)?.toolWrites().orEmpty().filter { it.idempotencyKey == key }.map { it.outcome }
 }

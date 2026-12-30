@@ -1,6 +1,6 @@
 # Threat model details
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page is the long form of the [threat model](https://ryvn-dev.github.io/kait/threat-model/index.md). For each part of Kait it says what can go wrong
 there, what the code does about it, and what is left to you. Where this page and [Guarantees](https://ryvn-dev.github.io/kait/guarantees/index.md) differ, the
@@ -104,8 +104,10 @@ Run it against a store of your own.
 - On PostgreSQL, expiry and leases use the server's clock. On SQLite, and for a store given a `clock`, they use the
   clock of each process's host. A wrong clock there makes approvals live longer or leases end early.
 - `JdbcExecutionStore` numbers a run created again under a deleted run's
-  id from 1, so a writer that still holds an old version can match it.
-  Delete runs only when no process holds them.
+  id from 1, so a writer that still holds an old version can match it
+  when the new run is not leased. A change of a leased run, as every new
+  turn on this store is, also needs its live lease. Delete runs only
+  when no process holds them.
 - Whoever can write to the database can approve a call, finish a run or
   forge a result. Kait does not sign or check the rows.
 
@@ -125,8 +127,9 @@ seconds on the store's time and is renewed every 10 seconds.
 - The lease's random value never leaves the store and its holder, and no
   message or log names it.
 
-The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it, not the store.
-Code of yours that records a step's outcome by hand has to wait for `leaseUntil` itself.
+The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it. In a leased run the
+store also refuses to record that call as failed before `leaseUntil`. For any other run, code of yours that records a
+failure by hand has to wait for `leaseUntil` itself.
 
 ## Run records
 
@@ -157,12 +160,14 @@ conversation.
 ## Data at rest and in logs
 
 - A paused turn is stored as plain JSON: the user's message, the history, the step's calls with their arguments, and
-  results it already has. Kait encrypts none of it. It is dropped when the turn completes or fails for good. A turn
+  results it already has. Kait encrypts none of it unless you give the JDBC stores
+  [a codec](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md). It is dropped when the turn completes or fails for good. A turn
   nobody resumes stays until you delete it.
 - Step records keep each write's result or failure text, and approval
   records keep who decided. Both stay with the run.
 - Conversation history is stored as the checkpointer you chose stores
-  it, unencrypted in the ones Kait ships.
+  it, unencrypted in the ones Kait ships unless you give
+  `JdbcConversationStore` a codec.
 - Kait logs through SLF4J. A failed tool call is logged with the tool's name and run id. Unless the handler threw
   `ToolException`, the exception your code threw is logged too. If your exceptions quote customer data, so does the log.
   `onToolError` replaces the default report.
@@ -224,12 +229,13 @@ missing for it to pass, and `./gradlew checkDisabledTests` fails when that list 
 These tests depend on where they run:
 
 - Tests whose class name starts with `Postgres` run only when `KAIT_TEST_POSTGRES_URL` is set. Most are in
-  `kait-store-jdbc`. The others are `PostgresStructuredOutputRaceTest` (`kait-ktor`), `PostgresReadChildrenTest`
-  (`kait-strategies`) and `PostgresApprovalServiceTest` (`examples/approval-ktor-postgres`), which its build leaves out
-  instead of skipping.
+  `kait-store-jdbc`. The others are `PostgresStructuredOutputRaceTest` and `PostgresIdempotencyKeyRoutesTest`
+  (`kait-ktor`), `PostgresReadChildrenTest` (`kait-strategies`) and `PostgresApprovalServiceTest`
+  (`examples/approval-ktor-postgres`), which its build leaves out instead of skipping.
 - One test of `OpenAiWireEdgeCaseTest` (`kait-openai`), on slow calls through the default HTTP client, is skipped where
   something intercepts HTTP to the loopback address.
 - `ReleaseGuardGitTest` (`gradle/release-guard`) is skipped where `git` is not on the `PATH`.
+- Two tests of `PromisesTest` (`kait-test`) are skipped where `git` is not on the `PATH`.
 - Two tests of `PdfLimitsTest` (`kait-rag-pdf`), on a parser that does not stop in time, are skipped on Windows, which
   has no `mkfifo`.
 - One test of `ImportTest` (`kait-tools-sheets`), on an upload that is gone or may not be read, stops before its last

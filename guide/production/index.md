@@ -1,6 +1,6 @@
 # Go to production
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page helps you decide three things before real users arrive: which defaults to keep, which time limits to set, and
 which controls to add. The rules of each limit and control are in
@@ -121,11 +121,13 @@ None of these is on unless you add it.
 - If the agent has dozens of tools, add `toolSearchMiddleware` (experimental): the model finds the rarer ones with a
   search ([Many tools](https://ryvn-dev.github.io/kait/guide/tool-search/index.md)).
 - For numbers or an audit log, add `listenerMiddleware`. It reports each model call of the loop, each tool call and the
-  run's end to your `AgentListener` ([rules](https://ryvn-dev.github.io/kait/production/index.md#run-observability)). For spans, see
+  run's end to your `AgentListener` ([rules](https://ryvn-dev.github.io/kait/production/index.md#run-observability)). For spans and metrics, see
   [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md).
 - To know what a stopped run did, call `store.runRecord(runId)` (experimental) for a turn or run scope over an execution
   store. It says which writes may have taken effect and what to do next
   ([what happened to a run](https://ryvn-dev.github.io/kait/durable-steps/index.md#what-happened-to-this-run)).
+- When old tool results make up most of a conversation, add `oldToolResultsMiddleware` (experimental): the model reads one
+  line in place of each ([Old tool results](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md)).
 - When conversations get long, add `summarizationMiddleware`. It replaces older history with one summary from a model you
   pass ([rules](https://ryvn-dev.github.io/kait/production/index.md#long-conversations)).
 - For anything else at every step, use `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`,

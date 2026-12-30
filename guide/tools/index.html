@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -984,6 +984,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#how-long-an-imported-call-may-take" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How long an imported call may take
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#let-a-person-approve-an-imported-write" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1034,6 +1045,33 @@
     
   
   Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
 
     
   </span>
@@ -1115,6 +1153,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1440,6 +1505,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1584,6 +1676,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1646,6 +1792,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1957,6 +2130,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2903,6 +3103,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#how-long-an-imported-call-may-take" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How long an imported call may take
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#let-a-person-approve-an-imported-write" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2966,8 +3177,8 @@ class. There are two kinds of tool:</p>
 <li>A write tool (<a href="/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html"><code>writeTool</code></a>) changes something outside the agent, such as an order or a booking. It needs a check that
   decides whether each call may run, and a decision about what happens when a call is repeated.</li>
 </ul>
-<p>Every snippet on this page compiles in the repository's build. Error codes are explained in
-the <a href="../../errors/">error reference</a>.</p>
+<p>Every snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not. Error
+codes are explained in the <a href="../../errors/">error reference</a>.</p>
 <h2 id="a-read-tool">A read tool<a class="headerlink" href="#a-read-tool" title="Permanent link">&para;</a></h2>
 <p>This agent has one read tool. Kait generates the JSON schema from <code>WeatherInput</code>, so you never write it by hand:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
@@ -3060,7 +3271,9 @@ model, not a check. Validate the value in the tool, or in <code>allow</code> for
 <p>The text a tool returns goes to the model. To give your own code something beside it, or to return one page of a longer
 list, return a <code>ToolContent</code> (experimental):</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ReturnedSources.kt#tool-content+note-tool+returned-sources -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Serializable</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolContent</span>
+
+<span class="nd">@Serializable</span>
 <span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">NoteSearch</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">words</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">skip</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span><span class="p">)</span>
 
 <span class="nd">@Serializable</span>
@@ -3104,12 +3317,12 @@ list, return a <code>ToolContent</code> (experimental):</p>
 </table>
 <h2 id="a-long-output">A long output<a class="headerlink" href="#a-long-output" title="Permanent link">&para;</a></h2>
 <p>An agent sends its model at most 80,000 characters of one tool's output. The number is not measured. Of a longer output
-the model gets the head and a sentence that says how long it was and how to read on: with <code>read_tool_output</code>, a read tool
-the agent offers from then on. It reads the outputs of the same run and no others. A <code>wrapModelCall</code> middleware that
-narrows the tools of a request does not remove it, unless it leaves no tool at all: to go without it, set
-<code>maxToolOutputChars = null</code> or declare a tool of your own with that name. <code>wrapToolCall</code> middleware sees the output
-uncut, and your code gets it in <code>RunToolCall.fullText</code>. Of an output of more than 1,048,576 characters, only the
-first 1,048,576 are kept.</p>
+the model gets the head and a note that says how long it was, that its end is missing, and to read on before it answers:
+with <code>read_tool_output</code>, a read tool the agent offers from then on. It reads the outputs of the same run and no others.
+A <code>wrapModelCall</code> middleware that narrows the tools of a request does not remove it, unless it leaves no tool at all: to
+go without it, set <code>maxToolOutputChars = null</code> or declare a tool of your own with that name. <code>wrapToolCall</code> middleware
+sees the output uncut, and your code gets it in <code>RunToolCall.fullText</code>. Of an output of more than 1,048,576 characters,
+only the first 1,048,576 are kept.</p>
 <p>In a <a href="../../approval-in-the-loop/">turn with an execution store</a>, the store keeps that text and the artifacts with the
 run, in clear text, until the run is deleted. A <code>resume</code> reads them back and does not call the tool again. After it,
 <code>fullText</code> is null for a call that ran before: <code>store.stepOutput(call.runId, call.step)</code> reads the text.</p>
@@ -3177,7 +3390,10 @@ with <code>KAIT-E123</code>.</p>
 <p>A tool can succeed and still return something the model should not use. A <code>wrapToolCall</code> middleware runs around the
 tool, so it sees the result first and can return another one:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/CheckedResult.kt#checked-result -->
-<div class="highlight"><pre><span></span><code><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolResult</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.Json</span>
+
+<span class="n">tools</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">City</span><span class="p">,</span><span class="w"> </span><span class="n">Forecast</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"forecast"</span><span class="p">,</span><span class="w"> </span><span class="s">"Tomorrow's forecast for a city"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">city</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">forecastFor</span><span class="p">(</span><span class="n">city</span><span class="p">.</span><span class="na">name</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 <span class="p">}</span>
 <span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
@@ -3313,12 +3529,18 @@ resume.</p>
 <span class="p">}</span>
 </code></pre></div>
 <h3 id="repeated-calls-and-the-idempotency-key">Repeated calls and the idempotency key<a class="headerlink" href="#repeated-calls-and-the-idempotency-key" title="Permanent link">&para;</a></h3>
-<p>A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
-idempotency key is how the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.</p>
+<p>A call can reach your write function twice or more: after a retry, a timeout or a restart, in a repeated turn, or when
+the model asks again. Without a key the other system recognises, that is a duplicate write. The idempotency key is how
+the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.</p>
 <p>The key you declare is computed at the gate and replaces the default key on <code>ToolCallRequest.idempotencyKey</code>. The
 handler always receives it as its third parameter, so your repository can deduplicate retries of the same logical write.
 The key is stable only as far as your function is deterministic for the same logical call. Never put a request, message
 or run id in the key: the same write asked again in a new request then runs twice.</p>
+<p>A turn of <code>start</code>, <code>resume</code> or <code>streamTurn</code> (experimental) also uses this key to see that an earlier request is still
+unsettled. It then does not send the write, whatever the other arguments are, unless a person approved this call. The model
+reads that the earlier request is being checked
+(<a href="../../durable-steps/#reconciling-a-started-step">after an unknown outcome</a>). So put the tenant in the key: equal keys of two
+tenants hold each other up.</p>
 <p>Under <code>repeat = WriteRepeat.NewWrite</code>, the key is the operation id <code>runId:step:index</code>: the run id, the model step (from
 0) and the call's position in that step (from 0). In the run id, <code>%</code>, <code>:</code> and <code>@</code> are written <code>%25</code>, <code>%3A</code> and <code>%40</code>, so
 two runs never share a key. Each <code>invoke</code> and <code>stream</code> mints a new run id, so a retried turn gets a new key and the write
@@ -3332,7 +3554,12 @@ write an earlier write's key. Declare a key on the write tool, or call it inside
 <code>invoke</code> again, ask a <code>WriteCallRecorder</code> (experimental) in the coroutine context whether a write was called. If one
 was, do not repeat the run. Ask the system it wrote to, by the idempotency key:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/RepeatedRun.kt#write-called -->
-<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ConcurrentLinkedQueue</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">()</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.KaitException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.WriteCallRecorder</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.withContext</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.util.concurrent.ConcurrentLinkedQueue</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ConcurrentLinkedQueue</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">()</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">recorder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WriteCallRecorder</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">toolName</span><span class="p">,</span><span class="w"> </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">writes</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">toolName</span><span class="s"> (</span><span class="si">$</span><span class="n">idempotencyKey</span><span class="s">)"</span><span class="w"> </span><span class="p">}</span>
 <span class="k">return</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">withContext</span><span class="p">(</span><span class="n">recorder</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">invoke</span><span class="p">(</span><span class="n">message</span><span class="p">).</span><span class="na">text</span><span class="w"> </span><span class="p">}</span>
@@ -3389,7 +3616,7 @@ on a retry, so the booking system deduplicates on that key:</p>
 </code></pre></div>
 <p><code>hotels</code> and <code>bookings</code> stand for your own services. Multi-turn history comes from the checkpointer, and Ktor JSON and
 SSE routes come from <code>kait-ktor</code>; see <a href="../memory/">memory</a> and <a href="../ktor/">Ktor</a>. With mock providers and <code>FakeModel</code>, you
-can run a proof of concept before any real booking API exists. <a href="https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/booking"><code>examples/booking</code></a> is the
+can run a proof of concept before any real booking API exists. <a href="https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/booking"><code>examples/booking</code></a> is the
 complete app.</p>
 <h2 id="approval-by-a-person-experimental">Approval by a person (experimental)<a class="headerlink" href="#approval-by-a-person-experimental" title="Permanent link">&para;</a></h2>
 <p>A write tool can wait for a person. Declare it with <code>approval = requireApproval(...)</code>, give the agent an
@@ -3452,7 +3679,9 @@ rule counts the turn's earlier calls, and where the approver reads its reason. I
 for example because it lists a write under <code>reads</code>, <code>card</code> throws and names the fix. One test therefore keeps the
 contract true:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertContains</span>
+
+<span class="nd">@Test</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">`the order tools keep their contract`</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolsBuilder</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">orderTools</span><span class="p">(</span><span class="n">orders</span><span class="p">)</span><span class="w"> </span><span class="p">}.</span><span class="na">build</span><span class="p">()</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">card</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">orderToolsContract</span><span class="p">().</span><span class="na">card</span><span class="p">(</span><span class="n">tools</span><span class="p">)</span>
@@ -3463,7 +3692,10 @@ contract true:</p>
 Each tool then shows every <code>toolCallLimitMiddleware</code> that counts its calls, and a tool with an approval says whether an
 approver may change its arguments:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.toolCallLimitMiddleware</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.manifest</span>
+
+<span class="nd">@Test</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">`the card of an agent's order tools names their limit`</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">scripted</span><span class="p">(</span><span class="s">"unused"</span><span class="p">)</span>
@@ -3522,24 +3754,32 @@ in <code>readOnly</code>. Every other imported tool is a write tool gated by you
 <code>dev.ryvn.kait/idempotencyKey</code>. The key is <code>sha256:</code> and the hex SHA-256 of the tool's operation id, so the run id never
 reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
 if it reads that key. A tool exported with <code>kaitTools</code> does. Read calls send no key.</p>
+<p>By default the key is new for every call the model makes, and so in every turn. A server that reads it recognises only a
+replay of the same run. When a write ends with an unknown outcome and the user asks for it again in the next turn, the server
+gets a new key and can make the write a second time. To send the same key when the same thing is asked for again, give the
+write a key function by its name: <code>idempotencyKeys = mapOf("create_booking" to { arguments, guest -&gt; ... })</code> of <code>mcpTools</code> or
+<code>pinnedMcpTools</code>. The server then gets the hash of that key, and a turn of <code>start</code> does not send the write while an earlier
+request under that key is unsettled (<code>McpRepeatAfterUnknownTest</code>). A name that is no imported write is refused at setup
+(KAIT-E211). <code>invoke</code> and <code>stream</code> send it again, under the same key.
+<a href="../../production/#when-a-write-can-run-twice">When a write can run twice</a> names two more guards. An imported tool takes
+neither: for those, write a tool of your own that calls the server inside a <code>recordedWrite</code>.</p>
 <p>If the server is a Kait server too and the write may have taken effect there, its error result says so in <code>_meta</code>
 (<code>dev.ryvn.kait/outcome</code> = <code>unknown</code>). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
 that was sent as <code>intentId</code>. Any other error result of a write counts as failed. For that, Kait relies on what the
-server says (see <a href="../../limitations/#tools-and-concurrency">Limitations</a>).</p>
+server says (see <a href="../../limitations/#tools-and-concurrency">Limitations</a>). MCP itself does not say that an error means that
+nothing happened. When a server can answer with an error after the write took effect, such as on a timeout of its own, pass
+the names of those writes: <code>mcpTools(client, unknownOnError = setOf("create_booking"))</code>. An error result of such a write
+leaves its outcome unknown, with the server's words in the exception and the log. A name that is no imported write is
+refused at setup (KAIT-E211).</p>
+<p>To <a href="../../durable-steps/#reconciling-a-started-step">settle such a write</a>, ask the server by the key it got. A stored turn
+and <code>openWrites</code> name the operation id, such as <code>run-7:0:0</code>: the server got <code>sha256:</code> and the hex SHA-256 of it. With
+<code>idempotencyKeys</code> they name your key instead, and the server got the hash of that.</p>
 <p>The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
 audio or resources. For each kind it leaves out, the text ends with a line such as <code>[image/png content not shown]</code> or
 <code>[resource content not shown]</code>, so the model never takes a result it cannot see for an empty one. Structured content
 stands in for text only when no block was left out: beside a left-out block and no text it is left out too, with the
 line <code>[structured content not shown]</code>, because a server may repeat the block in it, base64 included. A server whose
 structured content should reach the model beside an image sends it as a text block as well.</p>
-<p>The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass <code>callTimeout</code>, from 1
-millisecond to 24 hours, to <code>mcpTools</code> or <code>pinnedMcpTools</code>. The agent's <code>timeout</code> still bounds the whole run. A write
-that runs over ends as an unknown outcome (KAIT-E123), because the server may still carry it out.</p>
-<p>Set <code>callTimeout</code> on an import over streamable HTTP. A server that
-dies in the middle of a call is not always noticed at once there: in a
-trial on one machine, a server built on the Python MCP SDK and killed
-mid-call was noticed only when the SDK's 60 seconds ran out, where over
-stdio the call ended within a second.</p>
 <p>One case of a write ends as failed (KAIT-E104) and not as an unknown outcome: the MCP client has no transport at the
 moment Kait is about to call the server, as after the stdio connection closed. Kait then makes no call, and the model
 reads that the tool was not called and nothing was sent. Calling the tool again is a new call with a new key, and nothing
@@ -3607,10 +3847,44 @@ arrives here has no step to count it in.</p>
 it names the same tool, so the tool pages as it does where it is defined. A next call that names another tool is not
 taken, and the server's text stays as it came.</p>
 <p>Transport setup, OAuth, and tenant scoping stay with your application and the SDK.</p>
+<h3 id="how-long-an-imported-call-may-take">How long an imported call may take<a class="headerlink" href="#how-long-an-imported-call-may-take" title="Permanent link">&para;</a></h3>
+<p>A call waits 60 seconds for the server's answer. To set another limit, pass <code>callTimeout</code>, from 1 millisecond to 24
+hours, to <code>mcpTools</code> or <code>pinnedMcpTools</code>. A read that runs over fails, and a write that runs over ends as an unknown
+outcome (KAIT-E123), because the server may still carry it out. The agent's <code>toolCallTimeout</code> applies too, and its
+<code>timeout</code> bounds the whole run: it is 120 seconds unless you raise it.</p>
+<p>Over HTTP the client has a limit of its own. Ktor's CIO engine ends a request after 15 seconds, and a longer call with
+it, whatever <code>callTimeout</code> says. Build the client with <code>kaitMcpTimeouts</code> and the longest <code>callTimeout</code> you use:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/SlowMcpTools.kt#slow-mcp-tools -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Tool</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.mcp.kaitMcpTimeouts</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.HttpClient</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.plugins.sse.SSE</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.modelcontextprotocol.kotlin.sdk.client.mcpStreamableHttp</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.minutes</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reportTools</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">http</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">HttpClient</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">install</span><span class="p">(</span><span class="n">SSE</span><span class="p">)</span>
+<span class="w">        </span><span class="n">kaitMcpTimeouts</span><span class="p">(</span><span class="n">longest</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5.</span><span class="n">minutes</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">mcpTools</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="p">(</span><span class="n">http</span><span class="p">.</span><span class="na">mcpStreamableHttp</span><span class="p">(</span><span class="n">url</span><span class="p">),</span><span class="w"> </span><span class="n">readOnly</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">setOf</span><span class="p">(</span><span class="s">"build_report"</span><span class="p">),</span><span class="w"> </span><span class="n">callTimeout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5.</span><span class="n">minutes</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>It sets the client's request and socket timeouts to 15 seconds over <code>longest</code>. So <code>callTimeout</code> is what ends a call, and
+a request to a server that hangs still ends. This is tested on the CIO engine. If the HTTP client ends a call first all
+the same, the error says so and names <code>kaitMcpTimeouts</code>.</p>
+<p>At any of Kait's limits the call ends at once, even when the server no longer answers, and the server is sent
+<code>notifications/cancelled</code>. A server that dies in the middle of a call is not always noticed at once over HTTP: in a
+trial on one machine, a server built on the Python MCP SDK and killed mid-call was noticed only when the SDK's 60
+seconds ran out, where over stdio the call ended within a second.</p>
 <h3 id="let-a-person-approve-an-imported-write">Let a person approve an imported write<a class="headerlink" href="#let-a-person-approve-an-imported-write" title="Permanent link">&para;</a></h3>
 <p><code>approval</code> returns, for each imported tool, how a person approves its calls, or null for a tool that needs no one:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ApprovedMcpTools.kt#approved-mcp-tools -->
-<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Tool</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.minutes</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">approvedBookingTools</span><span class="p">(</span><span class="n">client</span><span class="p">:</span><span class="w"> </span><span class="n">Client</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mcpTools</span><span class="o">&lt;</span><span class="n">Staff</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">    </span><span class="n">client</span><span class="p">,</span>
 <span class="w">    </span><span class="n">readOnly</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">setOf</span><span class="p">(</span><span class="s">"search_hotels"</span><span class="p">),</span>
@@ -3633,7 +3907,9 @@ sees. <code>allow</code> still decides first. Give the agent an <code>executionS
 <p>A tool's description goes to the model, and the server can change it at any time. <code>pinnedMcpTools</code> imports only the tools
 you name in <code>pins</code>, and only while the server describes each one with the text you reviewed:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/PinnedMcpTools.kt#pinned-mcp-tools -->
-<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.mcp.pinnedMcpTools</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reviewedBookingTools</span><span class="p">(</span><span class="n">client</span><span class="p">:</span><span class="w"> </span><span class="n">Client</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pinnedMcpTools</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="p">(</span>
 <span class="w">    </span><span class="n">client</span><span class="p">,</span>
 <span class="w">    </span><span class="n">pins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span>
@@ -3750,7 +4026,7 @@ default.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

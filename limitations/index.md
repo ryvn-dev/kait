@@ -1,8 +1,8 @@
 # Limitations
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
-The limits that most often change a design; details are below.
+The limits that most often change a design; details below.
 
 - `invoke` and `stream` cannot pause for a person or go on after a
   restart. The experimental `start`, `resume` and `durableStep` can.
@@ -17,15 +17,15 @@ The limits that most often change a design; details are below.
   but does not see an effect of your own code.
 - Only `limitTotal` and `budgetMiddleware` with a `key` count over
   several turns or a day; the second can be exceeded.
-- Kait runs no background job: expired and abandoned turns stay in the
-  store at least until you call `finishExpiredTurns`.
-- A turn started without an owner can be resumed by anyone who can
+- Kait runs no background job: call `finishExpiredTurns` to end expired
+  turns, `recoverTurns` to resume those whose process stopped.
+- A turn started with `owner = null` can be resumed by anyone who can
   call `resume` with its run id.
-- Paused turns, their arguments and step results are stored as plain
-  JSON; Kait encrypts none of it.
+- Paused turns, their arguments and step results are plain JSON in
+  the JDBC stores without a codec.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
 - Kait has no embeddings and no vector store. Agents work together
-  only as child agents: one at a time, or several through the
+  only as child agents: one at a time, or several with the
   experimental `readChildren`, which only reads.
 
 What Kait does not do in this release. Each item comes from a disabled
@@ -37,7 +37,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 - Retrieval is the experimental `kait-rag`: read tools
   with a scope for each caller, over an index of your own or a small
-  in-memory one that matches words ([guide](https://ryvn-dev.github.io/kait/guide/retrieval/index.md)). The
+  in-memory one that finds the passages with any word of the query
+  ([guide](https://ryvn-dev.github.io/kait/guide/retrieval/index.md)). The
   exact search takes literal text, not regular expressions. An index
   that ranks approximately can miss a passage without an error: a
   ranked search over a page marked `mayBeIncomplete` then says so when it
@@ -47,11 +48,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:
-  [`kait-rag-langchain4j`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md) searches a
+  [`kait-rag-langchain4j`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md) searches a
   LangChain4j embedding store that you bring,
-  [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF
+  [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF
   page by page, without text recognition for scans, and
-  [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md) reads workbooks
+  [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md) reads workbooks
   and CSV files.
 - There is no multi-agent coordination beyond a model calling one
   [child agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md) at a time and the experimental
@@ -89,10 +90,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   above the conversations active at once. `InMemoryConversationStore`
   evicts and numbers versions the same way, so a writer holding a
   version of an evicted conversation conflicts when it is created
-  again (`ConversationStoreContract`, `CheckpointerContractTest`).
+  again (`InMemoryConversationStoreContractTest`,
+  `CheckpointerContractTest`).
 - `JdbcConversationStore` keeps each conversation id's last version in
-  its high-water table, also after the conversation's row is deleted
-  with SQL, with no expiry, so conversation ids stay in the database;
+  its high-water table, also after `deleteConversation` or SQL deleted
+  the conversation's row, with no expiry, so conversation ids stay in the database;
   use opaque ids when they say something about a person. Tables of
   schema version 1 move with `migrateSchema()` only with every writer
   stopped, and versions loaded from them before the move can match
@@ -125,18 +127,32 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   saturates, its `cost` does not. Under another runtime
   `budgetMiddleware` sees only the saturated `AgentState.usage`
   (`BudgetPastIntRangeTest`, `UsageSaturationTest`).
+- Files with a message (experimental, [guide](https://ryvn-dev.github.io/kait/guide/files/index.md)): a
+  message takes files, not addresses, so there is no part for a URL;
+  fetch the file and pass its bytes. The files of a message do not go
+  to a child agent, to `readChildren` or to the plans of
+  `kait-strategies`, which take text. The Ktor helpers have no route
+  that takes an upload: read it in your own route and pass
+  `InputFile.of(...)`. `openAi(...)` holds the files of a request in
+  memory as base64, those of earlier messages included. The files are
+  read and saved before the run starts, so the agent's `timeout` does
+  not cover that part (read in the code, no test). Text inside a
+  picture, a PDF or a recording is not checked by
+  `inputGuardrailMiddleware`. Whether a model reads a file well was not
+  measured, and no test sends one to a real model.
 
 ## Runs and durability
 
 - Durable runs are experimental and limited to a run scope you write:
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
-  runId, context)`, and the turns of the experimental `start` and
-  `resume`. `invoke` and `stream` do not pause for approval or resume
-  after a restart.
+  runId, context)`, `recordedWrite` and `runScope` on a store without an
+  agent, and the turns of the experimental `start` and `resume`.
+  `invoke` and `stream` do not pause for approval or resume after a
+  restart.
 - A durable step is bound to the `boundTo` its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
-  This alpha has no migration from an earlier one: its step
-  records carry no binding and are refused, and JDBC execution tables
+  Step records that 0.1.0-alpha.1 wrote carry no binding and are
+  refused, with no migration, and JDBC execution tables
   of schema version 1 or 2 are refused at `createSchema()` with
   KAIT-E217. Tables of version 3 to 6 are refused there too until
   `migrateSchema()` moves them
@@ -158,6 +174,74 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 ### Unknown outcomes and owners
 
+- `recordedWrite` stays `Unknown` when its `find` knows nothing, because
+  the request can still be on its way; a later `find` or a person
+  settles it. A run holds one such write. After a `ToolException` the
+  next call writes under a new idempotency key.
+- What a `find` of `recordedWrite` answered, that it knows nothing or
+  that it failed, is in the outcome of that call and in its WARN line,
+  and no store keeps it. `openWrites()` says `NoCheck` of such a write,
+  and after a restart only the log still has the answer; the next call
+  with a `find` asks again.
+- `transactionStep` and `transactionStepIn` are functions of
+  `JdbcExecutionStore` alone, and the application's rows and the store's
+  tables have to be in one database. A call to another system in the
+  block is not seen, and a rollback does not take it back. In the block
+  of a `readStep` they are not refused, as other writes are (KAIT-E146).
+  A connection to another database that has tables of the same names is
+  recognized only by a store object whose `createSchema()` ran, and never
+  for a SQLite database in memory.
+- `verifyEffects` (experimental) reads no record of the service: it
+  compares what callers are told and counts the calls that the test
+  wrapped in `actBlocking` or `act`. A write that is not wrapped is not
+  seen. It plays no call that never arrives or takes effect late, and no
+  caller who has an answer and asks again. After a stop alone, another
+  true answer than the first one is a finding until `sameAnswer` of the
+  scenario accepts it, and what that accepts is not checked further.
+- `stopping` of `verifyEffects` and `verifyWrites` (experimental) stops
+  a service at its commits, one caller after the other, and breaks the
+  connection at each. It plays no commit that the database refuses, no
+  statement before a commit that fails, no database that stays away, no
+  two callers at once, and no stop within a batch in auto-commit mode,
+  and it does not end the JVM: static fields outlive the stop, and
+  `finally` and `catch` blocks still run, without the database. An answer
+  that truly says "I do not know" after a commit that failed is a finding
+  until `sameAnswer` accepts it. It sees JDBC alone, through the data source
+  that the test wrapped or `StoppingDriver`. What a commit did is read
+  from the text of its statements: a `SELECT` that calls a function which
+  writes is shown as one that only reads.
+- `verifyEffects` and `verifyWrites` (experimental) compare what the
+  commits did in two runs without a fault: verb, table and number of
+  rows. A service that only adds rows does the same in both, also when it
+  met the rows of the run before: then only the two answers in the pass
+  show it. The rows that a history with a stop left behind are not
+  checked. An honest service is refused when only the time decides how
+  many rows a change touches, or when two commits at the same moment swap
+  their order.
+- `StoppingDriver` (experimental) opens no XA connections, and two
+  searches at the same time in one JVM are refused with it.
+- When a process of `verifyEffects` stops on another thread than the one
+  of the call, the search interrupts the call after a second. A client
+  that no interrupt reaches, such as one that reads from a plain socket,
+  waits until its own time limit; the report says how long.
+- `verifyEffects` looks behind the proxies of ArC, Weld and Spring to see
+  whether a process got a new object. Of another proxy it cannot tell, and
+  the first line of a pass says so.
+- From Java, `RecordedWrites` and `TransactionSteps` block their thread
+  and offer no `CompletableFuture`. The answers of `RecordedWrites` are
+  strings, and it offers no retry of a step. Of the suspending functions
+  of the JDBC stores `createSchema()`, `migrateSchema()`,
+  `deleteFinishedRuns` and `deleteConversation` have a blocking form,
+  such as `createSchemaBlocking()`. The others have none. `StoredRuns`
+  lists and settles unknown writes and reads runs, and it records an
+  answer as a string: settling a durable step of Kotlin code that returns
+  another type takes a few lines of Kotlin. An error of the database is
+  not declared by its calls, so Java catches it as `Exception`.
+- A `TransactionSteps.step` or `transactionStepIn` under the run id of a
+  scope that is open around it is `NotDone`. Called on a thread your own
+  code started inside the scope, or on another store object over the
+  same database, it is `Unknown` with `StillRunning` until the scope
+  ends. Nothing ran in either case.
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
@@ -181,7 +265,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   bound longer than your longest step, and keep the idempotency key
   on any retry ([Reconciling a started step](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
-- Inside a run lease the store refuses only writers that do not hold it.
+- Inside a run lease the store refuses every change of a writer that
+  does not hold it. It also refuses one change of a later lease: to
+  record a write as failed before that write's own lease ended.
   A coroutine of the same lease can reconcile a step whose block or
   handler still runs. Its record stands, and the step's own end is then
   refused with KAIT-E126, so the step can say `Failed` for an effect that
@@ -218,11 +304,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   end, the call fails and is `Unknown` for everyone. The step stays
   started, and later calls of that step fail with KAIT-E126 until it is
   reconciled.
-- A call after approval stores the start of its step and then, when it
-  changed, the run's status. If the store took the start and refuses the
-  status (KAIT-E126, such as `StaleVersion`), the call is `Unknown` for
-  everyone, though its handler did not run: the step stays started, and
-  later calls of that step fail with KAIT-E126 until it is reconciled
+- A call after approval saves the run's status, when it changed, and
+  then the start of its step. If the store refuses the status (KAIT-E126,
+  such as `StaleVersion`), the call does not start: no step is recorded,
+  its handler does not run and nobody is told of an end
   (`SettlementProductTest`).
 - A call with a step of its own, a write of a turn or any call after
   approval, has its end stored in that step first and copied to the
@@ -236,10 +321,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,
   the lease is enforced by Kait's runtime through the store's time
-  (`ExecutionStore.now()`), not by the store: the store never reads
-  it, so a custom runtime or your own code that writes the store
-  directly (a reconciler calling `completeStep` or `failStep`) is
-  outside it and must wait for `leaseUntil` itself. Second, the owner
+  (`ExecutionStore.now()`). A store with run leases reads it for one
+  thing: in a leased run it refuses `failStep` from a later lease until
+  `leaseUntil`. For any other run a custom runtime or your own code that
+  records a failure directly must wait for `leaseUntil` itself. Second, the owner
   runs the handler under a deadline at the lease end, read on the
   store's time when the call starts: a handler still running then,
   retries included, is cancelled, and the call's outcome is unknown
@@ -268,6 +353,38 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   unknown outcome at once, as before (`ApprovalLeaseTest`,
   `SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`).
 
+### Turns whose process stopped
+
+`recoverTurns` (experimental) resumes them on a store with run leases,
+when you call it
+([Recovering turns](https://ryvn-dev.github.io/kait/durable-steps/index.md#recovering-turns)).
+
+- A turn that Kait 0.3 or earlier started has no run lease, unless its
+  agent had child agents, so nothing tells whether it still runs, and
+  `recoverTurns` refuses it (KAIT-E221).
+  Continue it with `resume` once the process that ran it is gone.
+- `recoverTurns` tells agents apart by the configuration that
+  `manifest()` returns, which does not hold the instructions. Two agents
+  that differ only in their instructions are one to it, so give each a
+  store of its own.
+- A turn that cannot renew its run lease for 29 seconds is cancelled and
+  its caller gets KAIT-E126 `StaleVersion`, also when the turn only
+  waited for a connection of a pool that is too small. Size the pool for
+  one renewal every 10 seconds for each turn at work
+  ([Run leases](https://ryvn-dev.github.io/kait/stores/index.md#run-leases)).
+- A process that stalls for more than 30 seconds and then goes on has
+  lost its turns. When another one resumed such a turn meanwhile, the
+  model can have been asked twice and a read can have run twice; the
+  first caller's answer is dropped
+  ([When the instance was not gone](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md#when-the-instance-was-not-gone)).
+- A store of yours written as `ExecutionStore by inner` has no run
+  leases, whatever `inner` can do. Building an agent on it does not
+  fail; it logs a WARN when the agent has a write tool.
+  New turns then run without a lease: a second `resume` of a turn at work
+  is not refused before it asks the model, and `recoverTurns` fails with
+  KAIT-E220. Forward `RunLeases` too
+  ([Wrapping a store](https://ryvn-dev.github.io/kait/stores/index.md#wrapping-a-store)).
+
 ### Paused turns and approvals
 
 - The experimental `Tool.admit` route runs a tool's own allow check
@@ -281,6 +398,17 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   tool declared without `requireApproval` is still admitted at once,
   so code holding such a `Tool` can run a write that
   `callAfterApproval` would have held (`TurnApprovalTest`).
+- `idempotencyKeys` of `kaitTurns` (experimental) never starts a second
+  turn for a request sent again with its key, but the first answer can be
+  missing: when the process stops, or the store fails, between the end of
+  the turn and the save of its answer, and when `agent.resume` or
+  `recoverTurns` finished the turn outside the routes. The same request
+  then gets 409 `run_finished`. After a process stopped at the turn, an
+  equal request gets 409 `turn_running` first, for up to 30 seconds,
+  until the lease of that process ends; a turn that had not ended then
+  goes on. A key is new again once the finished runs
+  are deleted. Its records are finished runs, so `listRuns` returns them
+  too. `kaitAgent` and `kaitStructuredOutput` do not read the header.
 - A turn that pauses for a person (experimental `start`, `resume`,
   `streamTurn`; see [approval in the loop](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md))
   runs a step's tool calls sequentially, never in parallel, and when
@@ -298,10 +426,13 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
   `editable`, and only within the call's principal, tenant and domain
-  version. Expired and abandoned turns stay in the execution store
-  until the application calls `finishExpiredTurns`: Kait runs no
-  background thread, and the sweep leaves a turn being resumed and
-  one with an unknown outcome. A turn is marked
+  version. Expired turns, which wait for a person and whose approvals
+  all expired, stay in the execution store until the application calls
+  `finishExpiredTurns`: Kait runs no background job, and the sweep
+  leaves a turn being resumed and one with an unknown outcome. It leaves
+  a turn whose process stopped at work too: `recoverTurns` resumes that
+  one, and `finishRun` ends it ([below](#turns-whose-process-stopped)).
+  A turn is marked
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned. When that last write fails, the call
   throws. Without a conversation, a later `resume` asks the model for
@@ -314,7 +445,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   checkpointer that does not check versions holds other messages. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
-  across a pause (`TurnHooksTest`). A turn keeps its step count,
+  across a pause (`TurnHooksTest`). A turn that stopped can run both
+  hooks again on its resume ([hooks](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#hooks)). A
+  turn keeps its step count,
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
@@ -343,6 +476,13 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   [correct the total](https://ryvn-dev.github.io/kait/stores/index.md#totals-of-limits). In
   `InMemoryExecutionStore` the totals live as long as the store
   (`StoredLimitTest`, `TwoVersionTest`).
+- What a model tells the user after a refusal is the model's own. Told
+  that a call went over a limit, it may name a period that the limit
+  does not have, since Kait's text has none: say the period in the
+  `because` of `limitTotal`. Told that a child agent's task has no known
+  outcome, it may say that the task was done; with
+  `throwOnToolError = true` the turn throws KAIT-E123 and your
+  application words the answer.
 - A token limit over every run (`budgetMiddleware(maxTokens, key)`,
   experimental) holds nothing: requests at the same time can pass
   together, and the tokens of a request during which the process stopped
@@ -360,9 +500,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   them all, so the `resume` throws KAIT-E124 though the save had landed.
   Another turn that saved identical messages with identical tool call
   ids over the same version cannot be told apart from this one.
-- A turn started without an owner has no owner check: anyone who can
-  call `resume` with its run id continues it and has the results it
-  recorded read to the model. `start` asks for an owner only of an agent
+- A turn started without an owner (`owner = null`) has no owner check:
+  anyone who can call `resume` with its run id continues it and has the
+  results it recorded read to the model. `start` asks for an owner only of an agent
   with a tool declared with `requireApproval` or a child agent
   (KAIT-E222); pass one for every turn whose run id a user can name.
 - `resume` compares the principal, tenant and domain version of the
@@ -371,11 +511,19 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   (`TurnRecordedWriteTest`).
 - A paused turn's run state holds its history, the step's calls and
   their arguments in plain JSON, and its step records hold result and
-  denial texts; Kait encrypts none of it. The state is dropped when
+  denial texts; Kait encrypts none of it unless you give the JDBC
+  stores a codec, and ids and idempotency keys stay readable then too
+  ([Encrypt stored text](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md)). With a codec or
+  without, a note, a cut output or a file that 0.3 stored and that itself
+  looks encoded, as `kait-codec:x:eA==` does, is refused with KAIT-E259,
+  and a run with such a note cannot be loaded until
+  [you mark the row as plain](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md#content-that-looks-encoded)
+  (`StoredContentTest`). The state is dropped when
   the turn completes or fails for good, but a turn that is never
   resumed keeps it until the application deletes it, and the approval
-  and step records always stay (`TurnDataTest`). Content parts of your
-  own types come back as `UnknownContentPart` after a pause.
+  and step records always stay (`TurnDataTest`, `TurnApprovalTest`,
+  `UnsettledTurnTest`). Content parts of your own types come back as
+  `UnknownContentPart` after a pause.
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names
@@ -402,12 +550,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   The two differ only for a store given a `clock`, by the difference
   between that clock and the database's.
 - An approval's expiry is last checked immediately before its call's
-  step is started, and the start is a second store call that does not
-  check it again. An approval that expires between the two, while the
-  approver rule is asked and the store takes the start, still lets its
-  call run. Closing this window is planned. Until then, keep an approver
-  rule fast, and where the instant matters have the system the write
-  calls check it too.
+  step is started, after the approver rule was asked, and the start is a
+  second store call that does not check it again. An approval that
+  expires while the store takes the start still lets its call run. Where
+  the instant matters, have the system the write calls check it too.
 - The arguments of an approval and the `boundTo` of a durable step are
   compared by a hash of their UTF-8 text. Half of a surrogate pair, which
   is not valid Unicode, becomes `?` there, so two values that differ only
@@ -428,12 +574,34 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   only the step's KAIT-E123 names the key, so a crash before you
   store it loses it. Give such writes a key function
   (`DurableStepNestedWriteTest`).
-- A write tool can run more than once: when the model calls it again
-  after an unknown outcome, under a transient retry policy, when a
-  client retries a failed turn, in two concurrent turns, and in the
-  run-scope cases above. Kait passes an idempotency key and does not
-  drop repeats itself. See
+- A write tool can run more than once: in `invoke` and `stream` when
+  the model calls it again after an unknown outcome, in the same turn or
+  in a later one when the user asks again, under a transient retry
+  policy, when a client retries a failed turn, in two concurrent turns,
+  and in the run-scope cases above. The key is the same only from a key
+  function; under `WriteRepeat.NewWrite`, and for an imported MCP write
+  without `idempotencyKeys`, it is new.
+  Kait passes an idempotency key and does not drop repeats itself. See
   [When a write can run twice](https://ryvn-dev.github.io/kait/production/index.md#when-a-write-can-run-twice).
+- A turn of `start`, `resume` or `streamTurn` does not send a write
+  again while an earlier request for it is unsettled. It finds that
+  request by the same tool and arguments at an earlier model step of the
+  same run, or by the same tool and the same key of the tool's own key
+  function, at an earlier model step or in another run that is not
+  finished. It does not find: a write without such a key when it comes
+  with other arguments or in another run, two calls for the same thing
+  in one reply, two turns that start the write at the same moment, a run
+  finished with `evenWithStartedSteps`, and a write of another run when
+  its key has a NUL character or the store does not find runs by a key
+  (KAIT-E245) (`RepeatAfterUnknownTest`).
+- Two users whose writes have the same key hold each other up while one
+  of them is unsettled. Put the tenant in the key.
+- After `reconcileCompleted` a later call for the same thing is sent
+  again. A resumed turn reads the recorded answer, and a new call does
+  not. `recordedWrite` in the handler gives the recorded answer to every
+  later call (`RepeatAfterUnknownTest`).
+- A person who is asked to approve a write is not told that an earlier
+  request for it is unsettled, and an approved write is sent.
 - A write tool with a `Transient` retry policy whose handler runs
   another agent, and then fails, is tried again although a write in there
   completed, when that write's key came from its own key function. The
@@ -454,11 +622,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   from 0 again, so a client keeps its list of seen ids for each stream
   ([events](https://ryvn-dev.github.io/kait/events/index.md#de-duplicating-and-resuming)).
 - `decodeAgentEvent` reads an `outcome` name it does not know as
-  `Failed` when the event's `isError` is true and as `Completed`
-  otherwise, so a reader older than the writer could show an outcome
-  added later as a success. None has been added since 0.1.0-alpha.1.
-  Upgrade readers before writers, or read the envelope's `outcome`
-  yourself.
+  `Unknown`, so a reader older than the writer cannot tell which outcome
+  added later it was. Kait 0.3 and earlier read such a name as `Failed`
+  when the event's `isError` is true and as `Completed` otherwise. None
+  has been added since 0.1.0-alpha.1. Upgrade readers before writers, or
+  read the envelope's `outcome` yourself.
 - A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
@@ -507,10 +675,13 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   meanwhile does not stop that write. Ask again in the middleware after
   the wait, or in the tool.
 - A tool, hook or middleware that calls its own agent with the
-  `conversationId` of the run it is in waits for that run to end, while
-  the run waits for it. Nothing reports this at once: a time limit ends
-  it, such as the agent's `timeout` with KAIT-E103, and without any limit
-  it never ends. Use another conversation id, or none.
+  `conversationId` of the run it is in is refused with KAIT-E149. Kait
+  knows such a call by its coroutine. One made outside the run's
+  coroutines, as with `runBlocking` inside a handler, still waits for
+  that run to end, while the run waits for it. Nothing reports this at
+  once: a time limit ends it, such as the agent's `timeout` with
+  KAIT-E103, and without any limit it never ends. Use another
+  conversation id, or none.
 - A started write that is cancelled is reported as an unknown outcome,
   never as `Cancelled` (`ParallelToolEffectsTest`). Only a write with a
   step of its own, in a turn or through `callAfterApproval`, keeps its
@@ -530,6 +701,14 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   having been called. When a middleware outside answers while the rest
   of the call still runs, the record's `duration` runs until the
   listener is told (`ListenerCutOffToolTest`).
+- The metrics of `kait-otel` have gaps. A run that pauses for approval
+  records none of the `gen_ai.invoke_agent` metrics, and neither does
+  its resumed part; the model and tool calls of both are recorded. A
+  model call that a middleware makes with `KaitRun.callModel` is not
+  recorded, nor its tokens, and neither is one that the cancellation of
+  its run cut off (`OpenTelemetryMetricsTest`).
+  Under `GenAiMetricNames.V1_41` nothing is recorded of a run, and a
+  tool call has neither its tool's name nor its outcome.
 - When recording the start of a write, or of any call after approval,
   fails in a way that may have stored it, the call ends `Unknown` though
   its handler did not run, and a listener is told `Unknown` too, for a
@@ -549,29 +728,33 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   reconciles of this run counts as such a record for the first of them.
 - That resume finds the step of a result by counting the model's answers
   back from the last one. After a hook removed or added an answer in the
-  middle of the history, an earlier result can keep its old text, unless
-  that text names the key the write was recorded under. It can also read
-  the end of the same call made in a neighbouring step.
+  middle of the history, an earlier result can keep its old text. It can
+  also read the end of the same call made in a neighbouring step.
 - When two calls of one reply share an id, as from a server that sends
-  none, that resume finds a write you reconciled only by the key in the
-  text the model read. A result whose text names no key of the step,
-  because the tool threw `UnknownToolOutcomeException` with a key of its
-  own or a hook replaced the text, stays as the model was told.
+  none, that resume tells their results apart by their order. After a
+  hook removed or added one of them, a write you reconciled can stay as
+  the model was told.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
-  again under a new key. It is `Unknown` when the call throws (a lost
+  again under a new key, unless `unknownOnError` of `mcpTools` names the
+  tool. With `idempotencyKeys` of `mcpTools` it goes out under the same
+  key. It is `Unknown` when the call throws (a lost
   connection, say; `McpImportEdgeTest`), or when the result's `_meta`
   has `dev.ryvn.kait/outcome` = `unknown`, which a tool exported with
   `Server.kaitTools` sends for a write that may have taken effect. That
   mark is a convention of Kait. MCP does not define `isError` as
   "nothing happened", and a server that uses the MCP Kotlin SDK directly
   sends it for nearly every exception of its tool, one after the effect
-  included. So ask the other system before you repeat a write that
-  another server answered with `isError`.
+  included. So name the writes of such a server in `unknownOnError`, or
+  ask the other system before you repeat a write that it answered with
+  `isError`.
 - The result of `invoke` does not say whether a write ran, and neither
   does the exception it throws. Before you repeat a failed `invoke`, ask
   a `WriteCallRecorder` in the coroutine context
   ([before you repeat a failed run](https://ryvn-dev.github.io/kait/guide/tools/index.md#before-you-repeat-a-failed-run)).
+- Over HTTP, a client built without `kaitMcpTimeouts` can end an MCP
+  call before `callTimeout` (CIO: 15 s). Tested on CIO only; stdio limits
+  are untested.
 - An imported MCP tool gives the model text only. An image, audio or
   resource block of a result is left out, and the text says so with one
   line for each kind, such as `[image/png content not shown]`; the
@@ -584,7 +767,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   reply, so its tool calls do not run. An experimental run scope's tool port knows a truncated call by its id at
   that model step; a call a strategy builds from a truncated reply's
   arguments, or passes to the experimental `callAfterApproval`, runs
-  (`TruncatedToolCallTest`).
+  (`TruncatedToolCallTest`, `MalformedAndTruncatedOutputTest`,
+  `StructuredRepairTest`).
 - A model call that a tool or middleware makes with the experimental
   `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
   guardrails, listeners and `budgetMiddleware`'s pre-call check never
@@ -664,7 +848,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   that fails the run, with the timeout as its cause. When the run's own
   `timeout` has expired as well by then, the caller gets KAIT-E103. A
   caller's `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
-  for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`).
+  for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`,
+  `WhoCancelledTest`).
 - The summary `summarizationMiddleware` writes is a `Message.User`, and
   nothing in it says which part came from the user. Text of a tool result
   that the summary repeats reaches the model with the user's role, in that
@@ -680,6 +865,27 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   from how many tools on a search helps, is not measured. The default
   matcher compares words and knows no synonyms
   ([Many tools](https://ryvn-dev.github.io/kait/guide/tool-search/index.md)).
+- `kait-tools-files` has no tool that deletes, moves or renames a file.
+- One `file_edit` call makes one change in one file; there is no edit of several places or files that takes effect as a whole.
+- `file_edit` and `file_write` take no hash or version of the file as the model read it: a file changed since then is edited
+  when the old text is still there once.
+- `fileTools` has no list of names that are never written, such as `.git`, `.env` or key files; your `allowWrite` decides.
+- `fileTools` keeps no log of its changes beside the run record.
+- The files that `codeTools` hands to a program and gets back are not joined to the folder of `fileTools`.
+- `fileTools` takes no approval: `allowWrite` may ask a person itself, but a turn does not pause for a file write.
+- `file_read` shows a line up to `maxLineCharacters`, and no tool returns the whole of a longer one. The answer says so, and
+  that `file_search` shows the part of the line around the first match of its pattern.
+- `fileTools` checks the links on a path before it opens the file. Another program that puts a link there in between can
+  lead the call out of the folder.
+- Two processes that write one file at the same moment through `fileTools`, or `fileTools` and another program, can lose
+  one of the changes. Within one process the calls wait for each other.
+- An edit asked again is recognised by the text in the file. When something else changed those lines in between, it may be
+  made again.
+- A list, a read and a search end at their timeout. A write waits for a disk that does not answer.
+- A regular expression that reads no text, such as a deep repeat of an empty group, ends the call at the timeout but can use
+  a processor for longer.
+- A file that `fileTools` replaced keeps its permissions, not its owner, its hard links or its extended attributes.
+- A write is not known to survive a loss of power.
 
 ## OpenAI-compatible endpoints
 
@@ -740,22 +946,33 @@ uses the tables stopped
   The record's private alias table holds the run id, step ids and
   approval ids, so delete the run's rows in the three
   `<prefix>run_record_*` tables too when an id says something about a
-  person. Conversations have no such function: delete their rows with
-  SQL.
+  person.
+- Delete a conversation with `JdbcConversationStore.deleteConversation`.
+  Its messages go; its id stays in the high-water table with the number
+  of its last version. The messages a turn keeps in the execution store
+  stay until `deleteFinishedRuns` deletes its run
+  ([Deleting a conversation](https://ryvn-dev.github.io/kait/guide/memory/index.md#deleting-a-conversation)).
 - `JdbcExecutionStore` numbers a run created again under a deleted
   run's id from 1 again, so a writer still holding a version of the
-  deleted run can match the new one; delete runs only when no process
-  holds them (`JdbcExecutionStoreContract`).
+  deleted run can match the new one when that is not leased
+  (`JdbcExecutionStoreContract`). A change of a leased run, as every new
+  turn on this store is, also needs its live lease, and a leased run
+  whose row was deleted with SQL while its lease row stayed is never
+  created again (`SqliteRunLeasesTest`, `PostgresRunLeasesTest`). Delete
+  runs only when no process holds them.
+- `InMemoryExecutionStore` keeps the id of every leased run, so of every
+  new turn, for as long as the store lives, also after the finished run
+  was evicted. That id is never used again: a new turn under it gets
+  KAIT-E126 `RunFinished` (`RecoverTurnsTest`).
 - A run record is full at 100,000 events. A change that would record one
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
   run id ([stores](https://ryvn-dev.github.io/kait/stores/index.md#run-records)).
-- `runRecord` of a `JdbcExecutionStore` notices a missing event only when
-  a later one is there. When the last rows of a run are gone from
+- `runRecord` of a `JdbcExecutionStore` refuses a record with a missing
+  event with KAIT-E228, also when the last rows of a run are gone from
   `<prefix>run_record_events`, deleted with SQL or lost in a partial
-  restore, it returns the shorter record without an error. In a whole
-  record `through` is one less than the run's `next_seq` in
-  `<prefix>run_record_heads`.
+  restore. The turn of that run still goes on, and its record stays
+  refused (`NewestReleaseOperationsTest`).
 - `offered` in a run record has the tools of the first request of a model
   call that got to the provider. When a `wrapModelCall` middleware asks
   again with other tools, the record does not show those.

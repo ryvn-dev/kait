@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2257,6 +2446,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#turns-whose-process-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Turns whose process stopped
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#paused-turns-and-approvals" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2617,6 +2817,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#turns-whose-process-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Turns whose process stopped
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#paused-turns-and-approvals" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2716,7 +2927,7 @@
 
 <h1 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h1>
 <!-- first-screen:start -->
-<p>The limits that most often change a design; details are below.</p>
+<p>The limits that most often change a design; details below.</p>
 <ul>
 <li><code>invoke</code> and <code>stream</code> cannot pause for a person or go on after a
   restart. The experimental <code>start</code>, <code>resume</code> and <code>durableStep</code> can.</li>
@@ -2731,15 +2942,15 @@
   but does not see an effect of your own code.</li>
 <li>Only <code>limitTotal</code> and <code>budgetMiddleware</code> with a <code>key</code> count over
   several turns or a day; the second can be exceeded.</li>
-<li>Kait runs no background job: expired and abandoned turns stay in the
-  store at least until you call <code>finishExpiredTurns</code>.</li>
-<li>A turn started without an owner can be resumed by anyone who can
+<li>Kait runs no background job: call <code>finishExpiredTurns</code> to end expired
+  turns, <code>recoverTurns</code> to resume those whose process stopped.</li>
+<li>A turn started with <code>owner = null</code> can be resumed by anyone who can
   call <code>resume</code> with its run id.</li>
-<li>Paused turns, their arguments and step results are stored as plain
-  JSON; Kait encrypts none of it.</li>
+<li>Paused turns, their arguments and step results are plain JSON in
+  the JDBC stores without a codec.</li>
 <li><code>RunRegistry</code> and <code>kaitRuns</code> know only the runs of their own process.</li>
 <li>Kait has no embeddings and no vector store. Agents work together
-  only as child agents: one at a time, or several through the
+  only as child agents: one at a time, or several with the
   experimental <code>readChildren</code>, which only reads.</li>
 </ul>
 <!-- first-screen:end -->
@@ -2752,7 +2963,8 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
 <ul>
 <li>Retrieval is the experimental <code>kait-rag</code>: read tools
   with a scope for each caller, over an index of your own or a small
-  in-memory one that matches words (<a href="../guide/retrieval/">guide</a>). The
+  in-memory one that finds the passages with any word of the query
+  (<a href="../guide/retrieval/">guide</a>). The
   exact search takes literal text, not regular expressions. An index
   that ranks approximately can miss a passage without an error: a
   ranked search over a page marked <code>mayBeIncomplete</code> then says so when it
@@ -2762,11 +2974,11 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   <code>withBudget</code>. The modules around it are experimental:
-  <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md"><code>kait-rag-langchain4j</code></a> searches a
+  <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md"><code>kait-rag-langchain4j</code></a> searches a
   LangChain4j embedding store that you bring,
-  <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF
+  <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF
   page by page, without text recognition for scans, and
-  <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> reads workbooks
+  <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> reads workbooks
   and CSV files.</li>
 <li>There is no multi-agent coordination beyond a model calling one
   <a href="../guide/delegation/">child agent</a> at a time and the experimental
@@ -2804,10 +3016,11 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   above the conversations active at once. <code>InMemoryConversationStore</code>
   evicts and numbers versions the same way, so a writer holding a
   version of an evicted conversation conflicts when it is created
-  again (<code>ConversationStoreContract</code>, <code>CheckpointerContractTest</code>).</li>
+  again (<code>InMemoryConversationStoreContractTest</code>,
+  <code>CheckpointerContractTest</code>).</li>
 <li><code>JdbcConversationStore</code> keeps each conversation id's last version in
-  its high-water table, also after the conversation's row is deleted
-  with SQL, with no expiry, so conversation ids stay in the database;
+  its high-water table, also after <code>deleteConversation</code> or SQL deleted
+  the conversation's row, with no expiry, so conversation ids stay in the database;
   use opaque ids when they say something about a person. Tables of
   schema version 1 move with <code>migrateSchema()</code> only with every writer
   stopped, and versions loaded from them before the move can match
@@ -2843,18 +3056,32 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   <code>budgetMiddleware</code> sees only the saturated <code>AgentState.usage</code>
   (<code>BudgetPastIntRangeTest</code>, <code>UsageSaturationTest</code>).</p>
 </li>
+<li>Files with a message (experimental, <a href="../guide/files/">guide</a>): a
+  message takes files, not addresses, so there is no part for a URL;
+  fetch the file and pass its bytes. The files of a message do not go
+  to a child agent, to <code>readChildren</code> or to the plans of
+  <code>kait-strategies</code>, which take text. The Ktor helpers have no route
+  that takes an upload: read it in your own route and pass
+  <code>InputFile.of(...)</code>. <code>openAi(...)</code> holds the files of a request in
+  memory as base64, those of earlier messages included. The files are
+  read and saved before the run starts, so the agent's <code>timeout</code> does
+  not cover that part (read in the code, no test). Text inside a
+  picture, a PDF or a recording is not checked by
+  <code>inputGuardrailMiddleware</code>. Whether a model reads a file well was not
+  measured, and no test sends one to a real model.</li>
 </ul>
 <h2 id="runs-and-durability">Runs and durability<a class="headerlink" href="#runs-and-durability" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Durable runs are experimental and limited to a run scope you write:
   <code>durableStep</code> and <code>callAfterApproval</code> on <code>runScope(executionStore,
-  runId, context)</code>, and the turns of the experimental <code>start</code> and
-  <code>resume</code>. <code>invoke</code> and <code>stream</code> do not pause for approval or resume
-  after a restart.</li>
+  runId, context)</code>, <code>recordedWrite</code> and <code>runScope</code> on a store without an
+  agent, and the turns of the experimental <code>start</code> and <code>resume</code>.
+  <code>invoke</code> and <code>stream</code> do not pause for approval or resume after a
+  restart.</li>
 <li>A durable step is bound to the <code>boundTo</code> its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
-  This alpha has no migration from an earlier one: its step
-  records carry no binding and are refused, and JDBC execution tables
+  Step records that 0.1.0-alpha.1 wrote carry no binding and are
+  refused, with no migration, and JDBC execution tables
   of schema version 1 or 2 are refused at <code>createSchema()</code> with
   KAIT-E217. Tables of version 3 to 6 are refused there too until
   <code>migrateSchema()</code> moves them
@@ -2876,6 +3103,74 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
 </ul>
 <h3 id="unknown-outcomes-and-owners">Unknown outcomes and owners<a class="headerlink" href="#unknown-outcomes-and-owners" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>recordedWrite</code> stays <code>Unknown</code> when its <code>find</code> knows nothing, because
+  the request can still be on its way; a later <code>find</code> or a person
+  settles it. A run holds one such write. After a <code>ToolException</code> the
+  next call writes under a new idempotency key.</li>
+<li>What a <code>find</code> of <code>recordedWrite</code> answered, that it knows nothing or
+  that it failed, is in the outcome of that call and in its WARN line,
+  and no store keeps it. <code>openWrites()</code> says <code>NoCheck</code> of such a write,
+  and after a restart only the log still has the answer; the next call
+  with a <code>find</code> asks again.</li>
+<li><code>transactionStep</code> and <code>transactionStepIn</code> are functions of
+  <code>JdbcExecutionStore</code> alone, and the application's rows and the store's
+  tables have to be in one database. A call to another system in the
+  block is not seen, and a rollback does not take it back. In the block
+  of a <code>readStep</code> they are not refused, as other writes are (KAIT-E146).
+  A connection to another database that has tables of the same names is
+  recognized only by a store object whose <code>createSchema()</code> ran, and never
+  for a SQLite database in memory.</li>
+<li><code>verifyEffects</code> (experimental) reads no record of the service: it
+  compares what callers are told and counts the calls that the test
+  wrapped in <code>actBlocking</code> or <code>act</code>. A write that is not wrapped is not
+  seen. It plays no call that never arrives or takes effect late, and no
+  caller who has an answer and asks again. After a stop alone, another
+  true answer than the first one is a finding until <code>sameAnswer</code> of the
+  scenario accepts it, and what that accepts is not checked further.</li>
+<li><code>stopping</code> of <code>verifyEffects</code> and <code>verifyWrites</code> (experimental) stops
+  a service at its commits, one caller after the other, and breaks the
+  connection at each. It plays no commit that the database refuses, no
+  statement before a commit that fails, no database that stays away, no
+  two callers at once, and no stop within a batch in auto-commit mode,
+  and it does not end the JVM: static fields outlive the stop, and
+  <code>finally</code> and <code>catch</code> blocks still run, without the database. An answer
+  that truly says "I do not know" after a commit that failed is a finding
+  until <code>sameAnswer</code> accepts it. It sees JDBC alone, through the data source
+  that the test wrapped or <code>StoppingDriver</code>. What a commit did is read
+  from the text of its statements: a <code>SELECT</code> that calls a function which
+  writes is shown as one that only reads.</li>
+<li><code>verifyEffects</code> and <code>verifyWrites</code> (experimental) compare what the
+  commits did in two runs without a fault: verb, table and number of
+  rows. A service that only adds rows does the same in both, also when it
+  met the rows of the run before: then only the two answers in the pass
+  show it. The rows that a history with a stop left behind are not
+  checked. An honest service is refused when only the time decides how
+  many rows a change touches, or when two commits at the same moment swap
+  their order.</li>
+<li><code>StoppingDriver</code> (experimental) opens no XA connections, and two
+  searches at the same time in one JVM are refused with it.</li>
+<li>When a process of <code>verifyEffects</code> stops on another thread than the one
+  of the call, the search interrupts the call after a second. A client
+  that no interrupt reaches, such as one that reads from a plain socket,
+  waits until its own time limit; the report says how long.</li>
+<li><code>verifyEffects</code> looks behind the proxies of ArC, Weld and Spring to see
+  whether a process got a new object. Of another proxy it cannot tell, and
+  the first line of a pass says so.</li>
+<li>From Java, <code>RecordedWrites</code> and <code>TransactionSteps</code> block their thread
+  and offer no <code>CompletableFuture</code>. The answers of <code>RecordedWrites</code> are
+  strings, and it offers no retry of a step. Of the suspending functions
+  of the JDBC stores <code>createSchema()</code>, <code>migrateSchema()</code>,
+  <code>deleteFinishedRuns</code> and <code>deleteConversation</code> have a blocking form,
+  such as <code>createSchemaBlocking()</code>. The others have none. <code>StoredRuns</code>
+  lists and settles unknown writes and reads runs, and it records an
+  answer as a string: settling a durable step of Kotlin code that returns
+  another type takes a few lines of Kotlin. An error of the database is
+  not declared by its calls, so Java catches it as <code>Exception</code>.</li>
+<li>A <code>TransactionSteps.step</code> or <code>transactionStepIn</code> under the run id of a
+  scope that is open around it is <code>NotDone</code>. Called on a thread your own
+  code started inside the scope, or on another store object over the
+  same database, it is <code>Unknown</code> with <code>StillRunning</code> until the scope
+  ends. Nothing ran in either case.</li>
 <li>Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
@@ -2899,7 +3194,9 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   bound longer than your longest step, and keep the idempotency key
   on any retry (<a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>,
   <code>SqliteLiveOwnerReconcileTest</code>, <code>PostgresLiveOwnerReconcileTest</code>).</li>
-<li>Inside a run lease the store refuses only writers that do not hold it.
+<li>Inside a run lease the store refuses every change of a writer that
+  does not hold it. It also refuses one change of a later lease: to
+  record a write as failed before that write's own lease ended.
   A coroutine of the same lease can reconcile a step whose block or
   handler still runs. Its record stands, and the step's own end is then
   refused with KAIT-E126, so the step can say <code>Failed</code> for an effect that
@@ -2936,11 +3233,10 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   end, the call fails and is <code>Unknown</code> for everyone. The step stays
   started, and later calls of that step fail with KAIT-E126 until it is
   reconciled.</li>
-<li>A call after approval stores the start of its step and then, when it
-  changed, the run's status. If the store took the start and refuses the
-  status (KAIT-E126, such as <code>StaleVersion</code>), the call is <code>Unknown</code> for
-  everyone, though its handler did not run: the step stays started, and
-  later calls of that step fail with KAIT-E126 until it is reconciled
+<li>A call after approval saves the run's status, when it changed, and
+  then the start of its step. If the store refuses the status (KAIT-E126,
+  such as <code>StaleVersion</code>), the call does not start: no step is recorded,
+  its handler does not run and nobody is told of an end
   (<code>SettlementProductTest</code>).</li>
 <li>A call with a step of its own, a write of a turn or any call after
   approval, has its end stored in that step first and copied to the
@@ -2954,10 +3250,10 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   a turn of <code>start</code> and <code>resume</code>, carries an owner and a lease end
   (<code>owner</code>, <code>leaseUntil</code>) in its intent. Four things follow. First,
   the lease is enforced by Kait's runtime through the store's time
-  (<code>ExecutionStore.now()</code>), not by the store: the store never reads
-  it, so a custom runtime or your own code that writes the store
-  directly (a reconciler calling <code>completeStep</code> or <code>failStep</code>) is
-  outside it and must wait for <code>leaseUntil</code> itself. Second, the owner
+  (<code>ExecutionStore.now()</code>). A store with run leases reads it for one
+  thing: in a leased run it refuses <code>failStep</code> from a later lease until
+  <code>leaseUntil</code>. For any other run a custom runtime or your own code that
+  records a failure directly must wait for <code>leaseUntil</code> itself. Second, the owner
   runs the handler under a deadline at the lease end, read on the
   store's time when the call starts: a handler still running then,
   retries included, is cancelled, and the call's outcome is unknown
@@ -2986,6 +3282,37 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   unknown outcome at once, as before (<code>ApprovalLeaseTest</code>,
   <code>SqliteApprovalResumeTest</code>, <code>PostgresApprovalResumeTest</code>).</li>
 </ul>
+<h3 id="turns-whose-process-stopped">Turns whose process stopped<a class="headerlink" href="#turns-whose-process-stopped" title="Permanent link">&para;</a></h3>
+<p><code>recoverTurns</code> (experimental) resumes them on a store with run leases,
+when you call it
+(<a href="../durable-steps/#recovering-turns">Recovering turns</a>).</p>
+<ul>
+<li>A turn that Kait 0.3 or earlier started has no run lease, unless its
+  agent had child agents, so nothing tells whether it still runs, and
+  <code>recoverTurns</code> refuses it (KAIT-E221).
+  Continue it with <code>resume</code> once the process that ran it is gone.</li>
+<li><code>recoverTurns</code> tells agents apart by the configuration that
+  <code>manifest()</code> returns, which does not hold the instructions. Two agents
+  that differ only in their instructions are one to it, so give each a
+  store of its own.</li>
+<li>A turn that cannot renew its run lease for 29 seconds is cancelled and
+  its caller gets KAIT-E126 <code>StaleVersion</code>, also when the turn only
+  waited for a connection of a pool that is too small. Size the pool for
+  one renewal every 10 seconds for each turn at work
+  (<a href="../stores/#run-leases">Run leases</a>).</li>
+<li>A process that stalls for more than 30 seconds and then goes on has
+  lost its turns. When another one resumed such a turn meanwhile, the
+  model can have been asked twice and a read can have run twice; the
+  first caller's answer is dropped
+  (<a href="../recipes/finish-stopped-runs/#when-the-instance-was-not-gone">When the instance was not gone</a>).</li>
+<li>A store of yours written as <code>ExecutionStore by inner</code> has no run
+  leases, whatever <code>inner</code> can do. Building an agent on it does not
+  fail; it logs a WARN when the agent has a write tool.
+  New turns then run without a lease: a second <code>resume</code> of a turn at work
+  is not refused before it asks the model, and <code>recoverTurns</code> fails with
+  KAIT-E220. Forward <code>RunLeases</code> too
+  (<a href="../stores/#wrapping-a-store">Wrapping a store</a>).</li>
+</ul>
 <h3 id="paused-turns-and-approvals">Paused turns and approvals<a class="headerlink" href="#paused-turns-and-approvals" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The experimental <code>Tool.admit</code> route runs a tool's own allow check
@@ -2999,6 +3326,17 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   tool declared without <code>requireApproval</code> is still admitted at once,
   so code holding such a <code>Tool</code> can run a write that
   <code>callAfterApproval</code> would have held (<code>TurnApprovalTest</code>).</li>
+<li><code>idempotencyKeys</code> of <code>kaitTurns</code> (experimental) never starts a second
+  turn for a request sent again with its key, but the first answer can be
+  missing: when the process stops, or the store fails, between the end of
+  the turn and the save of its answer, and when <code>agent.resume</code> or
+  <code>recoverTurns</code> finished the turn outside the routes. The same request
+  then gets 409 <code>run_finished</code>. After a process stopped at the turn, an
+  equal request gets 409 <code>turn_running</code> first, for up to 30 seconds,
+  until the lease of that process ends; a turn that had not ended then
+  goes on. A key is new again once the finished runs
+  are deleted. Its records are finished runs, so <code>listRuns</code> returns them
+  too. <code>kaitAgent</code> and <code>kaitStructuredOutput</code> do not read the header.</li>
 <li>A turn that pauses for a person (experimental <code>start</code>, <code>resume</code>,
   <code>streamTurn</code>; see <a href="../approval-in-the-loop/">approval in the loop</a>)
   runs a step's tool calls sequentially, never in parallel, and when
@@ -3016,10 +3354,13 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
   <code>editable</code>, and only within the call's principal, tenant and domain
-  version. Expired and abandoned turns stay in the execution store
-  until the application calls <code>finishExpiredTurns</code>: Kait runs no
-  background thread, and the sweep leaves a turn being resumed and
-  one with an unknown outcome. A turn is marked
+  version. Expired turns, which wait for a person and whose approvals
+  all expired, stay in the execution store until the application calls
+  <code>finishExpiredTurns</code>: Kait runs no background job, and the sweep
+  leaves a turn being resumed and one with an unknown outcome. It leaves
+  a turn whose process stopped at work too: <code>recoverTurns</code> resumes that
+  one, and <code>finishRun</code> ends it (<a href="#turns-whose-process-stopped">below</a>).
+  A turn is marked
   finished in the execution store after its conversation is saved and
   its <code>afterAgent</code> hooks returned. When that last write fails, the call
   throws. Without a conversation, a later <code>resume</code> asks the model for
@@ -3032,7 +3373,9 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   checkpointer that does not check versions holds other messages. <code>beforeAgent</code> runs when the turn starts and
   <code>afterAgent</code> when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
-  across a pause (<code>TurnHooksTest</code>). A turn keeps its step count,
+  across a pause (<code>TurnHooksTest</code>). A turn that stopped can run both
+  hooks again on its resume (<a href="../approval-in-the-loop/#hooks">hooks</a>). A
+  turn keeps its step count,
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other <code>KaitRun.counter(name)</code>
   counters start from zero on a resume (<code>TurnLimitsTest</code>).</li>
@@ -3061,6 +3404,13 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   <a href="../stores/#totals-of-limits">correct the total</a>. In
   <code>InMemoryExecutionStore</code> the totals live as long as the store
   (<code>StoredLimitTest</code>, <code>TwoVersionTest</code>).</li>
+<li>What a model tells the user after a refusal is the model's own. Told
+  that a call went over a limit, it may name a period that the limit
+  does not have, since Kait's text has none: say the period in the
+  <code>because</code> of <code>limitTotal</code>. Told that a child agent's task has no known
+  outcome, it may say that the task was done; with
+  <code>throwOnToolError = true</code> the turn throws KAIT-E123 and your
+  application words the answer.</li>
 <li>A token limit over every run (<code>budgetMiddleware(maxTokens, key)</code>,
   experimental) holds nothing: requests at the same time can pass
   together, and the tokens of a request during which the process stopped
@@ -3078,9 +3428,9 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   them all, so the <code>resume</code> throws KAIT-E124 though the save had landed.
   Another turn that saved identical messages with identical tool call
   ids over the same version cannot be told apart from this one.</li>
-<li>A turn started without an owner has no owner check: anyone who can
-  call <code>resume</code> with its run id continues it and has the results it
-  recorded read to the model. <code>start</code> asks for an owner only of an agent
+<li>A turn started without an owner (<code>owner = null</code>) has no owner check:
+  anyone who can call <code>resume</code> with its run id continues it and has the
+  results it recorded read to the model. <code>start</code> asks for an owner only of an agent
   with a tool declared with <code>requireApproval</code> or a child agent
   (KAIT-E222); pass one for every turn whose run id a user can name.</li>
 <li><code>resume</code> compares the principal, tenant and domain version of the
@@ -3089,11 +3439,19 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   (<code>TurnRecordedWriteTest</code>).</li>
 <li>A paused turn's run state holds its history, the step's calls and
   their arguments in plain JSON, and its step records hold result and
-  denial texts; Kait encrypts none of it. The state is dropped when
+  denial texts; Kait encrypts none of it unless you give the JDBC
+  stores a codec, and ids and idempotency keys stay readable then too
+  (<a href="../guide/encrypt-stored-text/">Encrypt stored text</a>). With a codec or
+  without, a note, a cut output or a file that 0.3 stored and that itself
+  looks encoded, as <code>kait-codec:x:eA==</code> does, is refused with KAIT-E259,
+  and a run with such a note cannot be loaded until
+  <a href="../guide/encrypt-stored-text/#content-that-looks-encoded">you mark the row as plain</a>
+  (<code>StoredContentTest</code>). The state is dropped when
   the turn completes or fails for good, but a turn that is never
   resumed keeps it until the application deletes it, and the approval
-  and step records always stay (<code>TurnDataTest</code>). Content parts of your
-  own types come back as <code>UnknownContentPart</code> after a pause.</li>
+  and step records always stay (<code>TurnDataTest</code>, <code>TurnApprovalTest</code>,
+  <code>UnsettledTurnTest</code>). Content parts of your own types come back as
+  <code>UnknownContentPart</code> after a pause.</li>
 <li>A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names
@@ -3120,12 +3478,10 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   The two differ only for a store given a <code>clock</code>, by the difference
   between that clock and the database's.</li>
 <li>An approval's expiry is last checked immediately before its call's
-  step is started, and the start is a second store call that does not
-  check it again. An approval that expires between the two, while the
-  approver rule is asked and the store takes the start, still lets its
-  call run. Closing this window is planned. Until then, keep an approver
-  rule fast, and where the instant matters have the system the write
-  calls check it too.</li>
+  step is started, after the approver rule was asked, and the start is a
+  second store call that does not check it again. An approval that
+  expires while the store takes the start still lets its call run. Where
+  the instant matters, have the system the write calls check it too.</li>
 <li>The arguments of an approval and the <code>boundTo</code> of a durable step are
   compared by a hash of their UTF-8 text. Half of a surrogate pair, which
   is not valid Unicode, becomes <code>?</code> there, so two values that differ only
@@ -3146,12 +3502,34 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   only the step's KAIT-E123 names the key, so a crash before you
   store it loses it. Give such writes a key function
   (<code>DurableStepNestedWriteTest</code>).</li>
-<li>A write tool can run more than once: when the model calls it again
-  after an unknown outcome, under a transient retry policy, when a
-  client retries a failed turn, in two concurrent turns, and in the
-  run-scope cases above. Kait passes an idempotency key and does not
-  drop repeats itself. See
+<li>A write tool can run more than once: in <code>invoke</code> and <code>stream</code> when
+  the model calls it again after an unknown outcome, in the same turn or
+  in a later one when the user asks again, under a transient retry
+  policy, when a client retries a failed turn, in two concurrent turns,
+  and in the run-scope cases above. The key is the same only from a key
+  function; under <code>WriteRepeat.NewWrite</code>, and for an imported MCP write
+  without <code>idempotencyKeys</code>, it is new.
+  Kait passes an idempotency key and does not drop repeats itself. See
   <a href="../production/#when-a-write-can-run-twice">When a write can run twice</a>.</li>
+<li>A turn of <code>start</code>, <code>resume</code> or <code>streamTurn</code> does not send a write
+  again while an earlier request for it is unsettled. It finds that
+  request by the same tool and arguments at an earlier model step of the
+  same run, or by the same tool and the same key of the tool's own key
+  function, at an earlier model step or in another run that is not
+  finished. It does not find: a write without such a key when it comes
+  with other arguments or in another run, two calls for the same thing
+  in one reply, two turns that start the write at the same moment, a run
+  finished with <code>evenWithStartedSteps</code>, and a write of another run when
+  its key has a NUL character or the store does not find runs by a key
+  (KAIT-E245) (<code>RepeatAfterUnknownTest</code>).</li>
+<li>Two users whose writes have the same key hold each other up while one
+  of them is unsettled. Put the tenant in the key.</li>
+<li>After <code>reconcileCompleted</code> a later call for the same thing is sent
+  again. A resumed turn reads the recorded answer, and a new call does
+  not. <code>recordedWrite</code> in the handler gives the recorded answer to every
+  later call (<code>RepeatAfterUnknownTest</code>).</li>
+<li>A person who is asked to approve a write is not told that an earlier
+  request for it is unsettled, and an approved write is sent.</li>
 <li>A write tool with a <code>Transient</code> retry policy whose handler runs
   another agent, and then fails, is tried again although a write in there
   completed, when that write's key came from its own key function. The
@@ -3172,11 +3550,11 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   from 0 again, so a client keeps its list of seen ids for each stream
   (<a href="../events/#de-duplicating-and-resuming">events</a>).</li>
 <li><code>decodeAgentEvent</code> reads an <code>outcome</code> name it does not know as
-  <code>Failed</code> when the event's <code>isError</code> is true and as <code>Completed</code>
-  otherwise, so a reader older than the writer could show an outcome
-  added later as a success. None has been added since 0.1.0-alpha.1.
-  Upgrade readers before writers, or read the envelope's <code>outcome</code>
-  yourself.</li>
+  <code>Unknown</code>, so a reader older than the writer cannot tell which outcome
+  added later it was. Kait 0.3 and earlier read such a name as <code>Failed</code>
+  when the event's <code>isError</code> is true and as <code>Completed</code> otherwise. None
+  has been added since 0.1.0-alpha.1. Upgrade readers before writers, or
+  read the envelope's <code>outcome</code> yourself.</li>
 <li>A registry keeps the last <code>maxEventsPerRun</code> events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
@@ -3225,10 +3603,13 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   meanwhile does not stop that write. Ask again in the middleware after
   the wait, or in the tool.</li>
 <li>A tool, hook or middleware that calls its own agent with the
-  <code>conversationId</code> of the run it is in waits for that run to end, while
-  the run waits for it. Nothing reports this at once: a time limit ends
-  it, such as the agent's <code>timeout</code> with KAIT-E103, and without any limit
-  it never ends. Use another conversation id, or none.</li>
+  <code>conversationId</code> of the run it is in is refused with KAIT-E149. Kait
+  knows such a call by its coroutine. One made outside the run's
+  coroutines, as with <code>runBlocking</code> inside a handler, still waits for
+  that run to end, while the run waits for it. Nothing reports this at
+  once: a time limit ends it, such as the agent's <code>timeout</code> with
+  KAIT-E103, and without any limit it never ends. Use another
+  conversation id, or none.</li>
 <li>A started write that is cancelled is reported as an unknown outcome,
   never as <code>Cancelled</code> (<code>ParallelToolEffectsTest</code>). Only a write with a
   step of its own, in a turn or through <code>callAfterApproval</code>, keeps its
@@ -3248,6 +3629,14 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   having been called. When a middleware outside answers while the rest
   of the call still runs, the record's <code>duration</code> runs until the
   listener is told (<code>ListenerCutOffToolTest</code>).</li>
+<li>The metrics of <code>kait-otel</code> have gaps. A run that pauses for approval
+  records none of the <code>gen_ai.invoke_agent</code> metrics, and neither does
+  its resumed part; the model and tool calls of both are recorded. A
+  model call that a middleware makes with <code>KaitRun.callModel</code> is not
+  recorded, nor its tokens, and neither is one that the cancellation of
+  its run cut off (<code>OpenTelemetryMetricsTest</code>).
+  Under <code>GenAiMetricNames.V1_41</code> nothing is recorded of a run, and a
+  tool call has neither its tool's name nor its outcome.</li>
 <li>When recording the start of a write, or of any call after approval,
   fails in a way that may have stored it, the call ends <code>Unknown</code> though
   its handler did not run, and a listener is told <code>Unknown</code> too, for a
@@ -3267,29 +3656,33 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   reconciles of this run counts as such a record for the first of them.</li>
 <li>That resume finds the step of a result by counting the model's answers
   back from the last one. After a hook removed or added an answer in the
-  middle of the history, an earlier result can keep its old text, unless
-  that text names the key the write was recorded under. It can also read
-  the end of the same call made in a neighbouring step.</li>
+  middle of the history, an earlier result can keep its old text. It can
+  also read the end of the same call made in a neighbouring step.</li>
 <li>When two calls of one reply share an id, as from a server that sends
-  none, that resume finds a write you reconciled only by the key in the
-  text the model read. A result whose text names no key of the step,
-  because the tool threw <code>UnknownToolOutcomeException</code> with a key of its
-  own or a hook replaced the text, stays as the model was told.</li>
+  none, that resume tells their results apart by their order. After a
+  hook removed or added one of them, a write you reconciled can stay as
+  the model was told.</li>
 <li>An imported MCP write that the server answers with <code>isError</code> is
   reported <code>Failed</code>, on the server's word, so the model may call it
-  again under a new key. It is <code>Unknown</code> when the call throws (a lost
+  again under a new key, unless <code>unknownOnError</code> of <code>mcpTools</code> names the
+  tool. With <code>idempotencyKeys</code> of <code>mcpTools</code> it goes out under the same
+  key. It is <code>Unknown</code> when the call throws (a lost
   connection, say; <code>McpImportEdgeTest</code>), or when the result's <code>_meta</code>
   has <code>dev.ryvn.kait/outcome</code> = <code>unknown</code>, which a tool exported with
   <code>Server.kaitTools</code> sends for a write that may have taken effect. That
   mark is a convention of Kait. MCP does not define <code>isError</code> as
   "nothing happened", and a server that uses the MCP Kotlin SDK directly
   sends it for nearly every exception of its tool, one after the effect
-  included. So ask the other system before you repeat a write that
-  another server answered with <code>isError</code>.</li>
+  included. So name the writes of such a server in <code>unknownOnError</code>, or
+  ask the other system before you repeat a write that it answered with
+  <code>isError</code>.</li>
 <li>The result of <code>invoke</code> does not say whether a write ran, and neither
   does the exception it throws. Before you repeat a failed <code>invoke</code>, ask
   a <code>WriteCallRecorder</code> in the coroutine context
   (<a href="../guide/tools/#before-you-repeat-a-failed-run">before you repeat a failed run</a>).</li>
+<li>Over HTTP, a client built without <code>kaitMcpTimeouts</code> can end an MCP
+  call before <code>callTimeout</code> (CIO: 15 s). Tested on CIO only; stdio limits
+  are untested.</li>
 <li>An imported MCP tool gives the model text only. An image, audio or
   resource block of a result is left out, and the text says so with one
   line for each kind, such as <code>[image/png content not shown]</code>; the
@@ -3302,7 +3695,8 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   reply, so its tool calls do not run. An experimental run scope's tool port knows a truncated call by its id at
   that model step; a call a strategy builds from a truncated reply's
   arguments, or passes to the experimental <code>callAfterApproval</code>, runs
-  (<code>TruncatedToolCallTest</code>).</li>
+  (<code>TruncatedToolCallTest</code>, <code>MalformedAndTruncatedOutputTest</code>,
+  <code>StructuredRepairTest</code>).</li>
 <li>A model call that a tool or middleware makes with the experimental
   <code>KaitRun.callModel</code> skips every <code>wrapModelCall</code> middleware, so the
   guardrails, listeners and <code>budgetMiddleware</code>'s pre-call check never
@@ -3382,7 +3776,8 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   that fails the run, with the timeout as its cause. When the run's own
   <code>timeout</code> has expired as well by then, the caller gets KAIT-E103. A
   caller's <code>withTimeout</code> around <code>invoke</code> or <code>stream</code> ends the run <code>Cancelled</code>
-  for afterAgent (<code>DeadlineOwnershipTest</code>, <code>CallbackTimeoutTest</code>).</li>
+  for afterAgent (<code>DeadlineOwnershipTest</code>, <code>CallbackTimeoutTest</code>,
+  <code>WhoCancelledTest</code>).</li>
 <li>The summary <code>summarizationMiddleware</code> writes is a <code>Message.User</code>, and
   nothing in it says which part came from the user. Text of a tool result
   that the summary repeats reaches the model with the user's role, in that
@@ -3398,6 +3793,27 @@ known limitations in <code>CHANGELOG.md</code>, or from <a href="../stores/">Con
   from how many tools on a search helps, is not measured. The default
   matcher compares words and knows no synonyms
   (<a href="../guide/tool-search/">Many tools</a>).</li>
+<li><code>kait-tools-files</code> has no tool that deletes, moves or renames a file.</li>
+<li>One <code>file_edit</code> call makes one change in one file; there is no edit of several places or files that takes effect as a whole.</li>
+<li><code>file_edit</code> and <code>file_write</code> take no hash or version of the file as the model read it: a file changed since then is edited
+  when the old text is still there once.</li>
+<li><code>fileTools</code> has no list of names that are never written, such as <code>.git</code>, <code>.env</code> or key files; your <code>allowWrite</code> decides.</li>
+<li><code>fileTools</code> keeps no log of its changes beside the run record.</li>
+<li>The files that <code>codeTools</code> hands to a program and gets back are not joined to the folder of <code>fileTools</code>.</li>
+<li><code>fileTools</code> takes no approval: <code>allowWrite</code> may ask a person itself, but a turn does not pause for a file write.</li>
+<li><code>file_read</code> shows a line up to <code>maxLineCharacters</code>, and no tool returns the whole of a longer one. The answer says so, and
+  that <code>file_search</code> shows the part of the line around the first match of its pattern.</li>
+<li><code>fileTools</code> checks the links on a path before it opens the file. Another program that puts a link there in between can
+  lead the call out of the folder.</li>
+<li>Two processes that write one file at the same moment through <code>fileTools</code>, or <code>fileTools</code> and another program, can lose
+  one of the changes. Within one process the calls wait for each other.</li>
+<li>An edit asked again is recognised by the text in the file. When something else changed those lines in between, it may be
+  made again.</li>
+<li>A list, a read and a search end at their timeout. A write waits for a disk that does not answer.</li>
+<li>A regular expression that reads no text, such as a deep repeat of an empty group, ends the call at the timeout but can use
+  a processor for longer.</li>
+<li>A file that <code>fileTools</code> replaced keeps its permissions, not its owner, its hard links or its extended attributes.</li>
+<li>A write is not known to survive a loss of power.</li>
 </ul>
 <h2 id="openai-compatible-endpoints">OpenAI-compatible endpoints<a class="headerlink" href="#openai-compatible-endpoints" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3457,22 +3873,33 @@ uses the tables stopped
   The record's private alias table holds the run id, step ids and
   approval ids, so delete the run's rows in the three
   <code>&lt;prefix&gt;run_record_*</code> tables too when an id says something about a
-  person. Conversations have no such function: delete their rows with
-  SQL.</li>
+  person.</li>
+<li>Delete a conversation with <code>JdbcConversationStore.deleteConversation</code>.
+  Its messages go; its id stays in the high-water table with the number
+  of its last version. The messages a turn keeps in the execution store
+  stay until <code>deleteFinishedRuns</code> deletes its run
+  (<a href="../guide/memory/#deleting-a-conversation">Deleting a conversation</a>).</li>
 <li><code>JdbcExecutionStore</code> numbers a run created again under a deleted
   run's id from 1 again, so a writer still holding a version of the
-  deleted run can match the new one; delete runs only when no process
-  holds them (<code>JdbcExecutionStoreContract</code>).</li>
+  deleted run can match the new one when that is not leased
+  (<code>JdbcExecutionStoreContract</code>). A change of a leased run, as every new
+  turn on this store is, also needs its live lease, and a leased run
+  whose row was deleted with SQL while its lease row stayed is never
+  created again (<code>SqliteRunLeasesTest</code>, <code>PostgresRunLeasesTest</code>). Delete
+  runs only when no process holds them.</li>
+<li><code>InMemoryExecutionStore</code> keeps the id of every leased run, so of every
+  new turn, for as long as the store lives, also after the finished run
+  was evicted. That id is never used again: a new turn under it gets
+  KAIT-E126 <code>RunFinished</code> (<code>RecoverTurnsTest</code>).</li>
 <li>A run record is full at 100,000 events. A change that would record one
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
   run id (<a href="../stores/#run-records">stores</a>).</li>
-<li><code>runRecord</code> of a <code>JdbcExecutionStore</code> notices a missing event only when
-  a later one is there. When the last rows of a run are gone from
+<li><code>runRecord</code> of a <code>JdbcExecutionStore</code> refuses a record with a missing
+  event with KAIT-E228, also when the last rows of a run are gone from
   <code>&lt;prefix&gt;run_record_events</code>, deleted with SQL or lost in a partial
-  restore, it returns the shorter record without an error. In a whole
-  record <code>through</code> is one less than the run's <code>next_seq</code> in
-  <code>&lt;prefix&gt;run_record_heads</code>.</li>
+  restore. The turn of that run still goes on, and its record stays
+  refused (<code>NewestReleaseOperationsTest</code>).</li>
 <li><code>offered</code> in a run record has the tools of the first request of a model
   call that got to the provider. When a <code>wrapModelCall</code> middleware asks
   again with other tools, the record does not show those.</li>
@@ -3576,7 +4003,7 @@ uses the tables stopped
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

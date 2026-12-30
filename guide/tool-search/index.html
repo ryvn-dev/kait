@@ -20,7 +20,7 @@
         <link rel="prev" href="../tools/">
       
       
-        <link rel="next" href="../files/">
+        <link rel="next" href="../old-tool-results/">
       
       
         
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -909,6 +909,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -971,6 +998,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1296,6 +1350,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1440,6 +1521,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1502,6 +1637,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1813,6 +1975,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2673,7 +2862,16 @@
 over MCP, that is a long list to pay for and to choose from. Tool search (experimental, in <code>kait-middleware</code>) keeps a
 group of tools out of the list until the model finds them with one search tool:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/toolsearch/ToolSearchGuideTest.kt#order-desk -->
-<div class="highlight"><pre><span></span><code><span class="kd">fun</span><span class="w"> </span><span class="nf">orderDesk</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">imported</span><span class="p">:</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="p">):</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Tool</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.toolSearchMiddleware</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">orderDesk</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">imported</span><span class="p">:</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="p">):</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="na">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">model</span>
 <span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">OrderId</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"get_order"</span><span class="p">,</span><span class="w"> </span><span class="s">"Reads one order"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">orders</span><span class="p">.</span><span class="na">read</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="na">id</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="c1">// always in the list</span>
 <span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">use</span><span class="p">(</span><span class="n">toolSearchMiddleware</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">addAll</span><span class="p">(</span><span class="n">imported</span><span class="p">)</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="c1">// found by search</span>
@@ -2748,7 +2946,7 @@ of a <code>model.started</code> event names those tools.</p>
 </tr>
 <tr>
 <td>Nothing matched</td>
-<td>A normal result: the search finished and no tool matched these words.</td>
+<td>A normal result: no tool matched these words, and to search once more with other words for the same thing before it tells the user that it cannot do it.</td>
 </tr>
 <tr>
 <td>The search failed</td>
@@ -2778,7 +2976,14 @@ query.</p>
 <p>To match by meaning, implement <code>ToolMatcher</code>. It gets the query and the tools of the block, and returns the ones that fit,
 best first:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/toolsearch/ToolSearchGuideTest.kt#by-meaning+use-by-meaning -->
-<div class="highlight"><pre><span></span><code><span class="cm">/** [likeness] asks your embedding model how close two texts are, from 0 to 1. */</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Tool</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.ToolMatcher</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.middleware.toolSearchMiddleware</span>
+
+<span class="cm">/** [likeness] asks your embedding model how close two texts are, from 0 to 1. */</span>
 <span class="kd">class</span><span class="w"> </span><span class="nc">ByMeaning</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">likeness</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="kt">Double</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">ToolMatcher</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">match</span><span class="p">(</span><span class="n">query</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="n">tools</span><span class="p">:</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span>
 <span class="w">        </span><span class="n">tools</span><span class="p">.</span><span class="na">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">tool</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">tool</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">likeness</span><span class="p">(</span><span class="n">query</span><span class="p">,</span><span class="w"> </span><span class="n">tool</span><span class="p">.</span><span class="na">description</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
@@ -2867,13 +3072,13 @@ for "there is no such tool". A tool that is not in the list you were given fails
         
         
           
-          <a href="../files/" class="md-footer__link md-footer__link--next" aria-label="Next: Files">
+          <a href="../old-tool-results/" class="md-footer__link md-footer__link--next" aria-label="Next: Old tool results">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Files
+                Old tool results
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2890,7 +3095,7 @@ for "there is no such tool". A tool that is not in the list you were given fails
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

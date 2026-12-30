@@ -1,11 +1,15 @@
 # Models
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Kait talks to a model through a provider. The OpenAI provider comes with `kait` and speaks to OpenAI and to any server
-that speaks the same protocol, such as Ollama. A local Ollama server, with no key:
+that speaks the same protocol, such as Ollama. Each snippet on this page shows the imports that the ones above it do not.
+A local Ollama server, with no key:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
@@ -27,6 +31,7 @@ this page compiles in the repository's build.
 | [Use the Responses API](#the-responses-api) | Opt in with `api = OpenAiApi.Responses`. |
 | [Take the model as an argument](#the-model-as-an-argument) | A test can then call the same function with a `FakeModel`. |
 | [Use another model after failures](#another-model-after-failures) | `wrapModelCall` sees a failure only after the agent's own retries. |
+| [Send a picture, PDF or sound](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message) | Pass `UserInput(text, files)`. `openAi(...)` sends images, PDF, wav and mp3, and refuses any other type. |
 | [Set a provider option](#reasoning-effort-and-other-provider-options) | A top-level `extraBody` field replaces the whole field Kait sets by default. |
 | [Know which replies are read](#what-the-provider-tolerates) | A deviation that is not listed is a `ProviderException`, or a documented limitation. |
 | [Know the bounds](#what-the-provider-bounds-and-says-about-itself) | A reply over 32 MiB or a stream event over 16 MiB is refused. |
@@ -41,7 +46,7 @@ servers. It speaks the OpenAI Responses API when you opt in with `api = OpenAiAp
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
 }
 ```
 
@@ -151,6 +156,13 @@ Each top-level `extraBody` field replaces the whole field Kait sets by default, 
 `reasoning` or `stream_options` (whose `include_usage` reports streamed usage to budgets). `model`, `stream` and
 `messages`/`input` are always Kait's. `tools` and the structured-output format are Kait's whenever the request has them.
 
+## Pictures, PDF and sound
+
+A message can carry files (experimental): pass a `UserInput` with an `InputFile` for each. `openAi(...)` sends PNG, JPEG,
+GIF and WebP images, PDF, WAV and MP3 inline in either API, in the form that API takes, and refuses any other type with
+[KAIT-E212](https://ryvn-dev.github.io/kait/errors/index.md#kait-e212) before anything is sent. Name a model that reads the kind you send.
+[Files](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message) has the example, the sizes, and what a later turn sends.
+
 ## What the provider tolerates
 
 Beyond the OpenAI shapes, the provider tolerates exactly these variations, each covered by a recorded-response test:
@@ -191,14 +203,16 @@ in `use { }`. It closes only a client Kait created.
 
 ## Check your endpoint
 
-`examples/live-test` runs invoke, streaming, tool calling, and structured output against a real endpoint. Run it from a
-clone of this repository:
+`examples/live-test` runs invoke, streaming, tool calling, structured output, a picture and a PDF against a real endpoint.
+Run it from a clone of this repository:
 
 ```bash
 OPENAI_API_KEY=... ./gradlew :examples:live-test:run
 ```
 
 It reads `KAIT_MODEL` (default `gpt-6-luna`), `KAIT_API` (`chat` by default, or `responses`), `OPENAI_BASE_URL`, and
-`HTTPS_PROXY` from the environment. The same probe runs against either API.
+`HTTPS_PROXY` from the environment. The same probe runs against either API. `KAIT_LIVE_STEPS=5,6` runs only the steps
+with those numbers: 1 to 4 are the calls without a file, 5 is the picture and 6 the PDF. The program ends with a non-zero
+exit code when the answer about a file does not have the expected word or its call fails.
 
 A failing call names its `KAIT-E` code. For what each means and what to do, see the [error reference](https://ryvn-dev.github.io/kait/errors/index.md).

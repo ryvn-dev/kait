@@ -17,7 +17,7 @@
       
       
       
-        <link rel="prev" href="../verify/">
+        <link rel="prev" href="../quarkus-spring-boot/">
       
       
         <link rel="next" href="../ktor/">
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -783,6 +783,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -845,6 +872,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1170,6 +1224,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1297,6 +1378,60 @@
     
   
   Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
 
     
   </span>
@@ -1535,6 +1670,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1846,6 +2008,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2737,11 +2926,24 @@
 <h1 id="search-the-models-moves">Search the model's moves<a class="headerlink" href="#search-the-models-moves" title="Permanent link">&para;</a></h1>
 <p><code>searchMoves</code> in <code>kait-test</code> tests your application without a model: Kait plays one. It reads the tools your application
 offers, makes calls from their schemas and from values you give, mixes in what happens outside, and looks for a sequence
-after which a rule of yours is broken. The rule is your reading of the policy, and the search cannot tell a gap from a
-policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for each
-order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build.</p>
+after which a rule of yours is broken. It answers one question: can some order of calls and events get past your rule?
+It does not answer what happens when the store fails, when the application stops at any change it stores, or when two
+requests come at once: for the first two use <a href="../verify/"><code>verifyWrites</code></a>, and use both on an agent that writes. Of the
+moves of a model <code>verifyWrites</code> plays one, the same write asked for <a href="../verify/#when-the-model-asks-twice">once more</a>;
+other calls and other orders are played here. The rule is your reading of the policy, and the search cannot tell a gap
+from a policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for
+each order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#test -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.CountingSystem</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.searchMoves</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.test.runTest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.Test</span>
+
+<span class="nd">@Test</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">`an order gets no more than 100 back without a person`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runTest</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">searchMoves</span><span class="p">(</span>
 <span class="w">        </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
@@ -2792,7 +2994,7 @@ order. It is experimental. Every Kotlin snippet on this page compiles in the rep
 </tr>
 <tr>
 <td><a href="#keep-a-sequence-as-a-test">Keep a sequence as a test</a></td>
-<td>Pass the line the report prints as <code>replay</code>: it fails while the rule is broken and passes once it holds.</td>
+<td><code>keep(dir)</code> writes it to a file and plays it first in every run: it fails while the rule is broken and passes once it holds.</td>
 </tr>
 <tr>
 <td><a href="#time-as-a-move">Let time pass</a></td>
@@ -2860,7 +3062,9 @@ failed, or unknown for a write that was started and has no end), <code>effects</
 <p>A rule speaks about every event unless it names some with <code>without</code>. A sequence with one of those is not checked
 against it:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#rules -->
-<div class="highlight"><pre><span></span><code><span class="n">searchMoves</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.MoveEvent</span>
+
+<span class="n">searchMoves</span><span class="p">(</span>
 <span class="w">    </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">RefundDeskByCall</span><span class="p">(</span><span class="n">model</span><span class="p">,</span><span class="w"> </span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">payments</span><span class="p">(</span><span class="n">system</span><span class="p">))</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="n">seeds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"order"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"o1"</span><span class="p">),</span><span class="w"> </span><span class="s">"amount"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="m">150</span><span class="p">)),</span>
@@ -2880,7 +3084,8 @@ against it:</p>
 a sequence is found says what the search found, not what the policy is.</p>
 </blockquote>
 <h2 id="what-it-prints">What it prints<a class="headerlink" href="#what-it-prints" title="Permanent link">&para;</a></h2>
-<p>A sequence that breaks a rule comes as an AssertionError. This one is from a desk that asks for a person when one refund
+<p>A sequence that breaks a rule comes as an AssertionError, and as a file in the build folder, which
+<a href="../verify/#a-counterexample">the page on <code>verifyWrites</code></a> describes. This one is from a desk that asks for a person when one refund
 is over 100, with the rule of the test above:</p>
 <div class="highlight"><pre><span></span><code>searchMoves: a sequence of 2 moves breaks the rule "an order gets no more than 100 back unless a person approved it":
   1. The model calls refund {"order":"o1","amount":75}.
@@ -2901,7 +3106,33 @@ no single refund is. Which of the two rules is right is your decision, and the d
 one or differs from it only in its values. After the sequence the report lists what the configuration leaves open, as
 <a href="../verify/#what-the-report-begins-with">the report of <code>verifyWrites</code></a> does, and what was tried.</p>
 <h2 id="keep-a-sequence-as-a-test">Keep a sequence as a test<a class="headerlink" href="#keep-a-sequence-as-a-test" title="Permanent link">&para;</a></h2>
-<p>A sequence that was found comes with the line to keep it by. Pass it as <code>replay</code>, and the search plays that sequence
+<p>One line in the scenario names a folder in your repository, one for each test. Commit the folder:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#keep -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Path</span>
+
+<span class="n">searchMoves</span><span class="p">(</span>
+<span class="w">    </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">RefundDesk</span><span class="p">(</span><span class="n">model</span><span class="p">,</span><span class="w"> </span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">payments</span><span class="p">(</span><span class="n">system</span><span class="p">))</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">seeds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"order"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"o1"</span><span class="p">),</span><span class="w"> </span><span class="s">"amount"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="m">150</span><span class="p">)),</span>
+<span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">keep</span><span class="p">(</span><span class="n">Path</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"src/test/resources/kait/refund-desk"</span><span class="p">))</span><span class="w"> </span><span class="c1">// commit this folder</span>
+<span class="w">    </span><span class="n">request</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">desk</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">desk</span><span class="p">.</span><span class="na">ask</span><span class="p">(</span><span class="s">"request-</span><span class="si">$</span><span class="n">n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"Please pay back on order o1."</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="n">rule</span><span class="p">(</span><span class="s">"an order gets no more than 100 back unless a person approved it"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">held</span><span class="p">.</span><span class="na">filter</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">tool</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"refund"</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">approvedBy</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}.</span><span class="na">sumOf</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">int</span><span class="p">(</span><span class="s">"amount"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="m">100</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>It does here what <a href="../verify/#keep-a-found-history-as-a-test"><code>keep</code> does for <code>verifyWrites</code></a>:</p>
+<ul>
+<li><strong>A found sequence</strong> is written to a file in <code>histories</code>. Every run plays these files first, and searches after them. A
+  pass names each file that was played.</li>
+<li><strong><code>promises.txt</code></strong> has the <a href="../verify/#keep-what-was-searched-as-a-file">settings of the agent</a>, your rules and the events
+  that were tried. The test fails when one of them changes, and a rule that is <code>without</code> one more event is a looser
+  promise. <code>KAIT_VERIFY_ACCEPT</code> accepts a change, for a looser one with the reason.</li>
+<li><strong>Where <code>CI</code> is set</strong> nothing is written.</li>
+<li><strong><code>depth</code>, <code>budget</code>, <code>seeds</code> and <code>withoutTools</code></strong> are in no file. A smaller search passes, and its report says how small.</li>
+</ul>
+<p>Without a folder, a sequence that was found comes with the line to pass as <code>replay</code>. The search then plays that sequence
 and nothing else:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#replay -->
 <div class="highlight"><pre><span></span><code><span class="n">searchMoves</span><span class="p">(</span>
@@ -3003,7 +3234,9 @@ nearest of three bounds, so a second such move goes past the next one:</p>
 system answers a key it knows as before and makes no new effect, until that time is over. Without it every call is a
 new effect, and the report says that this bound had no value:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#time -->
-<div class="highlight"><pre><span></span><code><span class="n">searchMoves</span><span class="p">(</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.hours</span>
+
+<span class="n">searchMoves</span><span class="p">(</span>
 <span class="w">    </span><span class="n">createStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">(</span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clock</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="n">app</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">RefundDeskByKey</span><span class="p">(</span><span class="n">model</span><span class="p">,</span><span class="w"> </span><span class="n">store</span><span class="p">,</span><span class="w"> </span><span class="n">payments</span><span class="p">(</span><span class="n">system</span><span class="p">))</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="n">seeds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"order"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"o1"</span><span class="p">),</span><span class="w"> </span><span class="s">"amount"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="m">60</span><span class="p">)),</span>
@@ -3034,14 +3267,18 @@ finds the day after:</p>
 <code>rule("...", without = setOf(MoveEvent.TimePasses))</code>. Time that has no bound to pass is a move that could not happen.
 The report of a search says how often the clock went past each bound, and which bound had no value and why.</p>
 <h2 id="when-nothing-is-found">When nothing is found<a class="headerlink" href="#when-nothing-is-found" title="Permanent link">&para;</a></h2>
-<p>The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on as below.</p>
+<p>The report is printed, and the test passes. Its first line says what was played, and which search answers the question it
+leaves open. Then comes what the configuration leaves open, and it goes on as below.</p>
 <p>A search that did nothing is not one that found nothing. When no sequence left a write in the outside system or a
 write of a tool in the store, no rule had anything to look at, and the test fails: <code>searchMoves checked nothing: ...</code>.
 The usual causes are write tools that do not call <code>system.act(key)</code>, agents on another store, and writes that all wait
 for a person in a scenario without <code>approve { }</code>. A replayed sequence of which no move could happen fails in the same
 way. For an application that is meant to let nothing happen, pass <code>mayDoNothing = true</code>: the test passes, and the
 report begins with <code>searchMoves: nothing happened</code>.</p>
-<div class="highlight"><pre><span></span><code>searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a
+<div class="highlight"><pre><span></span><code>The model asked in other orders than one script: 1532 sequences of up to 4 moves. A stop at each stored change, and an
+answer that comes late: verifyWrites.
+[...]
+searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a
 longer sequence, another value or a move that was not tried.
 Rules:
   - "an order gets no more than 100 back unless a person approved it"
@@ -3067,13 +3304,15 @@ Time passes moved the clock to just after the nearest of three bounds:
     as a new write
 Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 194 of 194 with 3 moves; 1306 of 1306
 with 4 moves.
-Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw.
+Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw:
+ExecutionConflictException in 132.
 Never tried:
   - a sequence longer than the depth, and the sequences the budget left out
   - values other than the seeds, their halves and the number just under them
   - three or more calls in one reply, and calls of two agents in one reply
   - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back
-  - two requests at the same time, and a failure of the store (verifyWrites tries those)
+  - a failure of the store (verifyWrites tries that)
+  - two requests at the same time (verifyWrites does not try them either)
   - what the model says: a rule sees writes and the outside system, never text
 </code></pre></div>
 <table>
@@ -3102,7 +3341,7 @@ Never tried:
 </tr>
 <tr>
 <td>Of these</td>
-<td>A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from.</td>
+<td>A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. For the sequences in which the application threw: the class of each exception and in how many of them it was thrown, most frequent first and at most five. One sequence can have thrown more than one.</td>
 </tr>
 </tbody>
 </table>
@@ -3112,8 +3351,8 @@ Never tried:
 <li><strong>Nothing about the model.</strong> It shows what a model could do with your tools, not what yours will do.</li>
 <li><strong>Little about time.</strong> Time passes only as a move, to just after a lease, an approval's expiry or a key's lifetime.
   A deadline of your application's own, a timeout and a moment between two bounds are not tried.</li>
-<li><strong>Nothing about the store failing, or two requests at once.</strong> <a href="../verify/"><code>verifyWrites</code></a> stops and breaks the store;
-  use both.</li>
+<li><strong>Nothing about the store failing.</strong> <a href="../verify/"><code>verifyWrites</code></a> stops and breaks the store; use both.</li>
+<li><strong>Nothing about two requests at once.</strong> <code>verifyWrites</code> runs one call after the other too.</li>
 <li><strong>Nothing a rule does not say.</strong> A sequence is printed for a rule. An application without a rule for its books is not
   searched for wrong books.</li>
 </ul>
@@ -3154,8 +3393,19 @@ work to are found, and the search calls them through that tool.</p>
 <td>12</td>
 <td>How many replies with two calls are used; <code>seed</code> decides which of the mixed pairs.</td>
 </tr>
+<tr>
+<td><code>withoutTools</code></td>
+<td>none</td>
+<td>The tools the model never calls, by name, such as <code>setOf("find_order")</code>.</td>
+</tr>
 </tbody>
 </table>
+<p>Each tool adds its calls to every length, so a few reads that no rule looks at can use up the budget. Pass their names as
+<code>withoutTools</code>: the search calls the other tools with the same values, and the report names the tools it left out, with
+"which writes" at each one that does. Leave a tool in when a call of it can change what another tool does or is allowed to
+do, as a read does that a write asks for first. A name that no agent offers fails the test, and so does leaving out every
+tool. An agent that is reached only through a tool that is left out is not searched either. A <code>replay</code> plays the calls it
+spells out, also of these tools.</p>
 <p>The same arguments give the same search. The desk of this page plays every sequence of up to four moves in some
 seconds. <code>runTest</code> ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass
 <code>runTest(timeout = 5.minutes)</code>.</p>
@@ -3163,7 +3413,22 @@ seconds. <code>runTest</code> ends a test after 60 seconds of real time: for a l
 <p>The desk of the test. Its limit is a total for each order, kept in the store, so it holds over calls, replies and
 requests:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDesk.kt#application -->
-<div class="highlight"><pre><span></span><code><span class="nd">@Serializable</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunStatus</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.WriteRepeat</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.pendingApprovals</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.Serializable</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.days</span>
+
+<span class="nd">@Serializable</span>
 <span class="kd">class</span><span class="w"> </span><span class="nc">Refund</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">order</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">amount</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span>
 
 <span class="cm">/** The payment provider, as the desk sees it. */</span>
@@ -3263,7 +3528,7 @@ requests:</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../verify/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Search for a history that writes twice">
+          <a href="../quarkus-spring-boot/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Test a service on Quarkus or Spring Boot">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -3273,7 +3538,7 @@ requests:</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Search for a history that writes twice
+                Test a service on Quarkus or Spring Boot
               </div>
             </div>
           </a>
@@ -3303,7 +3568,7 @@ requests:</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

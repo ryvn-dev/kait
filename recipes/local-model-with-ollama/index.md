@@ -1,6 +1,6 @@
 # Run on a local model with Ollama
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Ollama speaks the protocol of OpenAI's Chat Completions, so you call `openAi` with another `baseUrl`. There is no key,
 and none is sent.

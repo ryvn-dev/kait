@@ -1,6 +1,6 @@
 # Ask several, keep n
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A recipe: ask several agents the same question at once and go on with all of their answers, or with the first n.
 In memory it is a few lines of coroutines. `readChildren` (experimental, in `kait-strategies`) is the stored form: the
@@ -8,9 +8,19 @@ answers and the choice of which were kept are in the execution store, so a resta
 
 ## In memory
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 Every answer, by name. The first reviewer that fails cancels the others, and its failure is thrown:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 suspend fun askAll(reviewers: Map<String, SimpleAgent>, question: String): Map<String, String> = coroutineScope {
     reviewers.map { (name, reviewer) -> async { name to reviewer.invoke(question).text } }.awaitAll().toMap()
 }
@@ -19,6 +29,9 @@ suspend fun askAll(reviewers: Map<String, SimpleAgent>, question: String): Map<S
 The first n answers; the reviewers that were not needed are cancelled:
 
 ```kotlin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+
 suspend fun askAndKeepFirst(n: Int, reviewers: Map<String, SimpleAgent>, question: String): Map<String, String> = coroutineScope {
     val answers = Channel<Pair<String, String>>(reviewers.size)
     val asked = reviewers.map { (name, reviewer) -> launch { answers.send(name to reviewer.invoke(question).text) } }
@@ -37,6 +50,12 @@ When a write follows the answers, the write must see the same answers after a re
 answer as a [read step](https://ryvn-dev.github.io/kait/durable-steps/index.md#read-steps) and then the keys that were kept:
 
 ```kotlin
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.runScope
+import dev.ryvn.kait.strategies.Keep
+import dev.ryvn.kait.strategies.readChildren
+import kotlin.time.Duration.Companion.seconds
+
 suspend fun reviewAndFile(
     desk: SimpleAgent,
     store: ExecutionStore,

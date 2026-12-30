@@ -1,14 +1,27 @@
 # Search the model's moves
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `searchMoves` in `kait-test` tests your application without a model: Kait plays one. It reads the tools your application
 offers, makes calls from their schemas and from values you give, mixes in what happens outside, and looks for a sequence
-after which a rule of yours is broken. The rule is your reading of the policy, and the search cannot tell a gap from a
-policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for each
-order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build.
+after which a rule of yours is broken. It answers one question: can some order of calls and events get past your rule?
+It does not answer what happens when the store fails, when the application stops at any change it stores, or when two
+requests come at once: for the first two use [`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md), and use both on an agent that writes. Of the
+moves of a model `verifyWrites` plays one, the same write asked for [once more](https://ryvn-dev.github.io/kait/guide/verify/index.md#when-the-model-asks-twice);
+other calls and other orders are played here. The rule is your reading of the policy, and the search cannot tell a gap
+from a policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for
+each order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not.
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.CountingSystem
+import dev.ryvn.kait.test.searchMoves
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+
 @Test
 fun `an order gets no more than 100 back without a person`() = runTest {
     searchMoves(
@@ -45,7 +58,7 @@ These rules hold for every search:
 | [Write the test](#what-you-write) | `model`, `store` and `system` of the `app` block go into your application; `n` of `request` is the number of the request. |
 | [Write a rule](#a-rule) | A sentence and a predicate over `held` and `writes`; `without` leaves events out. |
 | [Read a sequence that was found](#what-it-prints) | Numbered steps: the move, what the application answered, what the outside system holds. |
-| [Keep a sequence as a test](#keep-a-sequence-as-a-test) | Pass the line the report prints as `replay`: it fails while the rule is broken and passes once it holds. |
+| [Keep a sequence as a test](#keep-a-sequence-as-a-test) | `keep(dir)` writes it to a file and plays it first in every run: it fails while the rule is broken and passes once it holds. |
 | [Let time pass](#time-as-a-move) | "Time passes" is a move: past a lease, an approval's expiry, and with `keyLifetime` a key's lifetime. |
 | [Read a search that found nothing](#when-nothing-is-found) | The moves, the events, how many sequences of each length, and what is never tried. |
 | [Know what it does not tell you](#what-it-does-not-tell-you) | Nothing beyond the depth, the seeds and the moves it has. |
@@ -88,6 +101,8 @@ A rule speaks about every event unless it names some with `without`. A sequence 
 against it:
 
 ```kotlin
+import dev.ryvn.kait.test.MoveEvent
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDeskByCall(model, store, payments(system)) },
@@ -109,7 +124,8 @@ searchMoves(
 
 ## What it prints
 
-A sequence that breaks a rule comes as an AssertionError. This one is from a desk that asks for a person when one refund
+A sequence that breaks a rule comes as an AssertionError, and as a file in the build folder, which
+[the page on `verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md#a-counterexample) describes. This one is from a desk that asks for a person when one refund
 is over 100, with the rule of the test above:
 
 ```text
@@ -136,7 +152,35 @@ one or differs from it only in its values. After the sequence the report lists w
 
 ## Keep a sequence as a test
 
-A sequence that was found comes with the line to keep it by. Pass it as `replay`, and the search plays that sequence
+One line in the scenario names a folder in your repository, one for each test. Commit the folder:
+
+```kotlin
+import java.nio.file.Path
+
+searchMoves(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { RefundDesk(model, store, payments(system)) },
+    seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),
+) {
+    keep(Path.of("src/test/resources/kait/refund-desk")) // commit this folder
+    request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
+    rule("an order gets no more than 100 back unless a person approved it") {
+        held.filter { it.tool == "refund" && it.approvedBy == null }.sumOf { it.int("amount") } <= 100
+    }
+}
+```
+
+It does here what [`keep` does for `verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md#keep-a-found-history-as-a-test):
+
+- **A found sequence** is written to a file in `histories`. Every run plays these files first, and searches after them. A
+  pass names each file that was played.
+- **`promises.txt`** has the [settings of the agent](https://ryvn-dev.github.io/kait/guide/verify/index.md#keep-what-was-searched-as-a-file), your rules and the events
+  that were tried. The test fails when one of them changes, and a rule that is `without` one more event is a looser
+  promise. `KAIT_VERIFY_ACCEPT` accepts a change, for a looser one with the reason.
+- **Where `CI` is set** nothing is written.
+- **`depth`, `budget`, `seeds` and `withoutTools`** are in no file. A smaller search passes, and its report says how small.
+
+Without a folder, a sequence that was found comes with the line to pass as `replay`. The search then plays that sequence
 and nothing else:
 
 ```kotlin
@@ -208,6 +252,8 @@ system answers a key it knows as before and makes no new effect, until that time
 new effect, and the report says that this bound had no value:
 
 ```kotlin
+import kotlin.time.Duration.Companion.hours
+
 searchMoves(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { RefundDeskByKey(model, store, payments(system)) },
@@ -245,7 +291,8 @@ The report of a search says how often the clock went past each bound, and which 
 
 ## When nothing is found
 
-The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on as below.
+The report is printed, and the test passes. Its first line says what was played, and which search answers the question it
+leaves open. Then comes what the configuration leaves open, and it goes on as below.
 
 A search that did nothing is not one that found nothing. When no sequence left a write in the outside system or a
 write of a tool in the store, no rule had anything to look at, and the test fails: `searchMoves checked nothing: ...`.
@@ -255,6 +302,9 @@ way. For an application that is meant to let nothing happen, pass `mayDoNothing 
 report begins with `searchMoves: nothing happened`.
 
 ```text
+The model asked in other orders than one script: 1532 sequences of up to 4 moves. A stop at each stored change, and an
+answer that comes late: verifyWrites.
+[...]
 searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a
 longer sequence, another value or a move that was not tried.
 Rules:
@@ -281,13 +331,15 @@ Time passes moved the clock to just after the nearest of three bounds:
     as a new write
 Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 194 of 194 with 3 moves; 1306 of 1306
 with 4 moves.
-Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw.
+Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw:
+ExecutionConflictException in 132.
 Never tried:
   - a sequence longer than the depth, and the sequences the budget left out
   - values other than the seeds, their halves and the number just under them
   - three or more calls in one reply, and calls of two agents in one reply
   - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back
-  - two requests at the same time, and a failure of the store (verifyWrites tries those)
+  - a failure of the store (verifyWrites tries that)
+  - two requests at the same time (verifyWrites does not try them either)
   - what the model says: a rule sees writes and the outside system, never text
 ```
 
@@ -297,7 +349,7 @@ Never tried:
 | Outside events | The events of this search. One that is not tried is named with the reason: no `approve { }`, every rule is without it, or a store that takes no request to stop. |
 | Time passes | How often the clock went past each of the three bounds, and which had no value and why. |
 | Sequences played | How many of how many, for each length. A reply with two calls counts as two moves. |
-| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. |
+| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. For the sequences in which the application threw: the class of each exception and in how many of them it was thrown, most frequent first and at most five. One sequence can have thrown more than one. |
 
 ## What it does not tell you
 
@@ -305,8 +357,8 @@ Never tried:
 - **Nothing about the model.** It shows what a model could do with your tools, not what yours will do.
 - **Little about time.** Time passes only as a move, to just after a lease, an approval's expiry or a key's lifetime.
   A deadline of your application's own, a timeout and a moment between two bounds are not tried.
-- **Nothing about the store failing, or two requests at once.** [`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md) stops and breaks the store;
-  use both.
+- **Nothing about the store failing.** [`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md) stops and breaks the store; use both.
+- **Nothing about two requests at once.** `verifyWrites` runs one call after the other too.
 - **Nothing a rule does not say.** A sequence is printed for a rule. An application without a rule for its books is not
   searched for wrong books.
 
@@ -322,6 +374,14 @@ work to are found, and the search calls them through that tool.
 | `paths` | 1 | How many sequences that break a rule are printed. |
 | `valuesPerTool` | 6 | How many combinations of values a tool is called with. |
 | `twoCallReplies` | 12 | How many replies with two calls are used; `seed` decides which of the mixed pairs. |
+| `withoutTools` | none | The tools the model never calls, by name, such as `setOf("find_order")`. |
+
+Each tool adds its calls to every length, so a few reads that no rule looks at can use up the budget. Pass their names as
+`withoutTools`: the search calls the other tools with the same values, and the report names the tools it left out, with
+"which writes" at each one that does. Leave a tool in when a call of it can change what another tool does or is allowed to
+do, as a read does that a write asks for first. A name that no agent offers fails the test, and so does leaving out every
+tool. An agent that is reached only through a tool that is left out is not searched either. A `replay` plays the calls it
+spells out, also of these tools.
 
 The same arguments give the same search. The desk of this page plays every sequence of up to four moves in some
 seconds. `runTest` ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass
@@ -333,6 +393,21 @@ The desk of the test. Its limit is a total for each order, kept in the store, so
 requests:
 
 ```kotlin
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.WriteRepeat
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.days
+
 @Serializable
 class Refund(val order: String, val amount: Int)
 

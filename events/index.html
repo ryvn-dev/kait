@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -3347,10 +3536,19 @@ accepts the answer.</p>
 sequence numbers reflect emission order, not start order. There is no ordering guarantee across different runs or
 different streams.</p>
 <h2 id="events-from-a-run-scope">Events from a run scope<a class="headerlink" href="#events-from-a-run-scope" title="Permanent link">&para;</a></h2>
+<p>Each snippet from here to the end of the page shows the imports that the ones above it do not.</p>
 <p>An experimental <code>runScope</code> returns its block's value, not a flow. To receive what its ports do as they do it, pass
 <code>events</code>:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunScopeEvents.kt#scope-events -->
-<div class="highlight"><pre><span></span><code><span class="k">return</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">runScope</span><span class="p">(</span><span class="n">events</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">event</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Message</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ModelPortRequest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.runScope</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.flow.toList</span>
+
+<span class="k">return</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">runScope</span><span class="p">(</span><span class="n">events</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">event</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">send</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="p">.</span><span class="na">stream</span><span class="p">(</span><span class="n">ModelPortRequest</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="n">Message</span><span class="p">.</span><span class="na">User</span><span class="p">(</span><span class="s">"Draft a launch note."</span><span class="p">))))</span>
 <span class="w">        </span><span class="p">.</span><span class="na">toList</span><span class="p">()</span>
 <span class="w">        </span><span class="p">.</span><span class="na">joinToString</span><span class="p">(</span><span class="s">""</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">textDelta</span><span class="w"> </span><span class="p">}</span>
@@ -3404,7 +3602,20 @@ cannot reconnect to it. For the error event shape, see <a href="../ktor-errors/"
 runs anything.</p>
 <p><code>kaitRuns</code> serves a registry over HTTP:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunObservation.kt#run-routes -->
-<div class="highlight"><pre><span></span><code><span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunRegistry</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.Kait</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitRuns</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.ApplicationStopping</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.install</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.UserIdPrincipal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.authenticate</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.principal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.routing</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.runBlocking</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.minutes</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.seconds</span>
+
+<span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">principalId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">call</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span><span class="w"> </span><span class="p">}</span>
 <span class="p">}</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">runs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">RunRegistry</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span><span class="w"> </span><span class="n">scope</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="n">maxEventsPerRun</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1024</span><span class="p">,</span><span class="w"> </span><span class="n">retention</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5.</span><span class="n">minutes</span><span class="p">)</span>
@@ -3481,7 +3692,8 @@ gets its events renamed to the run id, but its tools do not see it.</p>
 <h3 id="type"><code>type</code><a class="headerlink" href="#type" title="Permanent link">&para;</a></h3>
 <p><code>type</code> is one of <code>token</code>, <code>tool_started</code>, <code>tool_finished</code>, <code>custom</code>, <code>completed</code>, with the event's own fields beside the
 envelope. An unknown <code>type</code> decodes as <code>AgentEvent.Custom</code> carrying the whole payload, so a newer producer's event kind
-survives an older reader instead of being dropped.</p>
+survives an older reader instead of being dropped. An unknown <code>outcome</code> of a <code>tool_finished</code> decodes as <code>Unknown</code>, never
+as <code>Completed</code>.</p>
 <h3 id="schema-versions">Schema versions<a class="headerlink" href="#schema-versions" title="Permanent link">&para;</a></h3>
 <p>Schema version 1 payloads predate the envelope. They have a <code>type</code> and event fields but no <code>runId</code>, <code>eventId</code>,
 <code>sequence</code>, or <code>schemaVersion</code>. The version 2 reader accepts them and decodes them with empty ids, sequence 0, and
@@ -3571,7 +3783,7 @@ payload with no <code>type</code> field also fails. Encoding always writes schem
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

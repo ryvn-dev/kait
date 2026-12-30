@@ -1,6 +1,6 @@
 # Streamed events
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `agent.stream(...)` returns a cold `Flow<AgentEvent>`. Collecting it starts one run, and collecting it again starts
 another run.
@@ -119,10 +119,20 @@ different streams.
 
 ## Events from a run scope
 
+Each snippet from here to the end of the page shows the imports that the ones above it do not.
+
 An experimental `runScope` returns its block's value, not a flow. To receive what its ports do as they do it, pass
 `events`:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelPortRequest
+import dev.ryvn.kait.runScope
+import kotlinx.coroutines.flow.toList
+
 return agent.runScope(events = { event -> send(event) }) {
     model.stream(ModelPortRequest(listOf(Message.User("Draft a launch note."))))
         .toList()
@@ -192,6 +202,19 @@ runs anything.
 `kaitRuns` serves a registry over HTTP:
 
 ```kotlin
+import dev.ryvn.kait.RunRegistry
+import dev.ryvn.kait.ktor.Kait
+import dev.ryvn.kait.ktor.kaitRuns
+import io.ktor.server.application.ApplicationStopping
+import io.ktor.server.application.install
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.runBlocking
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
 install(Kait) {
     principalId = { call -> call.principal<UserIdPrincipal>()?.name }
 }
@@ -293,7 +316,8 @@ The experimental `encodeAgentEvent` / `decodeAgentEvent` pair converts an event 
 
 `type` is one of `token`, `tool_started`, `tool_finished`, `custom`, `completed`, with the event's own fields beside the
 envelope. An unknown `type` decodes as `AgentEvent.Custom` carrying the whole payload, so a newer producer's event kind
-survives an older reader instead of being dropped.
+survives an older reader instead of being dropped. An unknown `outcome` of a `tool_finished` decodes as `Unknown`, never
+as `Completed`.
 
 ### Schema versions
 

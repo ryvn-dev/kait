@@ -1,6 +1,6 @@
 # Structured output
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Get a typed value back from the model instead of text. Every snippet on this page compiles in the repository's build. In
 the snippets, `agent` is an agent from `createAgent { }`, as in the [quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md#your-first-agent).
@@ -165,4 +165,4 @@ returns a `StructuredResult` (`value`, `usage`, `runId`).
 ### Over HTTP
 
 Over HTTP, the experimental `kaitStructuredOutput` route answers one value of the type the server registered; see
-[Ktor](https://ryvn-dev.github.io/kait/guide/ktor/index.md#one-typed-value). [`examples/structured-output`](https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/structured-output) is a complete app.
+[Ktor](https://ryvn-dev.github.io/kait/guide/ktor/index.md#one-typed-value). [`examples/structured-output`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/structured-output) is a complete app.

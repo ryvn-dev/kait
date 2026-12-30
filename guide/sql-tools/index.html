@@ -20,7 +20,7 @@
         <link rel="prev" href="../retrieval/">
       
       
-        <link rel="next" href="../code-tools/">
+        <link rel="next" href="../file-tools/">
       
       
         
@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -783,6 +783,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -845,6 +872,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1265,6 +1319,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#data-in-another-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data in another database
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-model-gets" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1340,6 +1405,33 @@
   
 </nav>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1496,6 +1588,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1558,6 +1704,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1869,6 +2042,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2682,6 +2882,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#data-in-another-database" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data in another database
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-model-gets" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2783,6 +2994,10 @@
 <h1 id="sql-tools">SQL tools<a class="headerlink" href="#sql-tools" title="Permanent link">&para;</a></h1>
 <p><code>kait-tools-sql</code> (experimental) lets the model read a SQLite database
 through three tools: list the tables, describe one, run a SELECT.</p>
+<blockquote>
+<p><strong>Note:</strong> It reads SQLite files only: no other database, no database in memory, and no connection or <code>DataSource</code> of
+yours. For data that is elsewhere, see <a href="#data-in-another-database">Data in another database</a>.</p>
+</blockquote>
 <h2 id="add-it-to-an-agent">Add it to an agent<a class="headerlink" href="#add-it-to-an-agent" title="Permanent link">&para;</a></h2>
 <h3 id="1-add-the-module-and-a-driver">1. Add the module and a driver<a class="headerlink" href="#1-add-the-module-and-a-driver" title="Permanent link">&para;</a></h3>
 <p>Add it, at the version of your other Kait modules, and the SQLite driver your application runs.</p>
@@ -2796,10 +3011,15 @@ through three tools: list the tables, describe one, run a SELECT.</p>
 <p><strong>Note:</strong> It is on Maven Central from 0.3.0-alpha.1.</p>
 </blockquote>
 <h3 id="2-give-the-agent-the-tools">2. Give the agent the tools<a class="headerlink" href="#2-give-the-agent-the-tools" title="Permanent link">&para;</a></h3>
-<p>Then give an agent the tools:</p>
+<p>Then give an agent the tools. Each snippet from here on shows the imports that the ones above it do not:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#sales-agent -->
-<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.sql.ReadOnlyDatabase</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.sql.ReadOnlyDatabase</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.tools.sql.sqlTools</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.nio.file.Path</span>
 
 <span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">salesAgent</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">file</span><span class="p">:</span><span class="w"> </span><span class="n">Path</span><span class="p">):</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="w"> </span><span class="p">{</span>
@@ -2840,6 +3060,10 @@ file of its own.</p>
 <td>Your application picks the database from the run's context; the model cannot name one.</td>
 </tr>
 <tr>
+<td><a href="#data-in-another-database">Use data from another database</a></td>
+<td>Copy it into a SQLite file, or write a read tool of your own.</td>
+</tr>
+<tr>
 <td><a href="#what-the-model-gets">Know what the model gets</a></td>
 <td>The first line of an answer always says what the answer holds.</td>
 </tr>
@@ -2865,7 +3089,11 @@ file of its own.</p>
 <p>The block gets the run's context and returns the database for it. When there is none, throw a <code>ToolException</code> to tell
 the model why: its text is the tool's error result.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#workbook-agent -->
-<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">Uploader</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">tenant</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Agent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.seconds</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">Uploader</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">tenant</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
 
 <span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">fun</span><span class="w"> </span><span class="nf">workbookAgent</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">workbookOf</span><span class="p">:</span><span class="w"> </span><span class="p">(</span><span class="n">Uploader</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">Path?</span><span class="p">):</span><span class="w"> </span><span class="n">Agent</span><span class="o">&lt;</span><span class="n">Uploader</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Uploader</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
@@ -2884,6 +3112,30 @@ the model why: its text is the tool's error result.</p>
 </blockquote>
 <p>Build the path from what your application knows, such as the signed-in tenant, never from the user's message. The block
 runs again for the next page of a result, so a right that was withdrawn in between holds.</p>
+<h2 id="data-in-another-database">Data in another database<a class="headerlink" href="#data-in-another-database" title="Permanent link">&para;</a></h2>
+<p><code>ReadOnlyDatabase.sqlite(file)</code> is the only way to make a database for these tools, and the file must exist. Kait opens
+it itself, because it could not know what a connection of yours allows. For PostgreSQL, H2 or any other database, choose
+one of two ways:</p>
+<table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The model writes its own SELECT</td>
+<td>Your application copies the rows the model may read into a SQLite file before the run, and the block returns that file. The model sees the data as it was at the copy.</td>
+</tr>
+<tr>
+<td>Current data, or a fixed set of questions</td>
+<td>Write a <a href="../tools/"><code>readTool</code></a> for each question that runs your own query with the model's input as a bound parameter. Read-only access, limits and paging are then yours: nothing on this page applies to it.</td>
+</tr>
+</tbody>
+</table>
+<p>A workbook or CSV file needs no copy of your own: <code>importTo</code> in
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> makes the SQLite file.</p>
 <h2 id="what-the-model-gets">What the model gets<a class="headerlink" href="#what-the-model-gets" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3069,13 +3321,13 @@ to the agent's <code>timeout</code> while the first one is still running.</p>
         
         
           
-          <a href="../code-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: Code tools">
+          <a href="../file-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: File tools">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Code tools
+                File tools
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -3092,7 +3344,7 @@ to the agent's <code>timeout</code> while the first one is still running.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

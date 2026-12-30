@@ -1,6 +1,6 @@
 # Architecture
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page shows which modules there are, which depends on which, and the path one approved write takes through them.
 
@@ -35,6 +35,7 @@ flowchart TD
     kait_strategies["kait-strategies<br/>experimental"]
     kait_test["kait-test"]
     kait_tools_code["kait-tools-code<br/>experimental"]
+    kait_tools_files["kait-tools-files<br/>experimental"]
     kait_tools_sheets["kait-tools-sheets<br/>experimental"]
     kait_tools_sql["kait-tools-sql<br/>experimental"]
     kait --> kait_core
@@ -53,6 +54,7 @@ flowchart TD
     kait_strategies --> kait_api
     kait_test --> kait_api
     kait_tools_code --> kait_api
+    kait_tools_files --> kait_api
     kait_tools_sheets --> kait_api
     kait_tools_sql --> kait_api
 ```
@@ -70,6 +72,7 @@ flowchart TD
 - `kait-mcp` imports tools from MCP servers and offers yours to MCP clients.
 - `kait-tools-sql` lets the model read a SQLite database.
 - `kait-tools-sheets` lets the model read an uploaded workbook or CSV file, and imports it into SQLite.
+- `kait-tools-files` lets the model read the text files of one folder, and write there when your check allows it.
 - `kait-tools-code` runs the model's Python programs in Docker containers.
 - `kait-rag` searches your documents.
 - `kait-rag-langchain4j` keeps the index of `kait-rag` in a LangChain4j embedding store.
@@ -120,11 +123,11 @@ sequenceDiagram
 
 | Step | Function | File |
 |---|---|---|
-| Gate | `enforcePolicyGate()`, `admitWith()` | [`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt) |
-| Approval | `requestApproval()`, `decideApproval()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
-| Store start | `startStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
-| Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
-| Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Gate | `enforcePolicyGate()`, `admitWith()` | [`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt) |
+| Approval | `requestApproval()`, `decideApproval()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Store start | `startStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
+| Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
 
 `ApprovalCalls.kt` in `kait-core` joins these steps for one call. The diagram is drawn by hand. `checkArchitecture`
 checks that each function it names is still declared in the file beside it, not that the order is right.

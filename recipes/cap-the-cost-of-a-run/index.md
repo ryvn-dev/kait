@@ -1,6 +1,6 @@
 # Put a cap on what a run may cost
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `budgetMiddleware` adds up the tokens of a run and stops it with a `BudgetExceededException`
 ([KAIT-E111](https://ryvn-dev.github.io/kait/errors/index.md#kait-e111)) when they cost more than you allow. `maxSteps` limits how often the model is asked.

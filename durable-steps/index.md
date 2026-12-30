@@ -1,6 +1,6 @@
 # Durable steps
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Rules of `durableStep` and `readStep` (experimental):
 
@@ -30,6 +30,8 @@ Experimental: `durableStep` and the execution store need
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
 See [Conversation and execution stores](https://ryvn-dev.github.io/kait/stores/index.md) for the stores themselves.
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 A durable step records one unit of work in an execution store before
 it runs, and its confirmed result or failure after. Re-entering the
 same run later — in the same process or another one — reuses the
@@ -37,10 +39,24 @@ record instead of running the work again. It is the building block
 for work that must survive a restart without repeating an external
 effect: a booking, a payment, a sent message.
 
+Without an agent, `store.runScope("booking-42") { }` opens a scope with
+the same steps, and `store.recordedWrite(...)` makes one write whose
+outcome comes back as a value
+([Record a write of your own code](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md)). A change
+in the database that holds the store's tables can be one commit with
+its record: [A step in your own transaction](#a-step-in-your-own-transaction).
+
 Open a store-backed run scope with a stable run id, then wrap each
 unit of work:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.runScope
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToJsonElement
+
 return agent.runScope(store, "booking-42") {
     durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) {
         bookRoom()
@@ -171,6 +187,8 @@ again, within the same `durableStep` call, after a failure that leaves
 its effect open:
 
 ```kotlin
+import dev.ryvn.kait.ToolRetryPolicy
+
 return agent.runScope(store, "booking-42") {
     durableStep<BookingConfirmation>(
         "book-room", 1, boundTo = Json.encodeToJsonElement(request), retry = ToolRetryPolicy.Transient(),
@@ -258,7 +276,8 @@ earlier attempt failed some other way ends `Unknown`
 (`DurableStepNestedWriteTest`). An imported MCP write the server
 answers with `isError` is `Failed` on the server's word, unless the
 result is marked as unknown, as a tool exported with `kaitTools` marks a
-write that may have taken effect
+write that may have taken effect, or you named the write in
+`unknownOnError` of `mcpTools`
 ([limitations](https://ryvn-dev.github.io/kait/limitations/index.md#tools-and-concurrency)).
 
 The step sees a write through the coroutine context its block runs
@@ -364,6 +383,98 @@ run's timeout all the same (`CancelledBeforeRecordTest`).
 
 ## Reconciling a started step
 
+A write that was started and gave no answer has an unknown outcome. Kait keeps it so until somebody finds out: no
+resume, restart or second process makes it again or drops it. Whoever looks gets the same `WriteOutcome.Unknown`, with
+`key`, `why`, `since` and `leaseUntil` (`UnknownWritesOnAStore`):
+
+| Who looks | Where it is |
+|---|---|
+| the caller of `start`, `resume` or a run scope | `ExecutionConflictException.unknown`, and `unknown` of that call in `toolCalls` |
+| the caller of `callAfterApproval` | `ApprovalCall.Unknown.unknown` |
+| the caller of [`recordedWrite`](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md) | the outcome it returns |
+| a job, or a person with a list | `store.openWrites()`, over all runs, the oldest first |
+| a reader of one stored run | `unknown` of the call in `loadRun(runId)?.toolWrites()` |
+| a client of the Ktor routes | `why` and `since` of the [error body](https://ryvn-dev.github.io/kait/ktor-errors/index.md#the-why-and-since-fields), without the key |
+
+Read it after a turn:
+
+```kotlin
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.start
+
+try {
+    agent.start("Pay order 7.", runId, owner = owner)
+} catch (e: ExecutionConflictException) {
+    val unknown = e.unknown ?: throw e
+    println("Not confirmed: ${unknown.key}, sent at ${unknown.since}, ${unknown.why}")
+}
+```
+
+List all that is open, for a person or a job that asks the other system by the key:
+
+```kotlin
+import dev.ryvn.kait.core.openWrites
+
+for (open in store.openWrites()) {
+    println("${open.unknown.since} ${open.toolName ?: open.step.id} ${open.unknown.key} of run ${open.runId}")
+}
+```
+
+Record what the other system says, and who found it out:
+
+```kotlin
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.resume
+
+store.reconcileCompleted(runId, step, "receipt 7", by = "ann@acme", note = "On the bank's list of today.")
+agent.resume(runId, owner) // the model reads "receipt 7" and the turn goes on
+```
+
+Until you settle it, a turn does not send that write again. A model that asks for it with the same arguments later in the
+turn reads that the earlier request is being checked. So does one that asks for it under the same key of the tool's own
+`idempotencyKey`, later in the turn or in another run, whatever the other arguments are (`RepeatAfterUnknownTest`). A call
+that a person approved is sent, and `invoke` and `stream` do not look.
+
+The model then tells the user that the earlier request is being checked. Kait checks nothing itself, so make that true: your
+`onToolRejected` hook gets a `ToolDeniedException` whose `reason` names the run, step and version, and `openWrites()` lists
+the write. A person or a job has to settle it with `reconcileCompleted` or `reconcileFailed`; until then each such repeat is
+refused.
+
+Or, once the request can no longer arrive, that nothing happened. A model that asks for the write again then gets it made:
+
+```kotlin
+import dev.ryvn.kait.core.reconcileFailed
+
+store.reconcileFailed(runId, step, "The bank has no such payment.", by = "ann@acme")
+```
+
+`by` and `note` are optional, 1 to 1000 characters on one line each. They stay in the step's end with the time, and
+`settledBy` of the `StepRecord` reads them back. No model reads them. Both are stored as you give them, through the
+[content codec](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md) when the store has one, for as long as the run is kept: put no secret there.
+The first answer recorded stands. Whoever records another one gets KAIT-E126 and has to ask the other system which is right.
+From Java, use [`StoredRuns`](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#settle-a-write-from-java).
+
+Until it is settled, the model reads this and nothing of the key or the code, which are in the exception and the log:
+
+```kotlin
+import dev.ryvn.kait.Message
+import kotlin.test.assertEquals
+
+assertEquals(
+    "Error: It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+        "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+        "Do not say that it was processed or started.",
+    model.requests.last().messages.filterIsInstance<Message.ToolOutput>().last().text,
+)
+```
+
+`why` is `StillRunning` while another worker may still be making the write, until the lease that its start recorded ends.
+After that, and for the caller that made the write itself, it is `NoCheck`. A `durableStep` records no lease and
+`toolWrites()` reads no clock, so there it is always `NoCheck`. That somebody asked and the other system knew nothing, or
+that asking failed, is said by the `recordedWrite` that asked and in its WARN log line. The store does not keep it.
+
+### Before you settle a step
+
 A Started step may belong to a process that is still running its
 block. Unless the run is leased ([Run leases](#run-leases)), the
 store records no owner, lease or heartbeat, so
@@ -376,7 +487,7 @@ carries `owner` and `leaseUntil`, and its owner calls the tool only
 before `leaseUntil` on the store's time and cancels the handler
 there, though not what the tool already started elsewhere. Outside a
 run lease Kait does not enforce that lease on what you record, so
-reconcile such a step only once `ExecutionStore.now()` has passed
+record such a step as failed only once `ExecutionStore.now()` has passed
 `leaseUntil` ([The approval lease](https://ryvn-dev.github.io/kait/stores/index.md#the-approval-lease)).
 Reconcile a started step like this:
 
@@ -387,7 +498,9 @@ Reconcile a started step like this:
    step is past it when `StepRecord.Started.startedAt`, the store's
    clock at the start, is longer ago than the bound. `startedAt` is
    null from a store that does not record it; then only the first
-   way works. Otherwise leave the step and look again later.
+   way works. Otherwise leave the step and look again later, unless the
+   other system already confirms the work as done: that stays true
+   whatever the owner still does, so you may record it at any time.
 2. Ask the other system what happened, by the idempotency key you
    sent it. A "not found" is no answer while the call can still land:
    see [when the other system has no record of it](#when-the-other-system-has-no-record-of-it).
@@ -426,6 +539,10 @@ A Failed record you write in step 3 says only that you recorded a
 failure: Kait does not check it against the other system. The snippet applies steps 1 to 3 with a time bound:
 
 ```kotlin
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import java.time.Duration
+
 val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries and a late arrival included
 val step = StepKey("book-room", 1)
 val stored = store.loadRun("booking-42") ?: return
@@ -501,6 +618,29 @@ Without the first line the old version stays started, so the run cannot
 be finished and its record keeps asking you to reconcile it
 (`DurableReconcileTest`). Do this only when no tool, request or nested
 agent in the block writes anything.
+
+## A step in your own transaction
+
+`transactionStep` and `transactionStepIn` of `JdbcExecutionStore`
+write the record of a step in the transaction that makes the change,
+so a process that stops leaves both or neither. The step is never
+left started by a stop, and there is nothing to reconcile.
+[A change in your own database](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#a-change-in-your-own-database)
+shows both, in plain JDBC and in Spring, with their rules.
+
+They are functions of the store and not of a run scope. Each takes a
+run id of its own, and that run holds this one step: with the run id
+of a scope that is open the change is not made.
+Called in the block of a `readStep` they are not refused, so do not
+do that. The rows are those of a finished run with one completed
+durable step, which `loadRun`, `runRecord` and `deleteFinishedRuns`
+treat as any other, and which a `durableStep` with the same ids and
+`boundTo` reads as its own.
+
+A deletion cannot come between a change and its record. It removes the
+rows of a run in one transaction, under the same lock that a step takes
+before it reads them. So a call that comes meanwhile waits, and then
+finds the whole record or none.
 
 ## Read steps
 
@@ -636,7 +776,11 @@ val booked = store.withRunLease("booking-42") {
   lease up when the block ends. A lease lasts 30 seconds on the
   store's time and is renewed every 10 seconds while the block runs;
   both are fixed. While another worker holds a live lease the call
-  throws KAIT-E126 `StepRunning` without a step, and nothing runs.
+  throws KAIT-E126 `StepRunning` without a step, and nothing runs;
+  `leaseUntil` of the exception is the end of that lease, on the store's
+  time, when the store read it.
+- `start` and `streamTurn` take it for a new turn, and `resume` for a
+  turn that has one ([Recovering turns](#recovering-turns)).
 - A run created inside a lease is leased for good. Every change to
   it, from `durableStep`, `callAfterApproval` or your own store
   call, is accepted only from a coroutine of a live lease of it;
@@ -668,17 +812,33 @@ val booked = store.withRunLease("booking-42") {
   worker before its lease ended may still land after another worker
   took over. That is why a later lease reports such a step unknown
   instead of running it again.
+- The renewals run on threads of their own, apart from the block. So a
+  block that holds its caller's only thread keeps its lease, as a
+  blocking model client does in `runBlocking` or on a single-threaded
+  dispatcher of yours, and so does one that runs while blocking calls
+  hold every thread of `Dispatchers.Default` and `Dispatchers.IO`
+  (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
+  `PostgresRunLeasesTest`).
+- It follows that a blocking call that never returns keeps its run while
+  its process lives: nobody else takes the run over, and the `timeout` of
+  the agent cannot end a call that holds its thread. Give a blocking
+  client a timeout of its own.
 
-To reconcile a step another lease left started, take the lease and
-record what the other system confirmed, by your idempotency key,
-with `reconcileCompleted` or `reconcileFailed` inside it, as in steps 2 and 3 of
-[Reconciling a started step](#reconciling-a-started-step). The lease
+To reconcile a step another lease left started, record what the other
+system confirmed, by your idempotency key, with `reconcileCompleted` or
+`reconcileFailed`, as in steps 2 and 3 of
+[Reconciling a started step](#reconciling-a-started-step). Both take the
+lease themselves when the caller holds none, and throw `StepRunning`
+while another worker holds it. The lease
 answers step 1: the lease that started the step ended before yours
-began. For a step `callAfterApproval` started, the store refuses the
-record with `StepRunning` until the approval lease in its intent
-(`leaseUntil`) ended as well. The bounded model of this design and
-what it checks are in
-[Verification](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md).
+began. A write call of a turn, and a step `callAfterApproval` started,
+has a lease of its own in its intent (`leaseUntil`): the run timeout of
+the agent and 30 seconds, or the `lease` its approval sets. The store
+takes `reconcileCompleted` for it at once. It refuses `reconcileFailed`
+with `StepRunning` until that lease ended as well, and the exception's
+`leaseUntil` says when, because a request already sent can still
+arrive. The bounded model of this design and what it checks are in
+[Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md).
 
 ## Finishing a run
 
@@ -686,6 +846,8 @@ A run scope leaves its run `Running`, so `listResumableRuns` keeps
 listing it until you finish it, once its last scope returned:
 
 ```kotlin
+import dev.ryvn.kait.core.finishRun
+
 store.finishRun(runId)
 ```
 
@@ -698,10 +860,58 @@ a started step is refused with `StepOutcomeUnknown` and the step's name,
 because a finished run takes no record of what that step did: reconcile
 it first, or pass `evenWithStartedSteps = true` to give up on ever
 recording it. `reconcileCompleted` and `reconcileFailed` then throw
-KAIT-E126 `RunFinished`, which names the step. Finish a leased run
-inside `withRunLease`; outside one it is refused at once. Tested in
+KAIT-E126 `RunFinished`, which names the step. `finishRun` takes the
+lease of a leased run itself when the caller holds none; while another
+worker holds it, the call throws `StepRunning` with the end of that
+lease in `leaseUntil`. Tested in
 `FinishRunTest`. A run with a [turn step](#turn-steps) whose turn is
 still open is refused with KAIT-E255, which names that turn's run.
+
+## Recovering turns
+
+Experimental. On a store with [run leases](#run-leases) every new turn
+runs under the lease of its run, from `start` until it returns. So a
+second `resume` of a turn that is at work, from any process, throws
+KAIT-E126 `StepRunning` before it asks the model, and `leaseUntil` says
+when the lease ends unless its worker renews it. A turn that waits for a
+person holds no lease.
+
+`agent.recoverTurns { owner -> context }` (in `dev.ryvn.kait.core`)
+resumes the turns whose worker is gone, one after another, and returns
+what it found. Finished turns and turns that only wait for an approval
+are left out:
+
+| Result | When |
+|---|---|
+| `Resumed(turn)` | the lease was free: the turn went on, as with `resume` |
+| `StillRunning(until)` | a worker holds the turn, or a write that a stopped worker sent may still take effect |
+| `NeedsAPerson(openWrites)` | a write has no recorded end; it is neither sent again nor settled: [reconcile](#reconciling-a-started-step) it, and the next call goes on. A turn that went on after such a write and now waits for an approval is returned too |
+| `Refused(error)` | the turn ran under another configuration or without a lease (KAIT-E221), or its context or its `resume` failed |
+
+- Call it when the application starts and then from your scheduler, in
+  one instance or in all: of two calls at once, one resumes each turn.
+- `owner` is the `TurnOwner` that `start` got, which `StoredRun.turnOwner()`
+  reads too. The store keeps no context, so you build it.
+- Each turn keeps the hash of the configuration it runs under, which is
+  what `manifest()` returns. `recoverTurns` refuses a turn of another one,
+  because it may be another agent's on the same store. A release that
+  changes the model, the tools, the limits or the version of Kait changes
+  it too: when every turn of the store is this agent's, pass
+  `evenWithChangedAgent = true`. The instructions are not in it, so give
+  two agents that differ in nothing else a store each. `resume` alone
+  makes no such check for a turn that is at work.
+- A turn that Kait 0.3 or earlier started has no lease and is refused.
+  Continue it with `resume` once the process that ran it is gone.
+- A worker that cannot renew for 29 seconds, because it was suspended or
+  its connection pool gave it no connection, loses its turn: `start`
+  throws KAIT-E126, and a later `resume` goes on. A recorded step does
+  not run again; the model may be asked again. A call that blocks its
+  caller's thread does not lose the turn ([Run leases](#run-leases)).
+- At most `limit` turns, by default 100, are taken up in one call.
+
+Tested in `RecoverTurnsTest`, `SqliteTurnResumeTest` and
+`PostgresTurnResumeTest`. A whole job is in
+[Finish the runs a stopped instance left](https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/index.md).
 
 ## Stopping a run
 
@@ -710,6 +920,8 @@ stop and says what the run has done so far. Call it from any process
 that has the store:
 
 ```kotlin
+import dev.ryvn.kait.core.stopRun
+
 val stop = store.stopRun(runId, by = "ada", reason = "wrong customer")
 if (!stop.stopped) println("asked; the call that is running ends first")
 stop.completedWrites.forEach { println("done: ${it.toolName}") }
@@ -818,6 +1030,14 @@ object for each, with the child's `runId`, the `tool` and the `step` to
 reconcile in that run, while `uncertain` names the call that delegated.
 `next` says what to do, in this order of precedence:
 
+- `done`: the run finished and `uncertain` is empty, so there is
+  nothing left to do, also while a lease of the run is still live. For a
+  turn it is said only once the run is saved finished. It is also the
+  answer when the last scope opened on the run returned and nothing
+  below applies.
+- `wait`: a live run lease or approval lease means a worker may still
+  be running the run, or a write in `uncertain`, so read the record
+  again once that lease ended.
 - `reconcile`: a write in `uncertain` may have landed, so ask the
   other system by its idempotency key and record what it says, also
   after a durable step whose block failed with an unknown outcome, as in
@@ -827,8 +1047,6 @@ reconcile in that run, while `uncertain` names the call that delegated.
   by its key, and make the same call again under that key only once it
   says that the write did not take effect. The write leaves `uncertain`
   once such a call completed.
-- `wait`: a live run lease or approval lease means a worker may still
-  be running the run, so read the record again once that lease ended.
 - `inspect`: the record cannot tell what is safe, because the run was
   written before its store kept records or failed with a code that
   running it again repeats, so read the events and that code's row in
@@ -842,9 +1060,12 @@ reconcile in that run, while `uncertain` names the call that delegated.
 - `resume`: nothing is uncertain and the run did not finish, so run it
   again under the same run id, and the steps it recorded do not run
   again.
-- `done`: the run finished, or the last scope opened on it returned, so
-  there is nothing left to do. For a turn it is said only once the run
-  is saved finished.
+
+More than one of the last three can apply. A run written before its
+store kept records is `inspect`. Otherwise a run whose last scope or
+turn call never ended is `resume`, then a run with a pending approval is
+`decide`, and only then does the code of the last failure choose between
+`inspect` and `resume`.
 
 `events` are in sequence order from 0, with no gap, each with the
 store's time in epoch milliseconds (`atMs`). The store records its own
@@ -953,6 +1174,8 @@ manifest once. After a deploy between a pause and its `resume`, the run
 shows both:
 
 ```kotlin
+import dev.ryvn.kait.manifest
+
 val used = store.runConfigurations("order-7")
 if (used.size > 1) println("order-7 worked under ${used.size} configurations")
 if (used.lastOrNull() != agent.manifest()) println("the agent has changed since")
@@ -973,6 +1196,9 @@ what this setup cannot tell you or does not do, so read it before you
 rely on an agent that writes:
 
 ```kotlin
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
 for (row in agent.manifest().getValue("notEstablished").jsonArray) {
     println("${row.jsonObject["where"]}: ${row.jsonObject["says"]}")
 }
@@ -1020,7 +1246,21 @@ explicitly. `durableStep` records:
 | failure (`failStep`) | `{"v":1,"type":"Turn" or "Stopped","code":<the KAIT-E code that ended the turn>,"message":<what took effect in it>}` |
 
 `reconcileCompleted` records the same result, and `reconcileFailed` the
-same failure with the type `Reconciled` and no code.
+same failure with the type `Reconciled` and no code. With `by` or `note`
+the end has one more field, `settled`:
+
+| End recorded by | Payload |
+|---|---|
+| `reconcileCompleted` of a durable step | `{"v":1,"result":<the encoded result>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+| `reconcileFailed` of a durable step or a turn step | `{"v":1,"type":"Reconciled","message":<the reason>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+| either, of a tool call; `reconcileCompleted` of a turn step | `{"v":1,"outcome":"completed" or "failed","text":<the answer or the reason>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+
+In `settled`, `at` is always there, on the store's time and as text such
+as `2026-01-05T10:00:00Z`; `by` and `note` are there when they were
+given. An end that was settled without either has no `settled`, and is
+byte for byte what earlier versions record. 0.3.0-alpha.1 reads an end
+with it as one without it (`SettledStepsNewestReleaseTest`).
+
 Only the exceptions that say nothing took effect are recorded
 ([When the block throws](#when-the-block-throws)), so the message is
 one you or Kait wrote, never a driver's or a client library's, which

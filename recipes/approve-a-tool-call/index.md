@@ -1,10 +1,11 @@
 # Approve a tool call before it runs
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 With human approval (experimental), the model asks for a write, the run stops, and a person says yes or no before the
 tool runs. Give the write tool an `approval`, give the agent an `executionStore`, and call `start` and `resume` instead
-of `invoke`.
+of `invoke`. As written here, every call of the tool waits. To ask for some calls only, such as refunds over a limit, add
+[`onlyWhen`](#ask-only-over-a-limit).
 
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
@@ -86,9 +87,29 @@ suspend fun main() {
 - Show the arguments as text the model wrote: escape them before they go into a web page.
 - `InMemoryExecutionStore` forgets the stopped run when the process ends. With a
   [`JdbcExecutionStore`](https://ryvn-dev.github.io/kait/stores/index.md#execution-store), the decision and `resume` can come from another process, days
-  later if `expiresIn` allows it.
-- To ask only for some calls, such as refunds over a limit, add
-  [`onlyWhen`](https://ryvn-dev.github.io/kait/guide/approval/index.md#ask-for-some-calls-only).
+  later if `expiresIn` allows it: [a test of that restart](https://ryvn-dev.github.io/kait/stores/index.md#a-restart-in-a-test).
+
+## Ask only over a limit
+
+Add `onlyWhen` to `requireApproval`. This one asks when the refunds of one turn come to more than 100.00 together, so an
+amount split over several calls is counted too, and `because` tells the person why they are asked:
+
+```kotlin
+approval = requireApproval(
+    principal = { _, staff -> staff.user },
+    tenant = { _, _ -> "acme" },
+    domainVersion = { _, _ -> "refund-policy@7" },
+    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+    expiresIn = 30.minutes,
+    because = { refund, earlier -> "Refunds in this turn come to ${(earlier + refund).sumOf { it.cents }} cents." },
+    onlyWhen = { refund, _, earlier -> (earlier + refund).sumOf { it.cents } > 10_000 },
+),
+```
+
+It needs no import that the program above does not have. When each call can be judged alone, use `onlyWhen` without
+`earlier` and leave out `because`: [ask for some calls only](https://ryvn-dev.github.io/kait/guide/approval/index.md#ask-for-some-calls-only).
+
+## More
 
 Over HTTP, `kait-ktor` has [routes for all of this](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor).
 

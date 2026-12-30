@@ -1,12 +1,21 @@
 # Many tools
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 An agent sends the description and the schema of every tool with every model call. With many tools, your own or imported
 over MCP, that is a long list to pay for and to choose from. Tool search (experimental, in `kait-middleware`) keeps a
 group of tools out of the list until the model finds them with one search tool:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.middleware.toolSearchMiddleware
+
 fun orderDesk(model: ChatModel, imported: List<Tool>): SimpleAgent = createAgent {
     this.model = model
     tools { readTool<OrderId>("get_order", "Reads one order") { order -> orders.read(order.id) } } // always in the list
@@ -50,7 +59,7 @@ The search tool is `search_tools` with one argument, `query`. Its answers, and t
 |---|---|
 | Tools matched | The name and the start of the description of up to `maxResults` tools, 5 by default, the best first. They are in its list from the next model call on. |
 | More matched | The same, and that more exact words find others. |
-| Nothing matched | A normal result: the search finished and no tool matched these words. |
+| Nothing matched | A normal result: no tool matched these words, and to search once more with other words for the same thing before it tells the user that it cannot do it. |
 | The search failed | An error result: it is not known whether a tool fits. The exception goes to `onToolError` or the log, not to the model. |
 | It calls a tool that it did not find yet | An error result: the tool was not offered, and which tools it can call, `search_tools` among them. The tool does not run. |
 
@@ -78,6 +87,13 @@ To match by meaning, implement `ToolMatcher`. It gets the query and the tools of
 best first:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.middleware.ToolMatcher
+import dev.ryvn.kait.middleware.toolSearchMiddleware
+
 /** [likeness] asks your embedding model how close two texts are, from 0 to 1. */
 class ByMeaning(private val likeness: suspend (String, String) -> Double) : ToolMatcher {
     override suspend fun match(query: String, tools: List<Tool>): List<Tool> =

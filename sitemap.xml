@@ -55,10 +55,19 @@
         <loc>https://ryvn-dev.github.io/kait/guide/delegation/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/file-tools/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/guide/files/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/ktor/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/langchain4j/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/memory/</loc>
@@ -67,7 +76,16 @@
         <loc>https://ryvn-dev.github.io/kait/guide/models/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/old-tool-results/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/guide/production/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/quarkus-spring-boot/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/record-a-write/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/retrieval/</loc>
@@ -140,6 +158,9 @@
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/recipes/data-class-from-text/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/finish-stopped-runs/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/recipes/local-model-with-ollama/</loc>

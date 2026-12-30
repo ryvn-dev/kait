@@ -1,6 +1,6 @@
 # Threat model
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page says what Kait protects, what it relies on you for, and where it falls short today. Read it before an agent of
 yours can change something that matters. The long form, part by part, is in
@@ -19,6 +19,9 @@ It does not defend against:
 - A store, a clock or an application that tells it something false.
 - What your tools reveal. The model reads every tool result, and what it read can go into its answer or into any other
   tool you gave it.
+- What a model writes into a file that something else runs or obeys: a build script, a configuration, a page of
+  instructions for another agent. `fileTools` writes only what your `allowWrite` allows, and the check sees the path and
+  the text, so name the paths that may be written.
 - A wrong or harmful answer in text. Guardrails are yours to add.
 - The network, the operating system and the dependencies under it.
 
@@ -71,6 +74,8 @@ Kait does not check these. The right column is what can happen where one of them
 |---|---|
 | The principal and tenant your application passes | One person reads another's history, resumes their turn or decides their approval |
 | Your `allow` check | A write runs that should not have. Kait enforces the answer, not its correctness |
+| The folder your application gives `fileTools` | The model reads files it should not. Kait keeps it inside the folder, not away from a file in it |
+| Every other program that can write in that folder | A link that it puts there while a call runs can lead the call out of the folder |
 | Your choice of `readTool` or `writeTool` | A write declared as a read runs with no required check, no idempotency key and no unknown outcome |
 | The store's compare-and-set | Two processes both start one call, or a stale save replaces a newer one |
 | The store's clock | An approval lives longer than you set, or a lease ends while its owner still runs. On SQLite the clock is the host's |
@@ -96,7 +101,8 @@ Only your application can do the following:
 - Pass cancellation on to the remote request, or reconcile by the key
   before you act on an unknown outcome.
 - Restrict and encrypt the database. Whoever can write to it can approve
-  anything, and a paused turn is stored there as plain JSON.
+  anything, and a paused turn is stored there as plain JSON unless you
+  give the JDBC stores [a codec](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md).
 - Set TLS, rate limits, CORS and, with cookies, CSRF protection. Call
   `finishExpiredTurns` on a schedule: Kait does not sweep by itself.
 
@@ -117,8 +123,8 @@ Kait does not stop these today. [Limitations](https://ryvn-dev.github.io/kait/li
 - An approval rule that counts a turn's calls sees one tool in one turn,
   so two turns, or two tools, can each stay under the limit:
   [paused turns and approvals](https://ryvn-dev.github.io/kait/limitations/index.md#paused-turns-and-approvals).
-- A paused turn's history, calls and arguments are stored unencrypted,
-  and one that is never resumed stays until you delete it:
+- A paused turn's history, calls and arguments are stored unencrypted
+  unless you give the JDBC stores a codec, and one that is never resumed stays until you delete it:
   [paused turns and approvals](https://ryvn-dev.github.io/kait/limitations/index.md#paused-turns-and-approvals).
 - Processes on SQLite, or on a store given a `clock`, disagree about
   expiry and leases by the skew between their hosts:
@@ -179,6 +185,9 @@ not exist.
   `current behaviour - a run deleted with SQL and created again reuses its versions`.
 - `ManagedStrategyOperationsTest.kt`:
   `current behaviour - a model call made directly by a strategy is not charged to withBudget`.
+- `McpCallTimeoutTest.kt`:
+  `current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, unless the client has kaitMcpTimeouts`.
+  The engine cannot be read from the MCP client, so nothing warns.
 - `ResumedOperationIdTest.kt`:
   `current behaviour - a declared key reused for other arguments after a restart is passed on unchanged`.
 - `RunObservationTest.kt`:
@@ -198,7 +207,7 @@ not exist.
   run.
 - Approval hashes and operation ids are also tested on random input from
   fixed seeds.
-- Three TLA+ models of the design are checked within stated bounds ([verification](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md)). They
+- Three TLA+ models of the design are checked within stated bounds ([verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md)). They
   describe the design. No run of the Kotlin code has been compared with them.
 
 Some testing is not done. No outside security review is recorded in this repository, no long-running load test is part

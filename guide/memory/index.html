@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -785,6 +785,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../files/" class="md-nav__link">
         
   
@@ -847,6 +874,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -967,6 +1021,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         At a glance
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deleting-a-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Deleting a conversation
       </span>
     </span>
   </a>
@@ -1308,6 +1373,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../code-tools/" class="md-nav__link">
         
   
@@ -1452,6 +1544,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../search-moves/" class="md-nav__link">
         
   
@@ -1514,6 +1660,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1825,6 +1998,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2599,6 +2799,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#deleting-a-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Deleting a conversation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#concurrent-calls-on-one-conversation" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2738,6 +2949,10 @@ Every snippet on this page compiles in the repository's build.</p>
 <td>Pass the same <code>conversationId</code> on each call, and give the agent a checkpointer.</td>
 </tr>
 <tr>
+<td><a href="#deleting-a-conversation">Delete a conversation</a></td>
+<td>The messages go, the id stays: make it opaque.</td>
+</tr>
+<tr>
 <td><a href="#concurrent-calls-on-one-conversation">Take several calls at once</a></td>
 <td>One agent instance runs the calls of one conversation one after the other.</td>
 </tr>
@@ -2755,10 +2970,18 @@ Every snippet on this page compiles in the repository's build.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="deleting-a-conversation">Deleting a conversation<a class="headerlink" href="#deleting-a-conversation" title="Permanent link">&para;</a></h2>
+<p>The experimental <code>JdbcConversationStore.deleteConversation(id)</code> deletes the messages of one conversation. A run that
+loaded the conversation before cannot bring it back: its save fails with KAIT-E124. The store keeps the id and the number
+of its last version for that, so choose ids that say nothing about a person. A turn (<code>start</code>) keeps messages in the
+execution store as well, until <code>deleteFinishedRuns</code> deletes its run.</p>
 <h2 id="concurrent-calls-on-one-conversation">Concurrent calls on one conversation<a class="headerlink" href="#concurrent-calls-on-one-conversation" title="Permanent link">&para;</a></h2>
 <p>Concurrent runs on the same <code>conversationId</code> are serialized per agent instance, so history stays coherent, including
 across a structured output repair attempt. Runs on different conversations proceed in parallel. Waiting for a busy
 conversation counts toward the invoke <code>timeout</code>.</p>
+<p>A tool or hook that asks its own agent for the conversation its run holds would wait for itself. That call throws
+KAIT-E149 at once and does nothing: pass another <code>conversationId</code>, or none. Kait knows such a call by its coroutine, so
+one made outside it, as with <code>runBlocking</code> in a blocking handler, still waits until the <code>timeout</code>.</p>
 <h3 id="when-a-save-fails">When a save fails<a class="headerlink" href="#when-a-save-fails" title="Permanent link">&para;</a></h3>
 <p>If saving history fails after a run completes, Kait throws <code>CheckpointException</code> with the finished answer attached as
 <code>exception.result</code> instead of silently losing it.</p>
@@ -2901,7 +3124,7 @@ built-in routes do.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

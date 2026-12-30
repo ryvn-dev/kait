@@ -38,7 +38,7 @@
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.3.0-alpha.1
+        <div class="library-version" id="library-version">0.4.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -96,7 +96,7 @@
     <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">UnknownToolOutcomeException</a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>toolName<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>intentId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">message<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span>"Tool '$toolName' outcome is unknown for intent '$intentId'. " +
         "No result was recorded for this tool call, and it may have taken effect. " +
         "Do not retry under a new identity; query or reconcile intent '$intentId' first, and repeat the write under " +
-        "it only once the other system says that it did not take effect."<span class="token punctuation">, </span></span><span class="parameter ">cause<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span> : <a href="../-kait-exception/index.html">KaitException</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Errors.kt#L476">source</a>)</span></span></div><p class="paragraph">A write tool, or the block of a <code class="lang-kotlin">durableStep</code>, may have taken effect, but no confirmed result arrived (KAIT-E123). For a durable step <a href="tool-name.html">toolName</a> is the step's id, <a href="intent-id.html">intentId</a> is <code class="lang-kotlin">&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;</code>, the <a href="-unknown-tool-outcome-exception.html">cause</a> is what the block threw, and the step stays started until it is reconciled.</p></div></div>
+        "it only once the other system says that it did not take effect."<span class="token punctuation">, </span></span><span class="parameter ">cause<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span> : <a href="../-kait-exception/index.html">KaitException</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Errors.kt#L481">source</a>)</span></span></div><p class="paragraph">A write tool, or the block of a <code class="lang-kotlin">durableStep</code>, may have taken effect, but no confirmed result arrived (KAIT-E123). For a durable step <a href="tool-name.html">toolName</a> is the step's id, <a href="intent-id.html">intentId</a> is <code class="lang-kotlin">&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;</code>, the <a href="-unknown-tool-outcome-exception.html">cause</a> is what the block threw, and the step stays started until it is reconciled.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -166,6 +166,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">val </span><a href="../-kait-exception/code.html">code</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Stable error code, prefixed to the message, such as <code class="lang-kotlin">KAIT-E104</code>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1997694204%2FProperties%2F1250888910" anchor-label="forTheModel" id="-1997694204%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="for-the-model.html"><span>for</span><wbr><span>The</span><wbr><span><span>Model</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1997694204%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="for-the-model.html">forTheModel</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: the sentence a model reads as the call's error result, with what to do next. It is the same for every tool: <a href="../-tool-timeout-exception/index.html#1824300659%2FProperties%2F1250888910">message</a> and <a href="intent-id.html">intentId</a> are for a developer, and only the application can act on them.</p></div></div></div>
                 </div>
               </div>
             </div>

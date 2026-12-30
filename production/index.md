@@ -1,6 +1,6 @@
 # Limits, retries and middleware
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page describes what a running agent needs beyond a first working one: the full retry and timeout contract, custom
 middleware hooks, and the built-in budgets, guardrails, tool limits, listeners, and summarization. It also lists what a
@@ -14,7 +14,7 @@ call returns. To get started, see the [quickstart](https://ryvn-dev.github.io/ka
 | | Behaviour |
 |---|---|
 | `timeout` | One deadline for the whole run, from waiting for a busy `conversationId` to saving history. It covers every model call, retry, tool, and structured repair. On expiry, the run throws `KaitTimeoutException`. `afterAgent` cleanup still runs first, so the call can return up to `cleanupTimeout` later. |
-| Retried errors | Kait retries `RateLimitException` (429), and `ProviderException` with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). It never retries other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), or cancellation. It never retries a stream after its first `Token`, though held text under the experimental `streamOnlyAcceptedText` can still retry. It never retries a failure caused, anywhere in its cause chain, by an HTTP protocol error (`ProtocolException`), a refused certificate (`CertificateException`, `SSLPeerUnverifiedException`), or an interrupted read or write other than a socket timeout (`InterruptedIOException`), because sending the same request again fails the same way. If a provider sends `x-should-retry`, that header decides for a refused call, as in the official OpenAI clients. `true` retries any status, still at most `maxRetries` times. `false` retries none, a 429 included, which then is a `ProviderException` with status 429 (experimental `ProviderException.shouldRetry`). `openAi(...)` reports a 2xx reply it cannot read (another format, or over its size limit) with a `ProtocolException` cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as `suppressed`. |
+| Retried errors | Kait retries `RateLimitException` (429), and `ProviderException` with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). It never retries other 4xx, an OpenAI 429 for an exhausted quota (`insufficient_quota`, a `ProviderException` with status 429), or cancellation. It never retries a stream after its first `Token`, though held text under the experimental `streamOnlyAcceptedText` can still retry. It never retries a failure caused, anywhere in its cause chain, by an HTTP protocol error (`ProtocolException`), a refused certificate (`CertificateException`, `SSLPeerUnverifiedException`), or an interrupted read or write other than a socket timeout (`InterruptedIOException`), because sending the same request again fails the same way, or by an interrupted thread (`InterruptedException`, `ClosedByInterruptException`), which was asked to stop. If a provider sends `x-should-retry`, that header decides for a refused call, as in the official OpenAI clients. `true` retries any status, still at most `maxRetries` times. `false` retries none, a 429 included, which then is a `ProviderException` with status 429 (experimental `ProviderException.shouldRetry`). `openAi(...)` reports a 2xx reply it cannot read (another format, or over its size limit) with a `ProtocolException` cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as `suppressed`. |
 | Waits | Before retry n (from 1), the wait is drawn evenly from the upper half of a window. The window starts at 200 ms and doubles, to at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. If the provider sent a readable `retry-after-ms` or `Retry-After` on a failure that is retried anyway, the retry waits exactly that long instead, and `0` retries at once. A wait over 60 s (`maxRetryAfter`), or one that would end after the run's `timeout`, is not started. The call then fails at once with the provider's error, whose `retryAfter` names the wait. Neither wait header makes another failure retryable. |
 | Count | With `maxRetries = 3`, a model call makes up to 4 provider requests. `maxProviderAttempts` caps requests per run, including requests made through the experimental `KaitRun.callModel` such as the summary call. |
 | Position | The built-in retry is the innermost `wrapModelCall`. Your hooks, `modelCallLimitMiddleware`, and `listenerMiddleware` (one record) see one model call however many requests it took. `use(retryMiddleware(...))` replaces the built-in retry, at the position you register it. Only a retry middleware registered directly replaces it. One wrapped inside your own middleware adds a second retry around the built-in one, so set `maxRetries = 0` then. |
@@ -47,7 +47,8 @@ on the tool:
   KAIT-E113.
 - A write retries it only under `Transient`, with the same idempotency key, arguments and operation.
 - Any other write that runs over ends as `UnknownToolOutcomeException` (KAIT-E123) with the timeout as its cause, because
-  it may have landed. It is never run again, and in a durable turn it leaves its step started.
+  it may have landed. Kait does not run it again on its own; the model can still ask for it again
+  ([when a write can run twice](#when-a-write-can-run-twice)). In a durable turn it leaves its step started.
 
 The run's `timeout`, cancelling the caller and a lost lease end the call as they would without the bound, even when they
 come at the same instant. A timeout the handler runs into itself stays the tool's own failure.
@@ -72,10 +73,16 @@ metered. Calling `callModel` after the run ended throws `KaitConfigurationExcept
 
 ## Advanced: middleware hooks
 
+Each Kotlin snippet from here to the end of the page shows the imports that the ones above it do not.
+
 Most applications never need middleware hooks. Use them when cross-cutting behaviour does not fit in ordinary Kotlin
 around the agent. They hook into every step of the agent loop as plain suspend lambdas:
 
 ```kotlin
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
 val agent = createAgent {
     model = openAi("gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
@@ -161,6 +168,13 @@ For reusable middleware, implement the `AgentMiddleware` interface instead. Ever
 override only what you need:
 
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+
 class AuditMiddleware : AgentMiddleware<Unit> {
     override suspend fun wrapModelCall(
         request: ModelRequest,
@@ -250,6 +264,15 @@ Only the two with `storedKey` count over several turns, for one customer or one 
 "At most 100.00 refunded per customer and day" and "at most 2 million tokens per customer and day" (experimental):
 
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.createAgent
+import java.time.LocalDate
+import java.time.ZoneOffset
+
 @OptIn(ExperimentalKaitApi::class)
 fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAgent<User>(model) {
     fun today() = LocalDate.now(ZoneOffset.UTC)
@@ -287,10 +310,13 @@ pauses and restarts.
 | failed, or was refused | is given back |
 | has no known outcome | stays held until you [reconcile the call](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) |
 
-- A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
-  and that it must not split the amount; then your `because`, as "The limit says: ...". It goes on from there.
+- A call over the limit does not end the turn. The model reads first that the call did not run and nothing was done, then its
+  amount and the maximum, that it should tell the user, and that it must not call again with a smaller amount or several
+  smaller ones; then your `because`, as "The limit says: ...". It goes on from there.
 - `because` is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
   and what to do instead, not what the customer had.
+- Give every limit a `because` that names its period. The period is only in your `key`, which no text holds, so Kait's own
+  text cannot say it. A model that is told no period may tell the user one of its own, such as "try again tomorrow".
 - When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The
   approver reads that it goes over in `PendingApproval.because`. An approved call counts, so later calls are refused or
   wait too.
@@ -323,7 +349,9 @@ The run uses the state that hooks return. An `afterModel` hook that rewrites the
 text and which tool calls execute. Removing tool calls blocks them, with no orphan tool results. An `afterAgent`
 replacement is what `invoke` returns and `Completed` carries. History is committed before `afterAgent` hooks run, so
 their rewrites never change saved history. Hooks see `RunEnd.Completed` only after the commit succeeds, and a failed
-commit reaches them as `RunEnd.Failed`.
+commit reaches them as `RunEnd.Failed`. A cancellation during the commit is not a failed commit: they see
+`RunEnd.Cancelled` then, or `RunEnd.Failed` with a `KaitTimeoutException` when it was the run's `timeout`, as at any other
+point of the run.
 
 To reject an answer and ask the model again, call `reask` inside `afterModel` (experimental, opt-in; see
 [API stability](https://ryvn-dev.github.io/kait/compatibility/index.md#stable-and-experimental-api)). The rejected answer never becomes part of the
@@ -390,7 +418,7 @@ run, never on the instance.
 
 `budgetMiddleware` is in `kait-core`. The others are in the `kait-middleware` artifact (package
 `dev.ryvn.kait.middleware`), which the default `kait` artifact already includes. Depend on
-`io.github.ryvn-dev:kait-middleware:0.3.0-alpha.1` directly only if you assemble the modules yourself. Their exceptions,
+`io.github.ryvn-dev:kait-middleware:0.4.0-alpha.1` directly only if you assemble the modules yourself. Their exceptions,
 `GuardrailTripwireException` and `ToolTimeoutException`, stay in `kait-api`.
 
 | Factory | Module | Default | On a hit |
@@ -402,11 +430,17 @@ run, never on the instance.
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result; a completed write stays successful |
 | `listenerMiddleware(listener)` | `kait-middleware` | none | observes only |
 | `toolSearchMiddleware { addAll(tools) }` (experimental) | `kait-middleware` | `maxResults = 5`, `ToolMatcher.Keywords` | a call to a tool that no search found does not run; [Many tools](https://ryvn-dev.github.io/kait/guide/tool-search/index.md) |
+| `oldToolResultsMiddleware(keepExchanges) { readTool(...) }` (experimental) | `kait-middleware` | none: you pass `keepExchanges` | one line in place of each older result of those tools, in the request only; [Old tool results](https://ryvn-dev.github.io/kait/guide/old-tool-results/index.md) |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; at most `triggerTokens` of history in the summary request; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
 ### Cost and content guardrails
 
 ```kotlin
+import dev.ryvn.kait.TokenPricing
+import dev.ryvn.kait.middleware.GuardrailResult
+import dev.ryvn.kait.middleware.inputGuardrailMiddleware
+import dev.ryvn.kait.middleware.outputGuardrailMiddleware
+
 val agent = createAgent {
     model = openAi("gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
@@ -507,6 +541,10 @@ makes with the experimental `KaitRun.callModel` skips every `wrapModelCall` midd
 ### Tool timeouts, output limits, and write checks
 
 ```kotlin
+import dev.ryvn.kait.middleware.toolOutputLimitMiddleware
+import dev.ryvn.kait.middleware.toolTimeoutMiddleware
+import kotlin.time.Duration.Companion.seconds
+
 val agent = createAgent {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -535,8 +573,10 @@ These limits act at the tool boundary. A timed-out tool is cancelled, and the mo
 to. `onTimeout = ToolTimeoutBehavior.Throw` fails the run with `ToolTimeoutException` instead. A result the handler
 returned just as the limit ended is kept.
 
-For a write tool that had not returned, the outcome is unknown either way. `Throw` surfaces `UnknownToolOutcomeException`
-(KAIT-E123), and the error result carries `outcome = Unknown` and tells the model not to retry under a new identity.
+For a write tool that had not returned, the outcome is unknown either way. `Throw` surfaces
+`UnknownToolOutcomeException` (KAIT-E123), and the error result carries `outcome = Unknown` and tells the model not to
+do it again and to tell the user that it is not known whether it was done and has to be checked. The idempotency key to
+check it by is in the exception, in the log and in [`store.openWrites()`](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step).
 Cancellation is cooperative, so blocking code must be interruptible, and side effects that already happened are not
 undone. The run `timeout` still bounds the whole invoke and surfaces as `KaitTimeoutException`.
 
@@ -548,8 +588,8 @@ An agent already sends its model at most `maxToolOutputChars` of one output, and
 [read on](https://ryvn-dev.github.io/kait/guide/tools/index.md#a-long-output). The middleware sets a smaller limit, for all tools or for one, and the model cannot
 read on in what it cut.
 
-The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
-It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
+The output limit trims the result the model sees after the tool returns, with a notice that tells the model to call the tool
+again with arguments that return less. It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
 error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
 `maxChars`.
 
@@ -563,6 +603,9 @@ does the run stop, and it starts nothing after it (`BlockingCancelTest`). To hav
 the thread, run such a call in `runInterruptible(Dispatchers.IO)`:
 
 ```kotlin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+
 fun invoiceAgent(chatModel: ChatModel, ledger: Ledger) = createAgent {
     model = chatModel
     tools {
@@ -622,7 +665,7 @@ beside the run: the bytes. What is kept, where, and for how long:
 
 | What | Where | Until |
 |---|---|---|
-| The part that names a file: id, length, type, name, run | In the tool's output: the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
+| The part that names a file: id, length, type, name, run | In the tool's output, or in the user message it [came with](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message): the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
 | The bytes, an agent without an execution store | `InMemoryFileStore`, 256 MiB by default | The store is over its size, when the files of ended runs go, the longest ended first; or the process ends |
 | The bytes, an agent with a `JdbcExecutionStore` | The file tables of that database | `deleteFinishedRuns` deletes the run. Nothing deletes a run before you call it |
 | The bytes, `fileStore = ...` of your own | Your storage | `deleteUnnamedFiles` finds the run gone |
@@ -637,7 +680,8 @@ The second costs one `loadRun` for each run that has files older than `savedBefo
 Size the storage from `maxFileBytesPerRun` (64 MiB by default) times the runs you keep, and lower `maxFileBytes`
 (16 MiB), `maxFilesPerRun` (32) and `maxFileBytesPerRun` to what your tools make; none of the three defaults was
 measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
-another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.
+another process starts from the files its stored steps and state name. A tool's file over a limit is an error result for the model, and nothing of
+it is kept. A message's file over a limit is refused before the run starts (KAIT-E150).
 
 Kait serves no file. Your download route checks its caller, passes the owner to `openFile`, and sends the stream as an
 attachment with `X-Content-Type-Options: nosniff`: the name and the media type of a part are what a tool said, and a
@@ -654,6 +698,9 @@ Before retry n (from 1), the wait is drawn evenly from the upper half of a windo
 then 200 to 400 ms, up to 2.5 to 5 s.
 
 ```kotlin
+import dev.ryvn.kait.ToolRetryPolicy
+import kotlin.time.Duration.Companion.milliseconds
+
 val retryingAgent = createAgent {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -683,7 +730,8 @@ val retryingAgent = createAgent {
   that ran past its `toolCallTimeout` or the tool's own `timeout` (KAIT-E113).
 - These are never retried: a denial, a configuration error, invalid arguments, an `UnknownToolOutcomeException` the
   handler throws, cancellation (a timeout the handler ran into itself included), fatal JVM errors, and a failure the
-  provider retry also never repeats (protocol, certificate, interrupted I/O other than a socket timeout).
+  provider retry also never repeats (protocol, certificate, interrupted I/O other than a socket timeout, an interrupted
+  thread). An `InterruptedException` asks the work to stop, so the call ends after that one attempt.
 - When the last attempt of a write fails with anything but a `ToolException`, the call ends `Unknown` (KAIT-E123).
   Reconcile by the key before you try again.
 - A write whose last attempt threw `ToolException` after an earlier attempt failed some other way also ends `Unknown`.
@@ -699,6 +747,12 @@ val retryingAgent = createAgent {
 ### Run observability
 
 ```kotlin
+import dev.ryvn.kait.middleware.AgentListener
+import dev.ryvn.kait.middleware.ModelCallRecord
+import dev.ryvn.kait.middleware.RunSummary
+import dev.ryvn.kait.middleware.ToolCallRecord
+import dev.ryvn.kait.middleware.listenerMiddleware
+
 class MetricsListener : AgentListener<Unit> {
     override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
         metrics.recordModelCall(call.duration, call.usage, failed = call.error != null)
@@ -720,7 +774,8 @@ val agent = createAgent {
 ```
 
 `AgentListener` has four no-op callbacks: `onRunStart`, `onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when
-the run fails. `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`, or `Cancelled`. Middleware
+the run fails. The experimental `onToolRefused` is a fifth. It is called once for each tool call that a check, a person or a
+limit refused before it ran (`ListenerRefusalTest`). `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`, or `Cancelled`. Middleware
 `afterAgent { state, end, context -> ... }` sees the same `RunEnd`, and state replacements are adopted only on
 completion. Every record carries the `runId`, so you can tell records of concurrent runs apart.
 
@@ -759,7 +814,8 @@ next ([What happened to this run?](https://ryvn-dev.github.io/kait/durable-steps
 execution store keeps.
 
 To send runs, model calls and tool calls to OpenTelemetry as spans without content, pass `openTelemetryListener`
-(experimental, in `kait-otel`) to `listenerMiddleware`. See [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md).
+(experimental, in `kait-otel`) to `listenerMiddleware`. For metrics, pass `openTelemetryMetrics` (experimental, in the
+same module). See [Tracing with OpenTelemetry](https://ryvn-dev.github.io/kait/guide/tracing/index.md).
 
 Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line
@@ -782,21 +838,27 @@ The lines are:
 | Level | Logger | When |
 |---|---|---|
 | ERROR | `dev.ryvn.kait.ktor.KaitRoutes` | A built-in route answers a failure with a 500; the cause is attached |
+| WARN | `dev.ryvn.kait.core.AgentBuild` | An agent with a write tool was built on an execution store without run leases, such as a wrapper written as `ExecutionStore by inner`, once per agent built ([wrapping a store](https://ryvn-dev.github.io/kait/stores/index.md#wrapping-a-store)) |
 | WARN | `dev.ryvn.kait.core.RetryMiddleware` | A model call failed on every retry attempt |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251) |
+| WARN | `dev.ryvn.kait.core.MessageFiles` | A file of an earlier message is no longer in the file store, so a model request went without it, once per file in a run; the keys `runId`, `fileRunId` and `fileId` name it |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
 | WARN | `dev.ryvn.kait.middleware.ToolTimeoutMiddleware` | A `perTool` entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry |
+| WARN | `dev.ryvn.kait.middleware.ToolTimeoutMiddleware` | A write ran past its limit, so its outcome is unknown; the keys `tool` and `key` name it |
 | DEBUG | the retry loggers above, `dev.ryvn.kait.openai.OpenAiChatModel` | Each retry, with its attempt and wait |
 
 ### Long conversations
 
 ```kotlin
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.middleware.summarizationMiddleware
+
 val summarizer = openAi("gpt-6-luna")
 
 val agent = createAgent {
@@ -857,6 +919,9 @@ reply as cut off, and a call that a strategy of your own builds from a cut-off r
 
 ## When a write can run twice
 
+A duplicate write, such as a second refund or booking, comes from a tool that is called again: after a retry, a timeout,
+a restart, or a model that asks twice.
+
 Kait does not guarantee that a write tool runs at most once. It hands the handler an idempotency key
 (`writeTool(...) { input, context, key -> }`) so that the other system can tell a repeat from a new write. Only that
 system can make the effect happen once.
@@ -876,22 +941,61 @@ Under `WriteRepeat.NewWrite`, the key depends on where the call runs:
 - For a tool exported with kait-mcp's `kaitTools`, it is such a key too, unless the request carries a key of the form an
   imported write sends. Then it is `<name>:<that key>`, the same when the caller repeats the call.
 
-Tools imported with kait-mcp's `mcpTools` are registered with `WriteRepeat.NewWrite`. An imported write sends a SHA-256
+Tools imported with kait-mcp's `mcpTools` are registered with `WriteRepeat.NewWrite`, unless `idempotencyKeys` gives the
+tool a key function of its own. An imported write sends a SHA-256
 of the key Kait hands it, in a run the operation id, as `sha256:<hex>` in the `tools/call` request's `_meta` under
 `dev.ryvn.kait/idempotencyKey` (`McpPeerTest`). The run id, which can name the user and tenant, therefore never reaches
 the server. That is a Kait convention, not part of MCP, so the server tells a repeated call from a new one only if it
-reads that key, as a tool exported with `kaitTools` does.
+reads that key, as a tool exported with `kaitTools` does. Without a key function that key is new in every turn, so it does
+not help when the user asks again in a later message. With one the server gets the same key each time
+(`McpRepeatAfterUnknownTest`).
 
-A write tool runs more than once in these cases:
+A write can be made more than once in these cases:
 
 | Case | What runs again | `WriteRepeat.NewWrite` key on the repeat | Key function's key on the repeat |
 |---|---|---|---|
-| The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again | the handler, at a later model step | new: the step changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
+| The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again, in the same turn or in a later one because the user says "I see nothing, do it again". In `invoke` and `stream` always; in a turn of `start` only where it does not find the earlier request, as said below the table | the handler, at a later model step or in another run | new: the step or the run changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy needs a key function (KAIT-E209) | the same on every attempt |
+| The HTTP client in your handler sends a request again by itself, as some do after a connection failure | the request, inside one run of the handler: Kait does not see it | the same, if the request carries it | the same, if the request carries it |
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
 | Two turns on one conversation run at once | both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (`SqliteConcurrentConversationTurnsTest`) | different: two run ids | the same, when the inputs match |
 | A plain `tools.call(...)` in an experimental run scope, after a restart or from two processes running the same store run id (`TwoProcessTest`); also calling it again with the same step and index in one scope | the call: nothing about it is recorded | refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside `durableStep`; otherwise the same, since the run id is yours and `<run id>:<step>:<index>` repeats | the same |
 | A reconciler records a result for a Started (experimental) durable step whose owner is still running it, and the work is run again after that record (`SqliteLiveOwnerReconcileTest`) | the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it | new: a new step version gets a new operation id | the same, when derived from the same input: the other system deduplicates |
+
+Turn off such repeats of the HTTP client for writes, or send the key in a form that the other system honours.
+
+An unknown write tells the model not to do it again. In `invoke` and `stream` nothing in Kait enforces that: the next call of
+the tool reaches your handler as any other does. A turn of `start`, `resume` or `streamTurn` (experimental) does not send a
+write while an earlier request for it is unsettled. It finds that request in two ways:
+
+- An earlier model step of the same run called the same tool with the same arguments.
+- An earlier model step of the same run, or another run that is not finished, called the same tool under the same key of the
+  tool's own key function. The other arguments do not matter. A key that Kait made is never used for this.
+
+So a `WriteRepeat.NewWrite` write is still sent again in the next run, and in the same run with other arguments. A call that a
+person approved is sent too.
+
+The model then tells the user that the earlier request is being checked. Kait checks nothing itself, so make that true:
+`onToolRejected` hears which run, step and version it is, a warning is logged, and
+[`store.openWrites()`](https://ryvn-dev.github.io/kait/durable-steps/index.md#reconciling-a-started-step) lists the write. A person or a job has to settle it with
+`reconcileCompleted` or `reconcileFailed`; until then each such repeat is refused. After that the write can go out again, also
+after `reconcileCompleted` (`RepeatAfterUnknownTest`).
+
+The same key helps only as long as the other system remembers it. For a write that must not be repeated, two guards hold over
+turns, processes and restarts (experimental):
+
+- **A record under the id of the business operation**, inside the handler: [`recordedWrite`](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#one-write)
+  for another system, [`transactionStep`](https://ryvn-dev.github.io/kait/guide/record-a-write/index.md#a-change-in-your-own-database) for your own database. Take
+  the run id from the operation, such as `refund-42`. The key that the handler gets is no such id under
+  `WriteRepeat.NewWrite`, where it is new for each call. This works with `invoke` and `stream` too. In a turn of `start` a
+  lost answer leaves two open steps, the turn's and the record's. When the tool has a key function, a new run reads the
+  recorded answer or makes the write again only once both are settled.
+- **A limit of one for that id** on the tool of a durable agent: `limitTotal(max = 1, key = { refund, _ -> "refund/${refund.id}" },
+  amount = { _, _ -> 1 })` ([a limit over every run](#a-limit-over-every-run)). A write with an unknown outcome keeps its hold
+  until you reconcile it, so a second call does not run. When the turn finds the open request as above, the model reads that it
+  is being checked. Otherwise it reads that the call did not run and nothing was done.
+  That is about the second call only: say in `because` that an earlier request may have gone through. `invoke` and `stream`
+  refuse such a tool, and an imported MCP tool takes no limit.
 
 A write that completed is not reported as failed, so the model is not invited to repeat it. `toolOutputLimitMiddleware`
 keeps a completed write successful whatever the size of its output, with a notice that says the write happened

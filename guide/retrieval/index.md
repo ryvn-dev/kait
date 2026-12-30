@@ -1,6 +1,6 @@
 # Answers from your documents
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-rag` (experimental) gives a model read tools over documents you index: a ranked search, an exact search that counts,
 a list of the documents, and reads by id and by place. Add
@@ -18,17 +18,20 @@ The rules:
 4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
    from following them. Give [write tools](https://ryvn-dev.github.io/kait/guide/tools/index.md) their own `allow` check.
 5. You bring the text and the index. Kait has no embeddings and no vector store of its own. `InMemoryDocumentIndex`
-   matches words, for tests and small data. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or
-   implement `PassageSearch`.
+   finds the passages that have any word of the query, best first, for tests and small data. It does not know the meaning
+   of a word or its other forms. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or implement
+   `PassageSearch`.
 
 Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:
 
-- [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
+- [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.
-- [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md) gives the model tools over a workbook (`.xlsx`, `.xlsm`) or
+- [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md) gives the model tools over a workbook (`.xlsx`, `.xlsm`) or
   CSV file. It needs no index.
 
 ## Chat with a PDF
+
+Each snippet on this page shows the imports that the ones above it do not.
 
 Extract the text page by page with a library of your choice or with `readPdf` of `kait-rag-pdf`.
 Index it with a locator for each page, and add the tools:
@@ -74,6 +77,9 @@ fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer)
 }
 ```
 
+`history` is the checkpointer that keeps the conversation, for example `InMemoryCheckpointer()` of `dev.ryvn.kait.core`
+([memory](https://ryvn-dev.github.io/kait/guide/memory/index.md)).
+
 `Citation` has the passage id and the locator, so a [typed answer](https://ryvn-dev.github.io/kait/guide/structured-output/index.md) carries citations you can
 check:
 
@@ -90,6 +96,12 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 }
 ```
 
+The model writes such an answer as JSON, and so does a scripted model in a test:
+
+```json
+{"text": "The fee is 5 percent.", "citations": [{"passageId": "contract-7#11-9b1c40de7a52", "locator": "page 12"}]}
+```
+
 - `invoke` and a completed turn return an `AgentResult`. There, use `result.sources()`, with no conversation needed.
 - `sources(answer.runId)` counts this run only. When a follow-up answer may rest on what an earlier turn found, pass
   `sources(runId = null)` for the whole conversation.
@@ -100,13 +112,16 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 
 ## Which tool for which question
 
-| The question | Tool | What it returns |
-|---|---|---|
-| A topic: "what happens when I pay late?" | `search` | The best passages for the words, 5 unless you set `limit`. It ranks and does not enumerate |
-| An exact wording, a count, every occurrence: "how many pages mention a penalty?" | `find_text` | How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page |
-| A place you know: "what is on page 12?" | `read_at` | The passages of that place in one document |
-| "What did I upload?" | `list_documents` | Id, name when the index has one, and number of passages of each document |
-| A passage that was cut, or a known passage id | `read_passage` | The text of one passage |
+| The question | Tool | Arguments | What it returns |
+|---|---|---|---|
+| A topic: "what happens when I pay late?" | `search` | `query`, `cursor` | The best passages for the words, 5 unless you set `limit`. It ranks and does not enumerate |
+| An exact wording, a count, every occurrence: "how many pages mention a penalty?" | `find_text` | `terms` (a list), `document`, `cursor` | How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page |
+| A place you know: "what is on page 12?" | `read_at` | `document`, `locator` | The passages of that place in one document |
+| "What did I upload?" | `list_documents` | `cursor` | Id, name when the index has one, and number of passages of each document |
+| A passage that was cut, or a known passage id | `read_passage` | `id`, `from` | The text of one passage |
+
+A call always has `query`, `terms`, `id`, and `document` and `locator` of `read_at`; the model may leave out the rest.
+A [scripted model](https://ryvn-dev.github.io/kait/guide/testing/index.md#a-scripted-tool-call) in a test uses the same names.
 
 `search` and `read_passage` are always there. The others are there when the index says that it can do it:
 `InMemoryDocumentIndex` has all three, a [LangChain4j store](#an-index-in-a-langchain4j-store) has `read_at`.
@@ -197,7 +212,7 @@ Give the index to `searchTools` like any other. `put` splits and embeds the docu
   `searchesEveryPassage = true` when the store has no vector index: then it says that nothing matched. `read_passage` and
   `read_at` have no such mark, and can call a place empty that is not.
 
-[Its README](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
+[Its README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
 
 ## Your own index
 
@@ -268,7 +283,7 @@ the model gets its tool:
   contract skips its cases.
 - An index that wraps another one returns the other's `abilities` and passes the calls on. `searchTools` reads `abilities`
   once, when the tools are registered.
-- Override `fetchAt` when you index PDFs with [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md), which uses it to find its
+- Override `fetchAt` when you index PDFs with [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md), which uses it to find its
   report of the pages without text.
 
 ## Splitting, replacing and deleting

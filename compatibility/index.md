@@ -1,6 +1,6 @@
 # Compatibility
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 What Kait promises about its API, and which platforms it is checked on.
 This page covers the 0.x series. Kait is pre-release: the API may change
@@ -65,7 +65,7 @@ it needs the network once):
 ```bash
 ./gradlew publishAllPublicationsToPreflightRepository
 ./gradlew -p preflight/kotlin-floor run \
-  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.3.0-alpha.1 \
+  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.4.0-alpha.1 \
   -PconsumerKotlin=<version>
 ```
 
@@ -123,22 +123,120 @@ within 1.x, so a newer 1.x in your build is fine.
 
 ### With Maven
 
-Declare `kotlin-stdlib` yourself, at the version of your Kotlin
-compiler:
+This is a whole `pom.xml` for the agent and test of the [quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md), with sources in `src/main/kotlin`
+and tests in `src/test/kotlin`; run it with `mvn test`. The first part of that page, the test of a service, needs
+[one more dependency](https://ryvn-dev.github.io/kait/quickstart/index.md#2-write-the-test), the JDBC driver:
 
 ```xml
-<dependency>
-    <groupId>org.jetbrains.kotlin</groupId>
-    <artifactId>kotlin-stdlib</artifactId>
-    <version>${kotlin.version}</version>
-</dependency>
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>hello-kait</artifactId>
+    <version>1.0</version>
+
+    <properties>
+        <kait.version>0.4.0-alpha.1</kait.version>
+        <kotlin.version>2.5.0</kotlin.version>
+        <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.ryvn-dev</groupId>
+                <artifactId>kait-bom</artifactId>
+                <version>${kait.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-stdlib</artifactId>
+            <version>${kotlin.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.ryvn-dev</groupId>
+            <artifactId>kait</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.ryvn-dev</groupId>
+            <artifactId>kait-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>kotlinx-coroutines-test-jvm</artifactId>
+            <version>1.11.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-test-junit5</artifactId>
+            <version>${kotlin.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src/main/kotlin</sourceDirectory>
+        <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-maven-plugin</artifactId>
+                <version>${kotlin.version}</version>
+                <executions>
+                    <execution>
+                        <id>compile</id>
+                        <goals><goal>compile</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>test-compile</id>
+                        <goals><goal>test-compile</goal></goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <compilerPlugins>
+                        <plugin>kotlinx-serialization</plugin>
+                    </compilerPlugins>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.jetbrains.kotlin</groupId>
+                        <artifactId>kotlin-maven-serialization</artifactId>
+                        <version>${kotlin.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
 ```
 
-Maven takes the nearest declaration of a library, not the newest, so
-without this one it takes the 2.2.0 that Kait's POMs declare. A program
-compiled by Kotlin 2.5.0 then fails with `NoClassDefFoundError` when it
-runs. With `kait-ktor` the version must also be 2.3.21 or newer,
-whatever compiler you use: `ktor-server-core` 3.6.3 brings
+In a `pom.xml` you already have, declare `kotlin-stdlib` yourself, at
+the version of your Kotlin compiler, as above. Maven takes the nearest
+declaration of a library, not the newest, so without this one it takes
+the 2.2.0 that Kait's POMs declare. A program compiled by Kotlin 2.5.0
+can then fail with `NoClassDefFoundError` when it runs, once it calls
+something that 2.2.0 does not have.
+
+With `kait-ktor` the version must also be 2.3.21 or newer, whatever
+compiler you use: `ktor-server-core` 3.6.3 brings
 `kotlin-reflect` 2.3.21, which needs classes that 2.2.0 does not have,
 and the first model call fails without them. Gradle takes the newest
 version by itself and needs nothing here.
@@ -148,6 +246,15 @@ version by itself and needs nothing here.
 - Consumer Kotlin versions other than 2.2.0 and 2.5.0, and any
   consumer Kotlin below 2.5.0 on JDK 17 or with Maven
   (`preflight/maven-project` and `preflight/maven-consumer` use 2.5.0).
+- The BOM import and the serialization plugin of the `pom.xml` under
+  [With Maven](#with-maven), at each release: `preflight/maven-project`
+  uses neither. That `pom.xml` was run once by hand, on 2026-12-28 with
+  Maven 3.10.3 on JDK 21: `mvn test` took 0.3.0-alpha.1 from Maven
+  Central, compiled the program of the quickstart and passed two of
+  its tests. The program itself was not run. Nor was the first part of
+  the quickstart run with that `pom.xml`: 0.3.0-alpha.1 has no
+  `verifyEffects`. `preflight/maven-project` runs the test of that part
+  with the same added dependencies, against the artifacts of the release.
 - Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.
@@ -165,7 +272,7 @@ modules are `kait`, `kait-api`, `kait-core`, `kait-middleware`,
 `kait-openai`, `kait-ktor`, `kait-test`, the experimental
 `kait-store-jdbc`, `kait-mcp`, `kait-otel`, `kait-rag`,
 `kait-rag-langchain4j`, `kait-rag-pdf`, `kait-strategies`, `kait-tools-code`,
-`kait-tools-sheets` and `kait-tools-sql`, and `kait-bom`, which
+`kait-tools-files`, `kait-tools-sheets` and `kait-tools-sql`, and `kait-bom`, which
 [names one version for all of them](https://ryvn-dev.github.io/kait/modules/index.md#one-version-for-all-modules).
 `kait-api` holds the
 contracts (package `dev.ryvn.kait`); `kait-core` is the default
@@ -176,7 +283,8 @@ alone is enough to write a provider, middleware, store or runtime.
 
 Everything in an experimental module may change or be removed in a
 minor release. `kait-store-jdbc` is published from 0.2.0-alpha.2; the
-others and `kait-bom` from 0.3.0-alpha.1. The POMs of `kait-store-jdbc`,
+others and `kait-bom` from 0.3.0-alpha.1, `kait-tools-files` from
+0.4.0-alpha.1. The POMs of `kait-store-jdbc`,
 `kait-tools-sheets` and `kait-tools-sql` name no JDBC driver, and that of
 `kait-otel` no OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
@@ -205,31 +313,49 @@ change before 1.0 and require opt-in
 runtime seam (`AgentSpec`, `AgentRuntime`,
 `runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
 subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
-`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
-`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`,
-`ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `RunRecords.runConfigurations`),
+`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes`,
+`KaitRun.counter` and `KaitRun.callModel`; the builder's
+`toolCallTimeout`, `toolErrorText` and `onToolError`; the manifest (`manifest()` / `manifestJson()`,
+`ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `ToolOrigin`, `RunRecords.runConfigurations`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
-`Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
+`Description` and `Tool.timeout`; the `readTool` overloads with an
+`Output`, with a `timeout` or without an input; `AgentMiddleware.runsAfterAgent`;
 what a tool returns beside its text (`ToolContent`, `ToolArtifact`,
-`NextToolCall`, `ToolResult.content`, `Message.ToolOutput.parts`,
+`NextToolCall`, `ToolResult.content`, `ToolResult.withContent`,
+`Message.ToolOutput.parts`, `Message.ToolOutput.withParts`,
 `Admitted.executeForContent`, `ManagedTool.callForContent`,
 `ExecutionStore.stepOutput`) and `maxToolOutputChars`;
 what a run says of its tool calls (`RunToolCall`, `toolCalls`,
-`allToolCallsRecorded`, `allWritesCompleted`, `StoredRun.toolWrites`);
+`allToolCallsRecorded`, `withToolCalls`, `withAllToolCallsRecorded`,
+`allWritesCompleted`, `StoredRun.toolWrites`);
+a write whose outcome may be unknown (`WriteOutcome`, `UnknownWhy`,
+`UnknownToolOutcomeException.forTheModel`, `ExecutionStore.openWrites`,
+`OpenWrite`, `StepRecord.settledBy`, `SettledBy`); a write of your own
+code on record (`recordedWrite`, `RecordedWrites`, `ExecutionStore.runScope`,
+`StoreRunScope`, `StoredRuns`, `transactionStep`, `transactionStepIn`,
+`TransactionSteps`);
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
-`AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
-`AgentEventStamper`); the ports and gated tools
-(`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
+`AgentEvent.Custom`, `AgentEvent.eventId`, `AgentEvent.sequence`,
+`AgentEvent.schemaVersion`, `encodeAgentEvent` / `decodeAgentEvent`,
+`AgentEventStamper`); what an adapter for a provider or a runtime says of
+a failure or a call (`providerFailure`, `ProviderException.retryAfter`,
+`ProviderException.shouldRetry`, `ProviderException.requestId`,
+`KaitTimeoutException.withBound`, `KaitTimeoutException.withStillRunning`,
+`ToolCall.withArgumentsJson`, `ToolCall.withinArgumentLimits`); the ports and gated tools
+(`ExecutionGuarantees`, `ModelPort`, `ModelPortRequest`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `externalContentTool`, `addAll`, `ToolContract`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `turnStep`, `callAfterApproval`,
-`withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
+`withDeadline`, `withoutWrites`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
 the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`)
 and the reason of a limit (`because` of it and of `budgetMiddleware`,
 `BudgetExceededException.withReason`);
 tool search (`toolSearchMiddleware`, `ToolMatcher`);
+one line in place of old tool results (`oldToolResultsMiddleware`);
+`summarizationMiddleware` with `maxSummaryInputTokens`; `openAi` with
+`allowKeyOverHttp` or with a typed `ReasoningEffort`;
 the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
 `LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
 `Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,
@@ -239,29 +365,39 @@ stopping a run (`stopRun`, `runStop`, `RunStop`, `RunStops`, `StopRequest`,
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
-`decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `finishRun`, `reconcileCompleted`, `reconcileFailed`, `childAgent`, `Turn`, `TurnEvent`, `TurnOwner`,
-`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
+`decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `finishRun`, `reconcileCompleted`, `reconcileFailed`, `recoverTurns`, `RecoveredTurn`, `turnOwner`, `childAgent`, `Turn`, `TurnEvent`, `TurnOwner`,
+`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`, `InterruptedWriteRecorder`); the
 conversation and execution stores and their record, conflict, and
-hash types, the in-memory and JDBC store implementations,
-`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
+hash types (`RunLeases`, `StoreConnectionException` and
+`canonicalArgumentsHash` among them), the in-memory and JDBC store implementations,
+`StoredContentCodec` and `StoredPlace`, `ConversationStoreCheckpointer`,
+`CheckpointVersioning.CompareAndSet`, and `ExecutionStoreContract`; the
 file stores (`FileContentPart`, `FileStore`, `SavedFile`,
 `InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`,
 `FileStoreProvider`, the builder's `fileStore`, `maxFileBytes`,
 `maxFilesPerRun`, `maxFileBytesPerRun` and `fileMediaTypes`, `toolFile`,
 `ToolFiles`, `AgentResult.files`, `Agent.openFile`,
-`deleteUnnamedFiles`); the
-crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
+`deleteUnnamedFiles`); a message with files (`UserInput`, `InputFile`,
+`messageFile`, `MessageFiles`, and the calls of an agent that take a
+`UserInput`); the
+crash tests of `kait-test` (`FakeStep.toolCalls`, `ToolCallStep.moreCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
-`verifyWrites`, `WriteScenario`); the run
-registry (`RunRegistry` and its conflict, gap, and cancellation
+`verifyWrites`, `WriteScenario`, `verifyEffects`, `EffectScenario`,
+`VerifyEffects`, `HostProcess`, `StoppingDriver`, `searchMoves`,
+`MoveScenario`, `MoveProcess`, `MoveEvent`, `MoveWrite`, `MoveOutcome`,
+`checkPromises`); the run
+registry (`RunRegistry` and its conflict, capacity, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
-`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
-(`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
-`openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
+`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `anonymousRunIdFor`, `tenantOf`,
+`kaitStructuredOutput`, `maxRequestBytes`, `maxMessageChars`,
+`KaitError.why`, `KaitError.since`); the MCP adapter
+(`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`, `HttpClientConfig.kaitMcpTimeouts`);
+`openTelemetryListener`, `openTelemetryMetrics` and `GenAiMetricNames` in kait-otel;
+`AgentMiddleware.onToolRefused`, `AgentListener.onToolRefused`, `ToolRefusedBy` and `ToolRefusalRecord`; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; `codeTools`, `codeToolsContract`,
 `CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag,
-kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
+kait-rag-langchain4j, kait-rag-pdf, kait-tools-files and kait-tools-sheets.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
 
@@ -277,8 +413,9 @@ Which version made the tables decides whether its processes may go on:
 
 | Tables made by | What `migrateSchema()` moves | Processes of that version |
 |---|---|---|
+| 0.3.0-alpha.1 | nothing, so skip the steps below and call `createSchema()` at start-up as before | may go on and may start beside this version; the Upgrading part of the changelog says what to leave to this version |
 | 0.2.0-alpha.2 | execution tables from version 6 to 7; conversation tables stay at version 2 | the ones already running may go on beside this version, before and after the move; one that starts after the move is refused with KAIT-E217 |
-| any earlier build | execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2 | stop every one before step 3 |
+| any build before 0.2.0-alpha.2 | execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2 | stop every one before step 3 |
 
 1. **Look at the open turns.** The [query below](#open-turns-by-format) counts them by format. Finish what you can. A turn
    that stays open goes on after the upgrade.
@@ -301,14 +438,18 @@ So first compare the outside system with the turns that were open.
 
 Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
 that starts then is refused, and a second move fills what they left empty (`TwoVersionTest`). This version goes on with
-the runs 0.2.0-alpha.2 stored (`ReleasedRunsTest`). A move killed at its statements leaves the old tables or the new ones,
-from version 3, 4, 5 and 6 (`KilledMigrationTest`). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the
-tables move, which is what the move's lock is for, and processes of any earlier version beside this one.
+the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (`ReleasedRunsTest`). A turn that 0.3.0-alpha.1 or this
+version left paused or killed goes on in the other (`NewestReleaseTurnsTest`), also with child agents, `stopRun`,
+`limitTotal`, files that tools hand over, read steps and `finishExpiredTurns` (`NewestReleaseOperationsTest`). A move
+killed at its statements leaves the old tables or the new ones, from version 3, 4, 5 and 6 (`KilledMigrationTest`). Not
+tested: a process of 0.2.0-alpha.2 that writes at the moment the tables move, which is what the move's lock is for, and
+processes of any earlier version beside this one.
 
 ### Open turns by format
 
 For the default prefix; put your own in place of `kait_`. A child agent's turn is a row of its own. The row without a
-format counts the runs that hold no turn, such as a run scope.
+format counts the runs that hold no turn, such as a run scope. SQL cannot look into rows that [a codec
+encrypted](https://ryvn-dev.github.io/kait/guide/encrypt-stored-text/index.md): SQLite reports malformed JSON, and PostgreSQL counts them without a format.
 
 SQLite (its JSON functions are built in from 3.38):
 
@@ -396,6 +537,14 @@ version stopped. This version stores a turn in format 6, which
   `toolFile` and no `openFile`. An execution store compiled against it
   offers no file store: set `fileStore` beside it, or the first
   `toolFile` is refused with KAIT-E247.
+- **A message with files** (`UserInput`,
+  [Files](https://ryvn-dev.github.io/kait/guide/files/index.md#sending-files-with-a-message)): 0.3.0-alpha.1
+  refuses with KAIT-E138 a turn that has not asked its model yet, and
+  leaves it as it is; resume it with this version. It reads a
+  conversation that holds such a message, and its `openAi(...)` refuses
+  to send the file part (KAIT-E212). To 0.2.0-alpha.2 the turn is closed
+  as every turn of this version is; what it makes of such a conversation
+  was not tested.
 
 ## How changes are caught
 
@@ -408,14 +557,14 @@ version stopped. This version stores a turn in format 6, which
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
   `checkOpenTelemetryBudget`, `checkRagBudget`, `checkRagLangChain4jBudget`, `checkRagPdfBudget`,
-  `checkStrategiesBudget`, `checkToolsCodeBudget` and `checkToolsSheetsBudget` hold the size of
+  `checkStrategiesBudget`, `checkToolsCodeBudget`, `checkToolsFilesBudget` and `checkToolsSheetsBudget` hold the size of
   the `kait-api` and `kait-core` surfaces and the dependency budgets
   of `kait-api`, `kait-core`, `kait-middleware`, `kait-store-jdbc` and
   `kait-tools-sql` (which bring no JDBC driver: the application adds its own),
   `kait-otel` (the OpenTelemetry API, no SDK or exporter), `kait-rag`,
   `kait-rag-langchain4j` (LangChain4j's core artifact, no store or model provider),
   `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` (which starts the `docker` command and brings no client
-  library) and `kait-tools-sheets`. `checkApiOnly` fails when the
+  library), `kait-tools-files` and `kait-tools-sheets`. `checkApiOnly` fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on `kait-core` instead of `kait-api`, and
   `preflight/api-consumer` builds a toy runtime against the

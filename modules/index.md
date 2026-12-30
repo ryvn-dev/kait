@@ -1,6 +1,6 @@
 # Modules and requirements
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 One dependency is enough to start: `io.github.ryvn-dev:kait`. The others are for Ktor routes, for tests, for a database, and
 for the experimental parts.
@@ -16,16 +16,17 @@ for the experimental parts.
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |  |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history. | [more](#kait-ktor) |
 | `kait-mcp` | MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. | experimental, [more](#kait-mcp) |
-| `kait-otel` | OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results. | experimental, [more](#kait-otel) |
+| `kait-otel` | OpenTelemetry listeners: one span per run, model call and tool call, and metrics of their durations, tokens, failures and refusals, without prompts, arguments or results. | experimental, [more](#kait-otel) |
 | `kait-rag` | Retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. | experimental, [more](#kait-rag) |
 | `kait-rag-langchain4j` | An index for `kait-rag` in a LangChain4j embedding store: the caller's scope is a metadata filter on every read, and a store that does not apply it is refused. | experimental, [more](#kait-rag-langchain4j) |
 | `kait-rag-pdf` | PDF import for `kait-rag`: the text of an uploaded PDF by page, with the page number on every source. | experimental, [more](#kait-rag-pdf) |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. | experimental, [more](#kait-store-jdbc) |
 | `kait-strategies` | Strategies that keep their position in the execution store. | experimental, [more](#kait-strategies) |
 | `kait-tools-code` | Code tool: the model writes a Python program, and it runs in a new Docker container with no network and fixed limits. | experimental, [more](#kait-tools-code) |
+| `kait-tools-files` | File tools: the model lists, reads and searches the text files of one folder you pick, and writes there only when you pass a check. | experimental, [more](#kait-tools-files) |
 | `kait-tools-sheets` | Tools over a workbook or CSV file a user uploaded | experimental, [more](#kait-tools-sheets) |
-| `kait-tools-sql` | SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
-| `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |  |
+| `kait-tools-sql` | SQL tools for SQLite files only: the model lists the tables, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
+| `kait-test` | `FakeModel` to test an agent offline. Searches (opt-in) that stop an agent, or a service without one, at each stored change: `verifyWrites`, `verifyEffects`. `ExecutionStoreContract` (opt-in) for authors of an execution store. |  |
 | `kait-bom` | The versions of all the other published modules in one place, no code ([below](#one-version-for-all-modules)). | [more](#kait-bom) |
 
 [Architecture](https://ryvn-dev.github.io/kait/architecture/index.md) shows how they depend on each other.
@@ -52,8 +53,9 @@ Turns that pause for a person's approval (`start`, `decide`, `resume`) are opt-i
 
 ### `kait-ktor`
 
-Turn routes (`kaitTurns`), run observation routes (`kaitRuns`) and a route that answers one typed value
-(`kaitStructuredOutput`) are opt-in and subject to change before 1.0.
+Turn routes that store each run (`kaitTurns`, [when to use them](https://ryvn-dev.github.io/kait/guide/ktor/index.md#runs-that-are-stored)), run observation
+routes (`kaitRuns`) and a route that answers one typed value (`kaitStructuredOutput`) are opt-in and subject to change
+before 1.0.
 
 ### `kait-mcp`
 
@@ -78,7 +80,7 @@ You bring the store and the model. Experimental. On Maven Central from 0.3.0-alp
 ### `kait-rag-pdf`
 
 Scanned, locked, damaged and oversized files are told apart. Experimental. On Maven Central from 0.3.0-alpha.1, not in
-the default `kait` artifact ([module README](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md)).
+the default `kait` artifact ([module README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md)).
 
 ### `kait-store-jdbc`
 
@@ -97,17 +99,24 @@ and needs no extra module ([Run a plan](https://ryvn-dev.github.io/kait/guide/ru
 Files go in and come back. Needs a Docker daemon. The kernel is shared, so read what it does not isolate. Experimental. On
 Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([code tools](https://ryvn-dev.github.io/kait/guide/code-tools/index.md)).
 
+### `kait-tools-files`
+
+Your application picks the folder on every call, and the model can read every file in it. It writes only with `allowWrite`.
+It is no sandbox against other programs that work in the same folder. Experimental. On Maven Central from 0.4.0-alpha.1,
+not in the default `kait` artifact ([file tools](https://ryvn-dev.github.io/kait/guide/file-tools/index.md)).
+
 ### `kait-tools-sheets`
 
 Tools over a workbook or CSV file a user uploaded: the model reads its sheets, and `importTo` makes a SQLite database of
 it for the SQL tools; bring your own JDBC driver for that. Experimental. On Maven Central from 0.3.0-alpha.1, not in the
 default `kait` artifact
-([uploaded sheets](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/README.md)).
+([uploaded sheets](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md)).
 
 ### `kait-tools-sql`
 
-It cannot write. Bring your own JDBC driver. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default
-`kait` artifact ([SQL tools](https://ryvn-dev.github.io/kait/guide/sql-tools/index.md)).
+It cannot write. It reads SQLite files and no other database
+([what to do for another one](https://ryvn-dev.github.io/kait/guide/sql-tools/index.md#data-in-another-database)). Bring your own JDBC driver. Experimental.
+On Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([SQL tools](https://ryvn-dev.github.io/kait/guide/sql-tools/index.md)).
 
 ### `kait-bom`
 

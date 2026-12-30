@@ -1,6 +1,6 @@
 # Answer from your own documents, with sources
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `searchTools` gives the model a search over documents you index, and `sources()` tells you which passages it was given.
 `kait-rag` is experimental. Add `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your
@@ -55,10 +55,10 @@ suspend fun main() {
   says.
 - `sources()` lists what the search returned, not what the answer rests on. To have the model name the passages it used,
   and to check them, see [Chat with a PDF](https://ryvn-dev.github.io/kait/guide/retrieval/index.md#chat-with-a-pdf).
-- `InMemoryDocumentIndex` matches words, for tests and small data. For more, use a
+- `InMemoryDocumentIndex` finds the passages that have any word of the query, for tests and small data. For more, use a
   [LangChain4j store](https://ryvn-dev.github.io/kait/guide/retrieval/index.md#an-index-in-a-langchain4j-store), or implement
   [`PassageSearch`](https://ryvn-dev.github.io/kait/guide/retrieval/index.md#your-own-index) over your own search service.
-- You extract the text of your files yourself, page by page. [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md) does it for
+- You extract the text of your files yourself, page by page. [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md) does it for
   a PDF that holds text, not for a scan. It is experimental, and on Maven Central from 0.3.0-alpha.1.
 
 The full page is [Answers from your documents](https://ryvn-dev.github.io/kait/guide/retrieval/index.md).

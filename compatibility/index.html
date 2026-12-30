@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -773,6 +773,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/old-tool-results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Old tool results
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/files/" class="md-nav__link">
         
   
@@ -835,6 +862,33 @@
     
   
   Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/record-a-write/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record a write of your own code
 
     
   </span>
@@ -1157,6 +1211,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/file-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  File tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/code-tools/" class="md-nav__link">
         
   
@@ -1298,6 +1379,60 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/langchain4j/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search a service on LangChain4j
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/quarkus-spring-boot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a service on Quarkus or Spring Boot
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/search-moves/" class="md-nav__link">
         
   
@@ -1360,6 +1495,33 @@
     
   
   Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/encrypt-stored-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Encrypt stored text
 
     
   </span>
@@ -1671,6 +1833,33 @@
     
   
   Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/finish-stopped-runs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finish the runs a stopped instance left
 
     
   </span>
@@ -2922,7 +3111,7 @@ versions from 0.1.0 to 0.17.0, and no check in the build repeats it.</p>
 it needs the network once):</p>
 <div class="highlight"><pre><span></span><code>./gradlew<span class="w"> </span>publishAllPublicationsToPreflightRepository
 ./gradlew<span class="w"> </span>-p<span class="w"> </span>preflight/kotlin-floor<span class="w"> </span>run<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.3.0-alpha.1<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.4.0-alpha.1<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-PconsumerKotlin<span class="o">=</span>&lt;version&gt;
 </code></pre></div>
 <h3 id="consumer-versions-a-gate-checks">Consumer versions a gate checks<a class="headerlink" href="#consumer-versions-a-gate-checks" title="Permanent link">&para;</a></h3>
@@ -2987,19 +3176,116 @@ keep the version <code>kait-mcp</code> names and upgrade the two together. The
 OpenTelemetry API that <code>kait-otel</code> names (1.69.1) keeps its stable API
 within 1.x, so a newer 1.x in your build is fine.</p>
 <h3 id="with-maven">With Maven<a class="headerlink" href="#with-maven" title="Permanent link">&para;</a></h3>
-<p>Declare <code>kotlin-stdlib</code> yourself, at the version of your Kotlin
-compiler:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">&lt;dependency&gt;</span>
-<span class="w">    </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlin<span class="nt">&lt;/groupId&gt;</span>
-<span class="w">    </span><span class="nt">&lt;artifactId&gt;</span>kotlin-stdlib<span class="nt">&lt;/artifactId&gt;</span>
-<span class="w">    </span><span class="nt">&lt;version&gt;</span>${kotlin.version}<span class="nt">&lt;/version&gt;</span>
-<span class="nt">&lt;/dependency&gt;</span>
+<p>This is a whole <code>pom.xml</code> for the agent and test of the <a href="../quickstart/">quickstart</a>, with sources in <code>src/main/kotlin</code>
+and tests in <code>src/test/kotlin</code>; run it with <code>mvn test</code>. The first part of that page, the test of a service, needs
+<a href="../quickstart/#2-write-the-test">one more dependency</a>, the JDBC driver:</p>
+<div class="highlight"><pre><span></span><code><span class="cp">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
+<span class="nt">&lt;project</span><span class="w"> </span><span class="na">xmlns=</span><span class="s">"http://maven.apache.org/POM/4.0.0"</span>
+<span class="w">         </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span>
+<span class="w">         </span><span class="na">xsi:schemaLocation=</span><span class="s">"http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"</span><span class="nt">&gt;</span>
+<span class="w">    </span><span class="nt">&lt;modelVersion&gt;</span>4.0.0<span class="nt">&lt;/modelVersion&gt;</span>
+
+<span class="w">    </span><span class="nt">&lt;groupId&gt;</span>com.example<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">    </span><span class="nt">&lt;artifactId&gt;</span>hello-kait<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">    </span><span class="nt">&lt;version&gt;</span>1.0<span class="nt">&lt;/version&gt;</span>
+
+<span class="w">    </span><span class="nt">&lt;properties&gt;</span>
+<span class="w">        </span><span class="nt">&lt;kait.version&gt;</span>0.4.0-alpha.1<span class="nt">&lt;/kait.version&gt;</span>
+<span class="w">        </span><span class="nt">&lt;kotlin.version&gt;</span>2.5.0<span class="nt">&lt;/kotlin.version&gt;</span>
+<span class="w">        </span><span class="nt">&lt;kotlin.compiler.jvmTarget&gt;</span>17<span class="nt">&lt;/kotlin.compiler.jvmTarget&gt;</span>
+<span class="w">        </span><span class="nt">&lt;maven.compiler.release&gt;</span>17<span class="nt">&lt;/maven.compiler.release&gt;</span>
+<span class="w">        </span><span class="nt">&lt;project.build.sourceEncoding&gt;</span>UTF-8<span class="nt">&lt;/project.build.sourceEncoding&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/properties&gt;</span>
+
+<span class="w">    </span><span class="nt">&lt;dependencyManagement&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependencies&gt;</span>
+<span class="w">            </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">                </span><span class="nt">&lt;groupId&gt;</span>io.github.ryvn-dev<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;artifactId&gt;</span>kait-bom<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;version&gt;</span>${kait.version}<span class="nt">&lt;/version&gt;</span>
+<span class="w">                </span><span class="nt">&lt;type&gt;</span>pom<span class="nt">&lt;/type&gt;</span>
+<span class="w">                </span><span class="nt">&lt;scope&gt;</span>import<span class="nt">&lt;/scope&gt;</span>
+<span class="w">            </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependencies&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/dependencyManagement&gt;</span>
+
+<span class="w">    </span><span class="nt">&lt;dependencies&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">            </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlin<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;artifactId&gt;</span>kotlin-stdlib<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;version&gt;</span>${kotlin.version}<span class="nt">&lt;/version&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">            </span><span class="nt">&lt;groupId&gt;</span>io.github.ryvn-dev<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;artifactId&gt;</span>kait<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">            </span><span class="nt">&lt;groupId&gt;</span>io.github.ryvn-dev<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;artifactId&gt;</span>kait-test<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">            </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlinx<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;artifactId&gt;</span>kotlinx-coroutines-test-jvm<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;version&gt;</span>1.11.0<span class="nt">&lt;/version&gt;</span>
+<span class="w">            </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">        </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">            </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlin<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;artifactId&gt;</span>kotlin-test-junit5<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">            </span><span class="nt">&lt;version&gt;</span>${kotlin.version}<span class="nt">&lt;/version&gt;</span>
+<span class="w">            </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/dependencies&gt;</span>
+
+<span class="w">    </span><span class="nt">&lt;build&gt;</span>
+<span class="w">        </span><span class="nt">&lt;sourceDirectory&gt;</span>src/main/kotlin<span class="nt">&lt;/sourceDirectory&gt;</span>
+<span class="w">        </span><span class="nt">&lt;testSourceDirectory&gt;</span>src/test/kotlin<span class="nt">&lt;/testSourceDirectory&gt;</span>
+<span class="w">        </span><span class="nt">&lt;plugins&gt;</span>
+<span class="w">            </span><span class="nt">&lt;plugin&gt;</span>
+<span class="w">                </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlin<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;artifactId&gt;</span>kotlin-maven-plugin<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;version&gt;</span>${kotlin.version}<span class="nt">&lt;/version&gt;</span>
+<span class="w">                </span><span class="nt">&lt;executions&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;execution&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;id&gt;</span>compile<span class="nt">&lt;/id&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;goals&gt;&lt;goal&gt;</span>compile<span class="nt">&lt;/goal&gt;&lt;/goals&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;/execution&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;execution&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;id&gt;</span>test-compile<span class="nt">&lt;/id&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;goals&gt;&lt;goal&gt;</span>test-compile<span class="nt">&lt;/goal&gt;&lt;/goals&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;/execution&gt;</span>
+<span class="w">                </span><span class="nt">&lt;/executions&gt;</span>
+<span class="w">                </span><span class="nt">&lt;configuration&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;compilerPlugins&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;plugin&gt;</span>kotlinx-serialization<span class="nt">&lt;/plugin&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;/compilerPlugins&gt;</span>
+<span class="w">                </span><span class="nt">&lt;/configuration&gt;</span>
+<span class="w">                </span><span class="nt">&lt;dependencies&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;dependency&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;groupId&gt;</span>org.jetbrains.kotlin<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;artifactId&gt;</span>kotlin-maven-serialization<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">                        </span><span class="nt">&lt;version&gt;</span>${kotlin.version}<span class="nt">&lt;/version&gt;</span>
+<span class="w">                    </span><span class="nt">&lt;/dependency&gt;</span>
+<span class="w">                </span><span class="nt">&lt;/dependencies&gt;</span>
+<span class="w">            </span><span class="nt">&lt;/plugin&gt;</span>
+<span class="w">            </span><span class="nt">&lt;plugin&gt;</span>
+<span class="w">                </span><span class="nt">&lt;groupId&gt;</span>org.apache.maven.plugins<span class="nt">&lt;/groupId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;artifactId&gt;</span>maven-surefire-plugin<span class="nt">&lt;/artifactId&gt;</span>
+<span class="w">                </span><span class="nt">&lt;version&gt;</span>3.5.4<span class="nt">&lt;/version&gt;</span>
+<span class="w">            </span><span class="nt">&lt;/plugin&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/plugins&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/build&gt;</span>
+<span class="nt">&lt;/project&gt;</span>
 </code></pre></div>
-<p>Maven takes the nearest declaration of a library, not the newest, so
-without this one it takes the 2.2.0 that Kait's POMs declare. A program
-compiled by Kotlin 2.5.0 then fails with <code>NoClassDefFoundError</code> when it
-runs. With <code>kait-ktor</code> the version must also be 2.3.21 or newer,
-whatever compiler you use: <code>ktor-server-core</code> 3.6.3 brings
+<p>In a <code>pom.xml</code> you already have, declare <code>kotlin-stdlib</code> yourself, at
+the version of your Kotlin compiler, as above. Maven takes the nearest
+declaration of a library, not the newest, so without this one it takes
+the 2.2.0 that Kait's POMs declare. A program compiled by Kotlin 2.5.0
+can then fail with <code>NoClassDefFoundError</code> when it runs, once it calls
+something that 2.2.0 does not have.</p>
+<p>With <code>kait-ktor</code> the version must also be 2.3.21 or newer, whatever
+compiler you use: <code>ktor-server-core</code> 3.6.3 brings
 <code>kotlin-reflect</code> 2.3.21, which needs classes that 2.2.0 does not have,
 and the first model call fails without them. Gradle takes the newest
 version by itself and needs nothing here.</p>
@@ -3008,6 +3294,15 @@ version by itself and needs nothing here.</p>
 <li>Consumer Kotlin versions other than 2.2.0 and 2.5.0, and any
   consumer Kotlin below 2.5.0 on JDK 17 or with Maven
   (<code>preflight/maven-project</code> and <code>preflight/maven-consumer</code> use 2.5.0).</li>
+<li>The BOM import and the serialization plugin of the <code>pom.xml</code> under
+  <a href="#with-maven">With Maven</a>, at each release: <code>preflight/maven-project</code>
+  uses neither. That <code>pom.xml</code> was run once by hand, on 2026-12-28 with
+  Maven 3.10.3 on JDK 21: <code>mvn test</code> took 0.3.0-alpha.1 from Maven
+  Central, compiled the program of the quickstart and passed two of
+  its tests. The program itself was not run. Nor was the first part of
+  the quickstart run with that <code>pom.xml</code>: 0.3.0-alpha.1 has no
+  <code>verifyEffects</code>. <code>preflight/maven-project</code> runs the test of that part
+  with the same added dependencies, against the artifacts of the release.</li>
 <li>Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.</li>
 <li>Other Gradle versions for consumers, Kotlin Multiplatform, Android.</li>
@@ -3024,7 +3319,7 @@ modules are <code>kait</code>, <code>kait-api</code>, <code>kait-core</code>, <c
 <code>kait-openai</code>, <code>kait-ktor</code>, <code>kait-test</code>, the experimental
 <code>kait-store-jdbc</code>, <code>kait-mcp</code>, <code>kait-otel</code>, <code>kait-rag</code>,
 <code>kait-rag-langchain4j</code>, <code>kait-rag-pdf</code>, <code>kait-strategies</code>, <code>kait-tools-code</code>,
-<code>kait-tools-sheets</code> and <code>kait-tools-sql</code>, and <code>kait-bom</code>, which
+<code>kait-tools-files</code>, <code>kait-tools-sheets</code> and <code>kait-tools-sql</code>, and <code>kait-bom</code>, which
 <a href="../modules/#one-version-for-all-modules">names one version for all of them</a>.
 <code>kait-api</code> holds the
 contracts (package <code>dev.ryvn.kait</code>); <code>kait-core</code> is the default
@@ -3034,7 +3329,8 @@ on <code>kait-api</code> alone in their main code, so depending on <code>kait-ap
 alone is enough to write a provider, middleware, store or runtime.</p>
 <p>Everything in an experimental module may change or be removed in a
 minor release. <code>kait-store-jdbc</code> is published from 0.2.0-alpha.2; the
-others and <code>kait-bom</code> from 0.3.0-alpha.1. The POMs of <code>kait-store-jdbc</code>,
+others and <code>kait-bom</code> from 0.3.0-alpha.1, <code>kait-tools-files</code> from
+0.4.0-alpha.1. The POMs of <code>kait-store-jdbc</code>,
 <code>kait-tools-sheets</code> and <code>kait-tools-sql</code> name no JDBC driver, and that of
 <code>kait-otel</code> no OpenTelemetry SDK or exporter. <code>kait-store-jdbc</code> holds
 <code>JdbcConversationStore</code> behind the versioned <code>ConversationStore</code> port and <code>JdbcExecutionStore</code> for runs, durable
@@ -3061,31 +3357,49 @@ change before 1.0 and require opt-in
 runtime seam (<code>AgentSpec</code>, <code>AgentRuntime</code>,
 <code>runtime.createAgent { }</code>, <code>KaitRuntime</code>, <code>AgentCalls</code>,
 subclassing <code>Agent</code>); <code>maxReasks</code>, <code>streamOnlyAcceptedText</code>, <code>clock</code>,
-<code>ModelTurn.reask</code>, subclassing <code>KaitRun</code>, <code>KaitRun.attributes</code> and
-<code>KaitRun.callModel</code>; the manifest (<code>manifest()</code> / <code>manifestJson()</code>,
-<code>ChatModel.modelName</code>, <code>Tool.origin</code>, <code>Tool.withOrigin</code>, <code>RunRecords.runConfigurations</code>),
+<code>ModelTurn.reask</code>, subclassing <code>KaitRun</code>, <code>KaitRun.attributes</code>,
+<code>KaitRun.counter</code> and <code>KaitRun.callModel</code>; the builder's
+<code>toolCallTimeout</code>, <code>toolErrorText</code> and <code>onToolError</code>; the manifest (<code>manifest()</code> / <code>manifestJson()</code>,
+<code>ChatModel.modelName</code>, <code>Tool.origin</code>, <code>Tool.withOrigin</code>, <code>ToolOrigin</code>, <code>RunRecords.runConfigurations</code>),
 <code>invokeStructuredOutput</code>, <code>stream(..., runId)</code>, and <code>runScope</code>;
-<code>Description</code> and <code>Tool.timeout</code>; <code>AgentMiddleware.runsAfterAgent</code>;
+<code>Description</code> and <code>Tool.timeout</code>; the <code>readTool</code> overloads with an
+<code>Output</code>, with a <code>timeout</code> or without an input; <code>AgentMiddleware.runsAfterAgent</code>;
 what a tool returns beside its text (<code>ToolContent</code>, <code>ToolArtifact</code>,
-<code>NextToolCall</code>, <code>ToolResult.content</code>, <code>Message.ToolOutput.parts</code>,
+<code>NextToolCall</code>, <code>ToolResult.content</code>, <code>ToolResult.withContent</code>,
+<code>Message.ToolOutput.parts</code>, <code>Message.ToolOutput.withParts</code>,
 <code>Admitted.executeForContent</code>, <code>ManagedTool.callForContent</code>,
 <code>ExecutionStore.stepOutput</code>) and <code>maxToolOutputChars</code>;
 what a run says of its tool calls (<code>RunToolCall</code>, <code>toolCalls</code>,
-<code>allToolCallsRecorded</code>, <code>allWritesCompleted</code>, <code>StoredRun.toolWrites</code>);
+<code>allToolCallsRecorded</code>, <code>withToolCalls</code>, <code>withAllToolCallsRecorded</code>,
+<code>allWritesCompleted</code>, <code>StoredRun.toolWrites</code>);
+a write whose outcome may be unknown (<code>WriteOutcome</code>, <code>UnknownWhy</code>,
+<code>UnknownToolOutcomeException.forTheModel</code>, <code>ExecutionStore.openWrites</code>,
+<code>OpenWrite</code>, <code>StepRecord.settledBy</code>, <code>SettledBy</code>); a write of your own
+code on record (<code>recordedWrite</code>, <code>RecordedWrites</code>, <code>ExecutionStore.runScope</code>,
+<code>StoreRunScope</code>, <code>StoredRuns</code>, <code>transactionStep</code>, <code>transactionStepIn</code>,
+<code>TransactionSteps</code>);
 <code>StructuredOutput</code>, <code>StructuredCheck</code>, <code>RunBudget</code>, and <code>FailureRules</code>; content parts
 and event envelopes (<code>ContentPart.toJson</code>, <code>contentPartFromJson</code>,
-<code>AgentEvent.Custom</code>, <code>encodeAgentEvent</code> / <code>decodeAgentEvent</code>,
-<code>AgentEventStamper</code>); the ports and gated tools
-(<code>ExecutionGuarantees</code>, <code>ModelPort</code>, <code>ToolPort</code>, <code>asUnmanagedPort</code>,
+<code>AgentEvent.Custom</code>, <code>AgentEvent.eventId</code>, <code>AgentEvent.sequence</code>,
+<code>AgentEvent.schemaVersion</code>, <code>encodeAgentEvent</code> / <code>decodeAgentEvent</code>,
+<code>AgentEventStamper</code>); what an adapter for a provider or a runtime says of
+a failure or a call (<code>providerFailure</code>, <code>ProviderException.retryAfter</code>,
+<code>ProviderException.shouldRetry</code>, <code>ProviderException.requestId</code>,
+<code>KaitTimeoutException.withBound</code>, <code>KaitTimeoutException.withStillRunning</code>,
+<code>ToolCall.withArgumentsJson</code>, <code>ToolCall.withinArgumentLimits</code>); the ports and gated tools
+(<code>ExecutionGuarantees</code>, <code>ModelPort</code>, <code>ModelPortRequest</code>, <code>ToolPort</code>, <code>asUnmanagedPort</code>,
 <code>ToolRestriction</code>, <code>Tool.admit</code>, <code>ToolAdmission</code>, <code>ManagedTool</code>,
 <code>buildManaged</code>, <code>externalTool</code>, <code>externalContentTool</code>, <code>addAll</code>, <code>ToolContract</code>); the run scope
 (<code>KaitRunScope</code>, <code>childScope</code>, <code>durableStep</code>, <code>readStep</code>, <code>turnStep</code>, <code>callAfterApproval</code>,
-<code>withDeadline</code>, <code>ApprovalCall</code>, <code>DurableStepFailedException</code>,
+<code>withDeadline</code>, <code>withoutWrites</code>, <code>ApprovalCall</code>, <code>DurableStepFailedException</code>,
 <code>ReadStepNotStoredException</code>, <code>ReadStepFailedException</code>, <code>ReadStepFailure</code>);
 the limit on one tool (<code>toolCallLimitMiddleware(tool, maxToolCalls)</code>)
 and the reason of a limit (<code>because</code> of it and of <code>budgetMiddleware</code>,
 <code>BudgetExceededException.withReason</code>);
 tool search (<code>toolSearchMiddleware</code>, <code>ToolMatcher</code>);
+one line in place of old tool results (<code>oldToolResultsMiddleware</code>);
+<code>summarizationMiddleware</code> with <code>maxSummaryInputTokens</code>; <code>openAi</code> with
+<code>allowKeyOverHttp</code> or with a typed <code>ReasoningEffort</code>;
 the limits over every run (<code>limitTotal</code>, <code>ToolLimit</code>, <code>LimitClaim</code>,
 <code>LimitTotal</code>, <code>Tool.limits</code>, the <code>writeTool</code> overloads with <code>limits</code>,
 <code>Agent.limitClaims</code>, <code>budgetMiddleware(maxTokens, key)</code>,
@@ -3095,29 +3409,39 @@ stopping a run (<code>stopRun</code>, <code>runStop</code>, <code>RunStop</code>
 approval in the agent loop (<code>requireApproval</code>, <code>ToolApproval</code>,
 <code>Tool.approval</code>, <code>executionStore</code>, <code>start</code>, <code>resume</code>, <code>streamTurn</code>,
 <code>streamResume</code>, <code>decide</code>, <code>pendingApprovals</code>, <code>pendingApprovalsFor</code>,
-<code>decideAsApprover</code>, <code>approvalByReference</code>, <code>finishExpiredTurns</code>, <code>finishRun</code>, <code>reconcileCompleted</code>, <code>reconcileFailed</code>, <code>childAgent</code>, <code>Turn</code>, <code>TurnEvent</code>, <code>TurnOwner</code>,
-<code>PendingApproval</code>, <code>ApprovalDecision</code>, <code>WriteCallRecorder</code>); the
+<code>decideAsApprover</code>, <code>approvalByReference</code>, <code>finishExpiredTurns</code>, <code>finishRun</code>, <code>reconcileCompleted</code>, <code>reconcileFailed</code>, <code>recoverTurns</code>, <code>RecoveredTurn</code>, <code>turnOwner</code>, <code>childAgent</code>, <code>Turn</code>, <code>TurnEvent</code>, <code>TurnOwner</code>,
+<code>PendingApproval</code>, <code>ApprovalDecision</code>, <code>WriteCallRecorder</code>, <code>InterruptedWriteRecorder</code>); the
 conversation and execution stores and their record, conflict, and
-hash types, the in-memory and JDBC store implementations,
-<code>ConversationStoreCheckpointer</code>, and <code>ExecutionStoreContract</code>; the
+hash types (<code>RunLeases</code>, <code>StoreConnectionException</code> and
+<code>canonicalArgumentsHash</code> among them), the in-memory and JDBC store implementations,
+<code>StoredContentCodec</code> and <code>StoredPlace</code>, <code>ConversationStoreCheckpointer</code>,
+<code>CheckpointVersioning.CompareAndSet</code>, and <code>ExecutionStoreContract</code>; the
 file stores (<code>FileContentPart</code>, <code>FileStore</code>, <code>SavedFile</code>,
 <code>InMemoryFileStore</code>, <code>JdbcFileStore</code>, <code>FileStoreContract</code>,
 <code>FileStoreProvider</code>, the builder's <code>fileStore</code>, <code>maxFileBytes</code>,
 <code>maxFilesPerRun</code>, <code>maxFileBytesPerRun</code> and <code>fileMediaTypes</code>, <code>toolFile</code>,
 <code>ToolFiles</code>, <code>AgentResult.files</code>, <code>Agent.openFile</code>,
-<code>deleteUnnamedFiles</code>); the
-crash tests of <code>kait-test</code> (<code>FakeStep.toolCalls</code>, <code>FakeModel.byRound</code>,
+<code>deleteUnnamedFiles</code>); a message with files (<code>UserInput</code>, <code>InputFile</code>,
+<code>messageFile</code>, <code>MessageFiles</code>, and the calls of an agent that take a
+<code>UserInput</code>); the
+crash tests of <code>kait-test</code> (<code>FakeStep.toolCalls</code>, <code>ToolCallStep.moreCalls</code>, <code>FakeModel.byRound</code>,
 <code>FakeModel.byPrompt</code>, <code>CountingSystem</code>, <code>FaultyStore</code>, <code>StorePoint</code>,
 <code>ProcessStopped</code>, <code>CrashTest</code>, <code>WriteRequest</code>, <code>assertSameWriteKey</code>,
-<code>verifyWrites</code>, <code>WriteScenario</code>); the run
-registry (<code>RunRegistry</code> and its conflict, gap, and cancellation
+<code>verifyWrites</code>, <code>WriteScenario</code>, <code>verifyEffects</code>, <code>EffectScenario</code>,
+<code>VerifyEffects</code>, <code>HostProcess</code>, <code>StoppingDriver</code>, <code>searchMoves</code>,
+<code>MoveScenario</code>, <code>MoveProcess</code>, <code>MoveEvent</code>, <code>MoveWrite</code>, <code>MoveOutcome</code>,
+<code>checkPromises</code>); the run
+registry (<code>RunRegistry</code> and its conflict, capacity, gap, and cancellation
 exceptions); the Ktor helpers (<code>conversationIdFor</code>, <code>writeAgentSse</code>,
-<code>kaitHttpError</code>, <code>kaitRuns</code>, <code>runIdFor</code>, <code>kaitTurns</code>, <code>turnOwnerFor</code>, <code>turnRunIdFor</code>, <code>tenantOf</code>); the MCP adapter
-(<code>mcpTools</code>, <code>pinnedMcpTools</code>, <code>Server.kaitTools</code>);
-<code>openTelemetryListener</code> in kait-otel; <code>sqlTools</code>, <code>sqlToolsContract</code> and
+<code>kaitHttpError</code>, <code>kaitRuns</code>, <code>runIdFor</code>, <code>kaitTurns</code>, <code>turnOwnerFor</code>, <code>turnRunIdFor</code>, <code>anonymousRunIdFor</code>, <code>tenantOf</code>,
+<code>kaitStructuredOutput</code>, <code>maxRequestBytes</code>, <code>maxMessageChars</code>,
+<code>KaitError.why</code>, <code>KaitError.since</code>); the MCP adapter
+(<code>mcpTools</code>, <code>pinnedMcpTools</code>, <code>Server.kaitTools</code>, <code>HttpClientConfig.kaitMcpTimeouts</code>);
+<code>openTelemetryListener</code>, <code>openTelemetryMetrics</code> and <code>GenAiMetricNames</code> in kait-otel;
+<code>AgentMiddleware.onToolRefused</code>, <code>AgentListener.onToolRefused</code>, <code>ToolRefusedBy</code> and <code>ToolRefusalRecord</code>; <code>sqlTools</code>, <code>sqlToolsContract</code> and
 <code>ReadOnlyDatabase</code> in kait-tools-sql; <code>readChildren</code> and <code>Keep</code> in kait-strategies; <code>codeTools</code>, <code>codeToolsContract</code>,
 <code>CodeSandbox</code> and <code>CodeFile</code> in kait-tools-code; and all of kait-rag,
-kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
+kait-rag-langchain4j, kait-rag-pdf, kait-tools-files and kait-tools-sheets.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.</p>
 <p>The API reference (<code>./gradlew apiDocs</code>, written to <code>build/api-docs</code>)
@@ -3136,12 +3460,17 @@ here. An application that keeps no JDBC tables has nothing to move.</p>
 </thead>
 <tbody>
 <tr>
+<td>0.3.0-alpha.1</td>
+<td>nothing, so skip the steps below and call <code>createSchema()</code> at start-up as before</td>
+<td>may go on and may start beside this version; the Upgrading part of the changelog says what to leave to this version</td>
+</tr>
+<tr>
 <td>0.2.0-alpha.2</td>
 <td>execution tables from version 6 to 7; conversation tables stay at version 2</td>
 <td>the ones already running may go on beside this version, before and after the move; one that starts after the move is refused with KAIT-E217</td>
 </tr>
 <tr>
-<td>any earlier build</td>
+<td>any build before 0.2.0-alpha.2</td>
 <td>execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2</td>
 <td>stop every one before step 3</td>
 </tr>
@@ -3168,12 +3497,16 @@ does not know what ran since: a turn that was open in it and went on afterwards 
 So first compare the outside system with the turns that were open.</p>
 <p>Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
 that starts then is refused, and a second move fills what they left empty (<code>TwoVersionTest</code>). This version goes on with
-the runs 0.2.0-alpha.2 stored (<code>ReleasedRunsTest</code>). A move killed at its statements leaves the old tables or the new ones,
-from version 3, 4, 5 and 6 (<code>KilledMigrationTest</code>). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the
-tables move, which is what the move's lock is for, and processes of any earlier version beside this one.</p>
+the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (<code>ReleasedRunsTest</code>). A turn that 0.3.0-alpha.1 or this
+version left paused or killed goes on in the other (<code>NewestReleaseTurnsTest</code>), also with child agents, <code>stopRun</code>,
+<code>limitTotal</code>, files that tools hand over, read steps and <code>finishExpiredTurns</code> (<code>NewestReleaseOperationsTest</code>). A move
+killed at its statements leaves the old tables or the new ones, from version 3, 4, 5 and 6 (<code>KilledMigrationTest</code>). Not
+tested: a process of 0.2.0-alpha.2 that writes at the moment the tables move, which is what the move's lock is for, and
+processes of any earlier version beside this one.</p>
 <h3 id="open-turns-by-format">Open turns by format<a class="headerlink" href="#open-turns-by-format" title="Permanent link">&para;</a></h3>
 <p>For the default prefix; put your own in place of <code>kait_</code>. A child agent's turn is a row of its own. The row without a
-format counts the runs that hold no turn, such as a run scope.</p>
+format counts the runs that hold no turn, such as a run scope. SQL cannot look into rows that <a href="../guide/encrypt-stored-text/">a codec
+encrypted</a>: SQLite reports malformed JSON, and PostgreSQL counts them without a format.</p>
 <p>SQLite (its JSON functions are built in from 3.38):</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">json_extract</span><span class="p">(</span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="s1">'$.state.kaitTurn'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">turn_format</span><span class="p">,</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">open_turns</span>
 <span class="k">FROM</span><span class="w"> </span><span class="n">kait_runs</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="s1">'finished'</span><span class="w"> </span><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
@@ -3252,6 +3585,14 @@ version stopped. This version stores a turn in format 6, which
   <code>toolFile</code> and no <code>openFile</code>. An execution store compiled against it
   offers no file store: set <code>fileStore</code> beside it, or the first
   <code>toolFile</code> is refused with KAIT-E247.</li>
+<li><strong>A message with files</strong> (<code>UserInput</code>,
+  <a href="../guide/files/#sending-files-with-a-message">Files</a>): 0.3.0-alpha.1
+  refuses with KAIT-E138 a turn that has not asked its model yet, and
+  leaves it as it is; resume it with this version. It reads a
+  conversation that holds such a message, and its <code>openAi(...)</code> refuses
+  to send the file part (KAIT-E212). To 0.2.0-alpha.2 the turn is closed
+  as every turn of this version is; what it makes of such a conversation
+  was not tested.</li>
 </ul>
 <h2 id="how-changes-are-caught">How changes are caught<a class="headerlink" href="#how-changes-are-caught" title="Permanent link">&para;</a></h2>
 <ul>
@@ -3264,14 +3605,14 @@ version stopped. This version stores a turn in format 6, which
 <li><code>checkCoreBudget</code> (for <code>kait-api</code> and <code>kait-core</code>),
   <code>checkMiddlewareBudget</code>, <code>checkStoreJdbcBudget</code>, <code>checkToolsSqlBudget</code>,
   <code>checkOpenTelemetryBudget</code>, <code>checkRagBudget</code>, <code>checkRagLangChain4jBudget</code>, <code>checkRagPdfBudget</code>,
-  <code>checkStrategiesBudget</code>, <code>checkToolsCodeBudget</code> and <code>checkToolsSheetsBudget</code> hold the size of
+  <code>checkStrategiesBudget</code>, <code>checkToolsCodeBudget</code>, <code>checkToolsFilesBudget</code> and <code>checkToolsSheetsBudget</code> hold the size of
   the <code>kait-api</code> and <code>kait-core</code> surfaces and the dependency budgets
   of <code>kait-api</code>, <code>kait-core</code>, <code>kait-middleware</code>, <code>kait-store-jdbc</code> and
   <code>kait-tools-sql</code> (which bring no JDBC driver: the application adds its own),
   <code>kait-otel</code> (the OpenTelemetry API, no SDK or exporter), <code>kait-rag</code>,
   <code>kait-rag-langchain4j</code> (LangChain4j's core artifact, no store or model provider),
   <code>kait-rag-pdf</code>, <code>kait-strategies</code>, <code>kait-tools-code</code> (which starts the <code>docker</code> command and brings no client
-  library) and <code>kait-tools-sheets</code>. <code>checkApiOnly</code> fails when the
+  library), <code>kait-tools-files</code> and <code>kait-tools-sheets</code>. <code>checkApiOnly</code> fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on <code>kait-core</code> instead of <code>kait-api</code>, and
   <code>preflight/api-consumer</code> builds a toy runtime against the
@@ -3385,7 +3726,7 @@ version stopped. This version stores a turn in format 6, which
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.3.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.1, Apache License 2.0
     </div>
   
   

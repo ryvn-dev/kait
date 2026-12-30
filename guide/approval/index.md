@@ -1,6 +1,6 @@
 # Approval by a person (experimental)
 
-> Kait 0.3.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A write tool can wait for a person. Declare it with
 `approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`, give the agent an
@@ -16,6 +16,9 @@ For a program that runs as it is, see [Approve a tool call before it runs](https
 [Approval turns](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md) has every rule, what is stored and what is enforced where.
 
 ## Start, decide, resume
+
+Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that it
+can be copied alone.
 
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
@@ -157,6 +160,8 @@ the conversation moves on and the waiting turn can no longer finish (`KAIT-E124`
 turn pauses, keep its run id with its conversation, and look at it before you start the next one:
 
 ```kotlin
+import dev.ryvn.kait.pendingApprovals
+
 // waitingRun is the run id your application kept when the conversation's last turn paused, or null.
 if (waitingRun != null) {
     if (agent.pendingApprovals(waitingRun, owner).isNotEmpty()) return null // tell the user what still waits
@@ -173,7 +178,7 @@ When the new message matters more than the waiting call, reject the call and res
 
 `kaitTurns` in `kait-ktor` serves start, decide and resume routes for the owner and an approver
 ([the routes](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor)).
-[`examples/approval-ktor-postgres`](https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/approval-ktor-postgres) is a Ktor service on the JDBC execution store
+[`examples/approval-ktor-postgres`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/approval-ktor-postgres) is a Ktor service on the JDBC execution store
 (SQLite or PostgreSQL). It pauses a booking, survives a restart, lets a second person approve it and resumes.
 
 ## Turns nobody comes back to
