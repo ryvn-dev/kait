@@ -50,6 +50,7 @@ class PathsTest {
             "reports/.." to "\"reports/..\" has \"..\" in it.",
             "/etc/passwd" to "\"/etc/passwd\" is an absolute path. Give one from the top of the folder, such as \"reports/q3.md\".",
             "a\u0000b" to "the path has a NUL character. Leave it out.",
+            "a\uD83D" to "the path has half a character: a surrogate without its other half. Send the whole character, or leave it out.",
             "a".repeat(4_097) to "the path has 4097 characters, and 4096 is the most. Give a shorter one.",
             List(256) { "a" }.joinToString("/") to "the path has 256 names, and 255 is the most. Give a shorter one.",
         )
@@ -162,7 +163,8 @@ class PathsTest {
         val file = directory.text("file", "x")
         for (root in listOf(directory.resolve("none"), file)) for (tool in tools) {
             assertEquals(
-                "Nothing was returned: the folder that these tools work in is not there. No other path helps: tell the user that the files cannot be reached.",
+                "Nothing was returned: the folder that these tools work in is not there or cannot be opened. No other path helps: tell the user that " +
+                    "the files cannot be reached.",
                 kit(root).refusalOf(tool, if (tool == "file_read") "a.txt" else ""),
             )
         }

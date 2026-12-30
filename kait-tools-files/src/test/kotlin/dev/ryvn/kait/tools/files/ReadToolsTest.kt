@@ -260,7 +260,7 @@ class ReadToolsTest {
         val kit = Kit(Unit) { fileTools(timeout = 50.milliseconds) { folder } }
         repeat(20) {
             assertEquals(
-                "Nothing was returned: the call was stopped after 50ms. Ask for less: a smaller folder, or a simpler pattern.",
+                "Nothing was returned: the call was stopped after 50ms. Ask for less: one file or a smaller folder, or a simpler pattern.",
                 kit.refusal("file_search") { put("pattern", "(a+)+\\1c") },
             )
         }
@@ -277,6 +277,11 @@ class ReadToolsTest {
     @Test
     fun `a disk that does not answer ends no read tool later than the timeout`() = runBlocking {
         folder.text("a.txt", "x")
+        val advice = mapOf(
+            "file_list" to "Ask for less: a smaller folder, or fewer levels with depth.",
+            "file_read" to "Try once more; if it is stopped again, tell the user that the file cannot be read in this time.",
+            "file_search" to "Ask for less: one file or a smaller folder, or a simpler pattern.",
+        )
         for ((tool, operation) in listOf("file_list" to "list", "file_read" to "open", "file_search" to "open")) {
             val answers = CountDownLatch(1)
             val disk = Disk { asked, _ -> if (asked == operation) answers.await() }
@@ -288,7 +293,7 @@ class ReadToolsTest {
                         if (tool == "file_search") put("pattern", "x")
                     }
                 }
-                assertContains(refusal, "the call was stopped after 100ms.")
+                assertEquals("Nothing was returned: the call was stopped after 100ms. ${advice[tool]}", refusal)
                 assertEquals(1, answers.count, "the disk had not answered")
             } finally {
                 answers.countDown()

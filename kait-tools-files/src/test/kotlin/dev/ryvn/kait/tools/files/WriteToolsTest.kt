@@ -373,7 +373,7 @@ class WriteToolsTest {
         val disk = Disk { operation, path -> if (operation == "open" && path.name.startsWith(".kait-")) throw IOException("No space left on device: $path") }
         for (path in listOf("a.txt", "new/deep/b.txt")) {
             assertEquals(
-                "Nothing was written: the file system failed. Try once more; if it fails again, tell the user that the files cannot be reached.",
+                "Nothing was written: the file system failed. Try once more; if it fails again, tell the user that it does.",
                 writer(disk.on(folder)).writeRefusal(path, "new", overwrite = true),
             )
         }

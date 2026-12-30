@@ -23,6 +23,7 @@ internal fun namesIn(given: String): List<String> {
         throw RefusedCall("the path has ${given.length} characters, and $MAX_PATH_CHARACTERS is the most. Give a shorter one.")
     }
     if ('\u0000' in given) throw RefusedCall("the path has a NUL character. Leave it out.")
+    whole("the path", given)
     if (given.startsWith("/")) {
         throw RefusedCall("${quoted(given)} is an absolute path. Give one from the top of the folder, such as \"reports/q3.md\".")
     }
@@ -126,7 +127,8 @@ internal class Folder private constructor(private val real: Path) {
             return if (Files.isDirectory(real)) Folder(real) else throw RefusedCall(NO_FOLDER)
         }
 
-        private const val NO_FOLDER = "the folder that these tools work in is not there. No other path helps: tell the user that the files cannot be reached."
+        private const val NO_FOLDER = "the folder that these tools work in is not there or cannot be opened. No other path helps: " +
+            "tell the user that the files cannot be reached."
     }
 }
 

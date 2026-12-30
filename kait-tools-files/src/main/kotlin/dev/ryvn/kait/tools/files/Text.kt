@@ -47,6 +47,11 @@ internal fun textOf(bytes: ByteArray): String? = try {
 /** The UTF-8 bytes of [text], the model's [name] argument; refuses what [textOf] would not read back. */
 internal fun utf8(name: String, text: String): ByteArray {
     if ('\u0000' in text) throw RefusedCall("$name has a NUL character, which no text file has. Leave it out.")
+    return whole(name, text)
+}
+
+/** The UTF-8 bytes of [text], the model's [name] argument, when each of its characters is whole. */
+internal fun whole(name: String, text: String): ByteArray {
     val bytes = try {
         Charsets.UTF_8.newEncoder().onMalformedInput(REPORT).onUnmappableCharacter(REPORT).encode(CharBuffer.wrap(text))
     } catch (_: CharacterCodingException) {
