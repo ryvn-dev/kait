@@ -118,12 +118,20 @@ class WriteToolsTest {
     fun `an edit that names no place or more than one is refused`() = runBlocking {
         folder.text("a.txt", "one\r\ntwo\r\none\r\naaa")
         folder.resolve("b.bin").writeBytes(byteArrayOf(1, -1))
+        folder.text("mixed.txt", "one\r\ntwo\n")
         val before = folder.snapshot()
         val kit = writer()
         suspend fun refused(old: String, new: String, why: String, path: String = "a.txt") =
             assertEquals("Nothing was written: $why", kit.editRefusal(path, old, new))
         refused("four", "4", "oldText is not in \"a.txt\". Read the file with file_read and copy the text exactly, without the line numbers.")
         refused("one\ntwo", "1", "oldText is not in \"a.txt\". Its lines end in \\r\\n, so write them so in oldText and newText. Read the file with file_read and copy the text exactly, without the line numbers.")
+        refused(
+            "one\ntwo",
+            "1",
+            "oldText is not in \"mixed.txt\". Some of its lines end in \\r\\n, so write them so in oldText and newText. Read the file with " +
+                "file_read and copy the text exactly, without the line numbers.",
+            path = "mixed.txt",
+        )
         refused("one", "1", "oldText is in \"a.txt\" at 2 places. Take in more of the lines around the one you mean.")
         refused("aa", "b", "oldText is in \"a.txt\" at 2 places. Take in more of the lines around the one you mean.")
         assertEquals(
@@ -149,14 +157,27 @@ class WriteToolsTest {
         assertEquals("Edited \"list.txt\" at line 1.", kit.edit("list.txt", "apples\n", "apples\nplums\n"))
         val once = folder.snapshot()
         assertEquals(
-            "\"list.txt\" has newText already and no other oldText, so nothing was written now. To make the same change at another place, " +
-                "take in more of the lines around that place.",
+            "\"list.txt\" has newText already and no oldText outside it, so nothing was written now. $DONE_OR_MISTAKEN",
             kit.edit("list.txt", "apples\n", "apples\nplums\n"),
         )
         assertEquals("Edited \"list.txt\" at line 3.", kit.edit("list.txt", "pears\n", ""))
-        assertEquals("\"list.txt\" does not have oldText, so there was nothing to take out and nothing was written now.", kit.edit("list.txt", "pears\n", ""))
+        assertEquals("\"list.txt\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN", kit.edit("list.txt", "pears\n", ""))
         assertEquals("apples\nplums\n", folder.resolve("list.txt").readText())
         assertTrue(once != folder.snapshot())
+    }
+
+    @Test
+    fun `an edit with a mistaken old text is not told as made`() = runBlocking {
+        folder.text("count.md", "Stock: 7\r\nShelf: 2\r\n")
+        val before = folder.snapshot()
+        assertEquals(
+            "\"count.md\" has newText already and no oldText outside it, so nothing was written now. $DONE_OR_MISTAKEN",
+            writer().edit("count.md", "Stock: 9", "2"),
+        )
+        val ends = " Its lines end in \\r\\n, so write them so in oldText and newText."
+        assertEquals("\"count.md\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN$ends", writer().edit("count.md", "7\nShelf: 2", ""))
+        assertEquals("\"count.md\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN", writer().edit("count.md", "9\r\nShelf: 2", ""))
+        assertEquals(before, folder.snapshot())
     }
 
     @Test
@@ -167,6 +188,32 @@ class WriteToolsTest {
             writer().editRefusal("a.txt", "ab", "b"),
         )
         assertEquals("aab", folder.resolve("a.txt").readText())
+    }
+
+    @Test
+    fun `an old text is counted up to 1000 places, and told as more only when there are more`() = runBlocking {
+        for ((times, places) in listOf(999 to "999 places", 1_000 to "1000 places", 1_001 to "more than 1000 places")) {
+            for (file in listOf("open;\n".repeat(times), "open;\n".repeat(times) + "shut;\n".repeat(1_200))) {
+                folder.text("a.txt", file)
+                assertEquals(
+                    "Nothing was written: oldText is in \"a.txt\" at $places. Take in more of the lines around the one you mean.",
+                    writer().editRefusal("a.txt", "open", "shut"),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `an old text that is there once is replaced however often the new one stands in the file`() = runBlocking {
+        val key = writer().declaredKey("file_edit", """{"path":"a.txt","oldText":"opne","newText":"open"}""")
+        for (times in listOf(998, 999, 1_000, 1_001, 1_200)) {
+            folder.text("a.txt", "open;\n".repeat(times) + "opne;\n")
+            assertFalse(fileWriteLanded(folder, key))
+            assertEquals("Edited \"a.txt\" at line ${times + 1}.", writer().edit("a.txt", "opne", "open"), "$times")
+            assertEquals("open;\n".repeat(times + 1), folder.resolve("a.txt").readText())
+            assertTrue(fileWriteLanded(folder, key), "$times")
+            assertContains(writer().edit("a.txt", "opne", "open"), "so nothing was written now.")
+        }
     }
 
     @Test
@@ -266,10 +313,12 @@ class WriteToolsTest {
         folder.link("folder", outside)
         folder.link("gone", outside.resolve("none"))
         folder.link("stays", folder.resolve("inside"))
+        folder.link("inside/link", outside)
         val before = directory.snapshot()
         val kit = writer()
-        for (path in listOf("file", "folder", "folder/secret.txt", "folder/new.txt", "folder/new/new.txt", "gone", "gone/new.txt", "stays/a.txt", "stays/new.txt")) {
-            val why = "Nothing was written: \"$path\" goes through a link that these tools do not follow. Give a path without a link."
+        for (path in listOf("file", "folder", "folder/secret.txt", "folder/new.txt", "folder/new/new.txt", "gone", "gone/new.txt", "stays/a.txt", "stays/new.txt", "inside/link/a.txt")) {
+            val link = if (path.startsWith("inside")) "inside/link" else path.substringBefore('/')
+            val why = "Nothing was written: \"$path\" goes through the link \"$link\", which this tool does not follow. Give a path without it."
             assertEquals(why, kit.writeRefusal(path, "x", overwrite = true))
             assertEquals(why, kit.editRefusal(path, "a", "b"))
         }
@@ -334,7 +383,7 @@ class WriteToolsTest {
         val disk = Disk { operation, path -> if (operation == "open" && path.name.startsWith(".kait-")) throw IOException("No space left on device: $path") }
         for (path in listOf("a.txt", "new/deep/b.txt")) {
             assertEquals(
-                "Nothing was written: the file system failed. Try once more; if it fails again, tell the user that the files cannot be reached.",
+                "Nothing was written: the file system failed. Try once more; if it fails again, tell the user that it does.",
                 writer(disk.on(folder)).writeRefusal(path, "new", overwrite = true),
             )
         }
@@ -406,7 +455,7 @@ class WriteToolsTest {
         withContext(Dispatchers.IO) { reached.await() }
         try {
             assertEquals(
-                "Nothing was written: another write to \"a.txt\" has not ended for 100ms. Try again later.",
+                "Nothing was written: another write to \"a.txt\" was still going on after 100ms. Try again later.",
                 writer(timeout = 100.milliseconds).writeRefusal("a.txt", "second"),
             )
         } finally {
@@ -414,6 +463,46 @@ class WriteToolsTest {
         }
         first.join()
         assertEquals("first", folder.resolve("a.txt").readText())
+    }
+
+    @Test
+    fun `a write that a disk holds up keeps no write to another file waiting`() = runBlocking {
+        val others = (1..500).map { "other/$it.md" }
+        for (name in others) folder.text(name, "x")
+        val reached = CountDownLatch(1)
+        val answers = CountDownLatch(1)
+        val disk = Disk { operation, _ ->
+            if (operation == "move") {
+                reached.countDown()
+                answers.await()
+            }
+        }
+        val first = launch(Dispatchers.IO) { writer(disk.on(folder)).write("stock/count.md", "first") }
+        withContext(Dispatchers.IO) { reached.await() }
+        try {
+            val kit = writer(timeout = 100.milliseconds)
+            val said = others.map { name -> runCatching { kit.write(name, "x") }.getOrElse { it.message.orEmpty() } }
+            assertEquals(emptyList(), said.filterNot { it.endsWith(" has exactly this text already, so nothing was written now.") })
+            assertEquals("Wrote \"stock/list.md\", a new file of 1 byte.", kit.write("stock/list.md", "x"))
+        } finally {
+            answers.countDown()
+        }
+        first.join()
+    }
+
+    @Test
+    fun `the lock of a file is one for all calls that need it and gone with the last of them`() {
+        val locks = FileLocks()
+        val first = locks.join("a")
+        assertEquals(first, locks.join("a"))
+        assertTrue(first !== locks.join("b"))
+        assertEquals(2, locks.size)
+        locks.leave("a")
+        assertEquals(first, locks.join("a"))
+        repeat(2) { locks.leave("a") }
+        assertEquals(1, locks.size)
+        locks.leave("b")
+        assertEquals(0, locks.size)
     }
 
     @Test
@@ -524,6 +613,11 @@ class WriteToolsTest {
     private fun agentWith(register: ToolsBuilder<Unit>.() -> Unit, vararg steps: FakeStep) = createAgent {
         model = FakeModel.byRound(*steps)
         tools(register)
+    }
+
+    private companion object {
+        const val DONE_OR_MISTAKEN = "Either the change is there already and nothing is left to do, or oldText is not what the file has at the " +
+            "place you mean: then read the file with file_read and copy that place exactly, with some of the lines around it."
     }
 
     /** What the model reads after it called [tool] with [arguments]. */

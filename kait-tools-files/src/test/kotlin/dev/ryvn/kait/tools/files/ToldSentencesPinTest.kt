@@ -110,8 +110,31 @@ class ToldSentencesPinTest {
             refused("one ("),
         )
         assertEquals(
-            "Nothing was written: oldText is in \"a.txt\" at more places than these tools count. Take in more of the lines around the one you mean.",
+            "Nothing was written: oldText is in \"a.txt\" at more than 1000 places. Take in more of the lines around the one you mean.",
             kit().editRefusal("a.txt", "one", "1"),
+        )
+    }
+
+    @Test
+    fun `what a search says that it did not search`() {
+        fun told(times: Int) = LeftOut(maxReadBytes = 1_000).apply {
+            repeat(times) {
+                notText++
+                tooLarge++
+                unreadable++
+                for (kind in listOf("link", "unreadable", "other", "file", "folder")) pass(kind, asked = true)
+            }
+        }.reasons()
+        assertEquals(null, told(0))
+        assertEquals(
+            "1 file not in UTF-8 text, 1 file of more than 1000 bytes, 1 file that could not be read, 1 link, 1 entry that could not be read, " +
+                "1 entry that is no regular file",
+            told(1),
+        )
+        assertEquals(
+            "2 files not in UTF-8 text, 2 files of more than 1000 bytes, 2 files that could not be read, 2 links, 2 entries that could not be " +
+                "read, 2 entries that are no regular files",
+            told(2),
         )
     }
 

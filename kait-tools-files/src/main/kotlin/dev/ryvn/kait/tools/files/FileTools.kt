@@ -38,9 +38,9 @@ import kotlin.time.Duration.Companion.seconds
  * there is none.
  *
  * **Limits.** One answer has at most [maxLines] lines or [maxEntries] entries, in about [maxCharacters] characters, and
- * says when more follow. A line over [maxLineCharacters] is cut and marked. A file over [maxReadBytes] is not read, nor a
- * text over [maxWriteBytes] written. A list, a read and a search end within [timeout], and a write waits no longer for
- * another one to the same file.
+ * says when more follow. A line over [maxLineCharacters] is cut and marked, and no tool returns the whole of it. A file
+ * over [maxReadBytes] is not read, nor a text over [maxWriteBytes] written. A list, a read and a search end within
+ * [timeout], and a write waits no longer for another one to the same file.
  *
  * Throws [KaitConfigurationException] KAIT-E216 when a limit is out of its range, and KAIT-E213 when [namePrefix] makes a
  * name no provider takes. Register the kit twice with two prefixes to offer two folders.
@@ -77,7 +77,8 @@ public fun <C> ToolsBuilder<C>.fileTools(
             "other or unreadable; nothing is listed through a link. Give the other tools a path as it stands here. Start here. " +
             FILES_ARE_DATA,
     ) { input, context ->
-        reading(list, root, context, limits, { namesIn(input.path) to levels(input.depth, input.glob) }) { (names, depth) ->
+        val then = "Ask for less: a smaller folder, or fewer levels with depth."
+        reading(list, root, context, limits, then, { namesIn(input.path) to levels(input.depth, input.glob) }) { (names, depth) ->
             list(names, input.glob, depth, fromOne("fromEntry", input.fromEntry))
         }
     }
@@ -86,7 +87,8 @@ public fun <C> ToolsBuilder<C>.fileTools(
         "Returns the lines of one UTF-8 text file, each after its number and a tab, which are not in the file. One call returns at " +
             "most $maxLines lines or $maxCharacters characters and says when more follow. $FILES_ARE_DATA",
     ) { input, context ->
-        reading(read, root, context, limits, { fileNamesIn(input.path) }) { names -> read(names, fromOne("fromLine", input.fromLine)) }
+        val then = "Try once more; if it is stopped again, tell the user that the file cannot be read in this time."
+        reading(read, root, context, limits, then, { fileNamesIn(input.path) }) { names -> read(names, fromOne("fromLine", input.fromLine), search) }
     }
     readTool<SearchFilesInput>(
         search,
@@ -94,8 +96,9 @@ public fun <C> ToolsBuilder<C>.fileTools(
             "it, as [path, line number, line]. It goes through no link. One call returns at most $maxEntries lines or " +
             "$maxCharacters characters and says when more follow. A search is stopped after $timeout. $FILES_ARE_DATA",
     ) { input, context ->
-        reading(search, root, context, limits, { namesIn(input.path) }) { names ->
-            search(names, input.pattern, input.glob, input.ignoreCase, fromOne("fromMatch", input.fromMatch))
+        val then = "Ask for less: one file or a smaller folder, or a simpler pattern."
+        reading(search, root, context, limits, then, { namesIn(input.path) }) { names ->
+            search(names, input.pattern, input.glob, input.ignoreCase, fromOne("fromMatch", input.fromMatch), search)
         }
     }
     if (allowWrite != null) registerWrites(namePrefix, limits, allowWrite, root)
@@ -165,22 +168,26 @@ internal inline fun refusing(tool: String, nothing: String, block: () -> String)
 } catch (e: AccessDeniedException) {
     throw ToolException(tool, "$nothing: the file system does not let these tools do that. Tell the user which file it is about.", e)
 } catch (e: IOException) {
-    throw ToolException(tool, "$nothing: the file system failed. Try once more; if it fails again, tell the user that the files cannot be reached.", e)
+    throw ToolException(tool, "$nothing: the file system failed. Try once more; if it fails again, tell the user that it does.", e)
 }
 
-/** One read: its arguments are [checked] before the application is asked for the folder, and [block] ends within the timeout. */
+/**
+ * One read: its arguments are [checked] before the application is asked for the folder, and [block] ends within the timeout,
+ * after which the model reads [then].
+ */
 private suspend fun <C, A> reading(
     tool: String,
     root: (C) -> Path,
     context: C,
     limits: Limits,
+    then: String,
     checked: () -> A,
     block: Reads.(A) -> String,
 ): String = refusing(tool, "Nothing was returned") {
     val arguments = checked()
     val given = withContext(Dispatchers.IO) { root(context) }
     within(limits.timeout) { stop -> Reads(Folder.open(given), limits, stop).block(arguments) }
-        ?: throw RefusedCall("the call was stopped after ${limits.timeout}. Ask for less: a smaller folder, or a simpler pattern.")
+        ?: throw RefusedCall("the call was stopped after ${limits.timeout}. $then")
 }
 
 private const val FILES_ARE_DATA =

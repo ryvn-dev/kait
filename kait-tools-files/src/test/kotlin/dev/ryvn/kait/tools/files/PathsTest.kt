@@ -50,6 +50,7 @@ class PathsTest {
             "reports/.." to "\"reports/..\" has \"..\" in it.",
             "/etc/passwd" to "\"/etc/passwd\" is an absolute path. Give one from the top of the folder, such as \"reports/q3.md\".",
             "a\u0000b" to "the path has a NUL character. Leave it out.",
+            "a\uD83D" to "the path has half a character: a surrogate without its other half. Send the whole character, or leave it out.",
             "a".repeat(4_097) to "the path has 4097 characters, and 4096 is the most. Give a shorter one.",
             List(256) { "a" }.joinToString("/") to "the path has 256 names, and 255 is the most. Give a shorter one.",
         )
@@ -92,7 +93,8 @@ class PathsTest {
         repeat(45) { chain = folder.link("chain$it", chain) }
         val kit = kit(folder)
         for (tool in tools) for (path in listOf("file", "folder", "folder/secret.txt", "folder/none", "up/outside/secret.txt", "gone", "gone/x", "loop", "chain44")) {
-            assertEquals("Nothing was returned: \"$path\" goes through a link that these tools do not follow. Give a path without a link.", kit.refusalOf(tool, path))
+            val link = path.substringBefore('/')
+            assertEquals("Nothing was returned: \"$path\" goes through the link \"$link\", which this tool does not follow. Give a path without it.", kit.refusalOf(tool, path))
         }
     }
 
@@ -103,6 +105,23 @@ class PathsTest {
         val kit = kit(folder)
         assertEquals("1 line, all there is.\n1\tthird", kit.read("latest/q3.md"))
         assertEquals("1 entry, all there is.\n[\"2024/q3.md\",\"file\",5]", kit.list("latest"))
+    }
+
+    @Test
+    fun `a path through a link that stays in the folder is told for what is wrong with it`() = runBlocking {
+        folder.text("2024/q3.md", "third")
+        folder.link("latest", folder.resolve("2024"))
+        folder.link("2024/out", outside)
+        val kit = kit(folder)
+        for (tool in tools) {
+            for (path in listOf("latest/none.md", "latest/q3.md/x")) {
+                assertEquals("Nothing was returned: there is nothing at \"$path\". List the folder to see what there is.", kit.refusalOf(tool, path))
+            }
+            assertEquals(
+                "Nothing was returned: \"latest/out/secret.txt\" goes through the link \"latest/out\", which this tool does not follow. Give a path without it.",
+                kit.refusalOf(tool, "latest/out/secret.txt"),
+            )
+        }
     }
 
     @Test
@@ -130,6 +149,20 @@ class PathsTest {
     }
 
     @Test
+    fun `a list with a glob says which links it did not list`() = runBlocking {
+        folder.text("a.md", "x")
+        folder.link("docs", outside)
+        folder.link("inside/more", outside)
+        val kit = kit(folder)
+        val found = "[\"a.md\",\"file\",1]"
+        assertEquals("1 entry. Not listed: 2 links.\n$found", kit.list(glob = "*.md"))
+        assertEquals("1 entry. Not listed: 1 link.\n$found", kit.list(glob = "*.md", depth = 1))
+        assertEquals("0 entries. Not listed: 2 links.", kit.list(glob = "*.txt"))
+        assertEquals("1 entry. Not listed: 1 link.\n[\"docs\",\"link\",null]", kit.list(glob = "docs"))
+        assertEquals("1 entry, all there is.\n[\"inside/more\",\"link\",null]", kit.list("inside", glob = "m*"))
+    }
+
+    @Test
     fun `a search counts a link to a file and a link to a folder, also when it finds nothing`() = runBlocking {
         folder.text("one/a.txt", "x")
         folder.link("one/file", folder.resolve("one/a.txt"))
@@ -148,7 +181,8 @@ class PathsTest {
         val file = directory.text("file", "x")
         for (root in listOf(directory.resolve("none"), file)) for (tool in tools) {
             assertEquals(
-                "Nothing was returned: the folder that these tools work in is not there. No other path helps: tell the user that the files cannot be reached.",
+                "Nothing was returned: the folder that these tools work in is not there or cannot be opened. No other path helps: tell the user that " +
+                    "the files cannot be reached.",
                 kit(root).refusalOf(tool, if (tool == "file_read") "a.txt" else ""),
             )
         }

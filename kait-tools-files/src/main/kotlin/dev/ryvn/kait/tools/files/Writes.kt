@@ -21,6 +21,7 @@ import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 
 /** What a write is to do now that the file has been looked at, with the answer for the model. */
@@ -51,7 +52,8 @@ internal class WriteTarget(private val folder: Folder, private val names: List<S
     }
 
     private suspend fun alone(wait: Duration, block: suspend () -> String): String {
-        val mutex = writers[Math.floorMod(folder.spelledAnyWay(names).hashCode(), writers.size)]
+        val file = folder.spelledAnyWay(names)
+        val mutex = writers.join(file)
         var held = false
         try {
             // On a real clock, as a test's virtual time would end the wait at once.
@@ -61,10 +63,11 @@ internal class WriteTarget(private val folder: Folder, private val names: List<S
                     held = true
                 }
             }
-            if (!held) throw RefusedCall("another write to $name has not ended for $wait. Try again later.")
+            if (!held) throw RefusedCall("another write to $name was still going on after $wait. Try again later.")
             return block()
         } finally {
             if (held) mutex.unlock()
+            writers.leave(file)
         }
     }
 
@@ -136,11 +139,30 @@ internal class WriteTarget(private val folder: Folder, private val names: List<S
     }
 
     private companion object {
-        private val writers = List(64) { Mutex() }
+        private val writers = FileLocks()
         private val random = SecureRandom()
         private const val NAME_DIGITS = 16
         private const val OLD_DRAFT_MILLIS = 3_600_000L
         private val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
+    }
+}
+
+/** One lock for each file that a call writes or waits to write; it is gone with the last of these calls. */
+internal class FileLocks {
+    private class Lock {
+        val mutex = Mutex()
+        var calls = 0
+    }
+
+    private val locks = ConcurrentHashMap<String, Lock>()
+
+    val size: Int get() = locks.size
+
+    /** The lock of [file], which stays the same one until every call that joined has [left][leave]. */
+    fun join(file: String): Mutex = checkNotNull(locks.compute(file) { _, lock -> (lock ?: Lock()).also { it.calls++ } }).mutex
+
+    fun leave(file: String) {
+        locks.computeIfPresent(file) { _, lock -> lock.takeIf { --it.calls > 0 } }
     }
 }
 

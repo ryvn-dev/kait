@@ -47,12 +47,27 @@ internal fun textOf(bytes: ByteArray): String? = try {
 /** The UTF-8 bytes of [text], the model's [name] argument; refuses what [textOf] would not read back. */
 internal fun utf8(name: String, text: String): ByteArray {
     if ('\u0000' in text) throw RefusedCall("$name has a NUL character, which no text file has. Leave it out.")
+    return whole(name, text)
+}
+
+/** The UTF-8 bytes of [text], the model's [name] argument, when each of its characters is whole. */
+internal fun whole(name: String, text: String): ByteArray {
     val bytes = try {
         Charsets.UTF_8.newEncoder().onMalformedInput(REPORT).onUnmappableCharacter(REPORT).encode(CharBuffer.wrap(text))
     } catch (_: CharacterCodingException) {
         throw RefusedCall("$name has half a character: a surrogate without its other half. Send the whole character, or leave it out.")
     }
     return ByteArray(bytes.remaining()).also(bytes::get)
+}
+
+/** Says that lines of [text] end in a carriage return too, which no read shows; null when none does. */
+internal fun lineEnds(text: String): String? {
+    val returned = text.indices.count { it > 0 && text[it] == '\n' && text[it - 1] == '\r' }
+    return when (returned) {
+        0 -> null
+        text.count { it == '\n' } -> "Its lines end in \\r\\n"
+        else -> "Some of its lines end in \\r\\n"
+    }
 }
 
 /** The lines of [text], without what ends them; a line end at the very end begins no further line. */

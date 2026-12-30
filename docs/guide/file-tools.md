@@ -53,8 +53,8 @@ These rules hold for every call:
 
 - Your application picks the folder from the run's context, on every call. The model cannot name one.
 - A path that is absolute or has `..` in it is refused. So is one that a link leads out of the folder.
-- An answer never leaves something out without saying so: more lines, files that are not text, links, folders it could
-  not read.
+- An answer never leaves something out without saying so: more lines, the rest of a long line, files that are not text,
+  links, folders it could not read.
 - A list, a read or a search ends within the timeout, 10 seconds.
 - Text in a file is data, but the model reads it like any other text. A file somebody else wrote can hold instructions,
   so check the writes of such an agent ([threat model](../threat-model.md#scope)).
@@ -112,7 +112,9 @@ These rules hold for every write:
   model reads why and nothing changes.
 - **No surprise.** `file_write` replaces a file that is there only with `overwrite = true`.
 - **Once.** A write that the file shows already is not made again, so a line that was put in is not put in twice. For
-  the same reason a model that wants the same line a second time has to name the lines around it.
+  the same reason a model that wants the same line a second time has to name the lines around it. The file cannot tell an
+  edit that was made before from one with a mistaken `oldText` whose `newText` is there anyway, so the model reads that it
+  may be either, and what to do then.
 - **No lost change.** Two calls of these tools on one file, in one process, wait for each other.
 
 > **Warning:** A check that lists forbidden names misses the next one. Name the paths that may be written instead, and keep
@@ -168,17 +170,22 @@ Lines 1 to 500; more follow. For the next ones call again with the same argument
 ```
 
 A `glob` without a slash, such as `*.md`, fits a name at any depth. One with a slash, such as `2024/**/*.md`, fits the path
-from the listed folder on.
+from the listed folder on, also when only one of its choices in braces has the slash. `**/` stands for any number of folders,
+none included, so `{reports,drafts}/**/*.md` fits `reports/a.md` and `drafts/2024/b.md`.
 
 A list shows a link as `link`, and neither a list nor a search goes through one. A search says in its first line what it met
 and did not search: files that are not text, are too large or could not be read, links, and entries that are no regular
-file, such as a pipe. It counts a link also when the `glob` does not fit it, since the link may lead to a folder with files
-that do.
+file, such as a pipe. A search with a `glob` counts a link also when the `glob` does not fit it, since the link may lead to a
+folder with files that do. For the same reason a list with a `glob` says how many links it left out, as in `Not listed: 1 link.`
 
 ```text
 1 matching line. Not searched: 1 file not in UTF-8 text, 3 links.
 ["lease.md",2,"The rent is 900."]
 ```
+
+A line longer than `maxLineCharacters` is cut and marked, as in `[cut, 30125 characters]`. The first line of the answer then
+says that lines are cut, and that `file_search` shows the part of a line around the first match of its pattern. No tool
+returns such a line whole. When your files have them, raise `maxLineCharacters`, and `maxCharacters` when that is less.
 
 ## Settings
 
@@ -186,11 +193,11 @@ that do.
 |---|---|---|
 | `maxLines` | 500 | most lines of one read, 1 to 10,000 |
 | `maxCharacters` | 20,000 | about the most characters in one answer, 1,000 to 1,000,000 |
-| `maxLineCharacters` | 2,000 | a longer line is cut and marked, 100 to 1,000,000 |
+| `maxLineCharacters` | 2,000 | a longer line is cut and marked, at `maxCharacters` when that is less, 100 to 1,000,000 |
 | `maxEntries` | 200 | most entries of one list and lines of one search, 1 to 10,000 |
 | `maxReadBytes` | 16 MiB | a larger file is refused by a read and left out by a search, up to 1,000,000,000 |
 | `maxWriteBytes` | 1,000,000 | most bytes of text in one write, up to 4,000,000 |
-| `timeout` | 10 s | a list, read or search ends after this, and a write waits no longer for another one, 1 ms to 24 h |
+| `timeout` | 10 s | a list, read or search ends after this, and a write waits no longer for another one to the same file, 1 ms to 24 h |
 | `namePrefix` | `file_` | start of the tool names; register the kit twice with two prefixes for two folders |
 
 A value out of range throws KAIT-E216 when the agent is built.
@@ -200,9 +207,10 @@ A value out of range throws KAIT-E216 when the agent is built.
 | The model sends | What it reads |
 |---|---|
 | `../notes.md` or `/etc/passwd` | that the path has to begin at the top of the folder |
-| the path of a link that leads out, or that leads nowhere | that these tools do not follow it |
+| a path through a link that leads out, or that leads nowhere | which link it is, and that the tool does not follow it |
 | a write to a path with any link in it | the same, also when the link stays in the folder |
 | a file that is not UTF-8 text | that it is not, with its size |
+| a `glob` that fits no path, such as `/reports/*.md`, or whose braces stand for more than 1,000 globs | which part of it fits nothing, or to use fewer braces |
 | `oldText` that is there twice | in how many places it is |
 | a name in other letters than on a disk that ignores case | the name as it is on the disk |
 

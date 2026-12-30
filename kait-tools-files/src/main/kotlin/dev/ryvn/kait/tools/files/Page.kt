@@ -9,9 +9,10 @@ internal class Page(private val from: Long, private val maxLines: Int, character
     private var room = characters
     private var passed = 0L
     private var more = false
+    private var hasCut = false
 
-    /** Takes the next line, which [text] gives when it is on this page. False: read no further. */
-    fun add(text: () -> String): Boolean {
+    /** Takes the next line, which [text] gives when it is on this page, and which is [cut] or whole. False: read no further. */
+    fun add(cut: Boolean = false, text: () -> String): Boolean {
         if (passed < from - 1) {
             passed++
             return true
@@ -24,11 +25,20 @@ internal class Page(private val from: Long, private val maxLines: Int, character
         lines += line
         passed++
         room -= line.length + 1
+        hasCut = hasCut || cut
         return true
     }
 
+    /** How to see more of a cut line on this page with the tool [search]; empty when none is cut. */
+    fun cutLines(search: String): String = if (hasCut) {
+        " Lines that were too long are cut where marked. To see another part of one, call $search with a pattern whose first match in the " +
+            "line is there."
+    } else {
+        ""
+    }
+
     /**
-     * What the page holds and how to go on, and then [leftOut], what was not looked at. It comes first, so shortening the
+     * What the page holds and how to go on, and then [leftOut], what it does not show. It comes first, so shortening the
      * text from its end cannot lose it.
      */
     fun status(one: String, many: String, fromName: String, leftOut: String = ""): String {

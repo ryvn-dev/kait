@@ -82,24 +82,86 @@ internal fun counted(count: Int, noun: String): String = "$count $noun${if (coun
 
 /**
  * Whether what is at a path fits [glob], which is about the path from [start] on, or about the name alone when it has no
- * slash. Two stars before a slash also stand for no folder at all.
+ * slash. Two stars that are a name of their own before a slash stand for any number of folders, none included.
  */
 internal class Glob(private val glob: String, private val start: Path) {
     private val nameAlone = '/' !in glob
-    private val matcher = run {
+    private val matchers = run {
         if (glob.length > MAX_PATTERN) throw RefusedCall("the glob has ${glob.length} characters, and $MAX_PATTERN is the most. Give a shorter one.")
         try {
-            start.fileSystem.getPathMatcher("glob:" + glob.replace("**/", "{,**/}"))
-        } catch (_: PatternSyntaxException) {
-            try {
-                start.fileSystem.getPathMatcher("glob:$glob")
-            } catch (e: PatternSyntaxException) {
-                throw RefusedCall("the glob ${quoted(glob)} is not valid: ${e.description}. Write one such as \"*.md\" or \"reports/**/*.md\".", e)
+            // Java takes no braces inside braces, so it gets each choice without them.
+            val choices = Braces(glob).writtenOut()
+            val matchers = choices.map { start.fileSystem.getPathMatcher("glob:" + it.replace(ANY_FOLDERS, "{,**/}")) }
+            val never = choices.firstOrNull { choice -> choice.split('/').any { it in NO_NAMES } }
+            if (never != null) {
+                throw RefusedCall(
+                    "the glob asks for ${quoted(never)}, which fits no path here: a path has no slash at its start or end, and no empty name, " +
+                        "\".\" or \"..\" in it. $SUCH_A_GLOB",
+                )
             }
+            matchers
+        } catch (e: PatternSyntaxException) {
+            throw RefusedCall("the glob ${quoted(glob)} is not valid: ${e.description}. $SUCH_A_GLOB", e)
         }
     }
 
-    fun fits(path: Path): Boolean = matcher.matches(if (nameAlone) path.fileName else start.relativize(path))
+    fun fits(path: Path): Boolean {
+        val asked = if (nameAlone) path.fileName else start.relativize(path)
+        return matchers.any { it.matches(asked) }
+    }
+
+    private companion object {
+        private val ANY_FOLDERS = Regex("(?<![^/])\\*\\*/")
+        private val NO_NAMES = setOf("", ".", "..")
+        private const val SUCH_A_GLOB = "Write one such as \"*.md\" or \"reports/**/*.md\"."
+    }
+}
+
+/** Writes out the braces of [glob] as a shell does, before anything else in it is read: `a{b,c/{d,e}}` is `ab`, `ac/d` and `ac/e`. */
+private class Braces(private val glob: String) {
+    private var at = 0
+
+    fun writtenOut(): List<String> = untilEnd(inside = false)
+
+    /** What is from here to the end, or [inside] braces to the comma or the brace that ends one of their choices. */
+    private fun untilEnd(inside: Boolean): List<String> {
+        var written = listOf("")
+        while (at < glob.length && !(inside && glob[at] in ",}")) {
+            val next = if (glob[at] == '{') choices() else listOf(asItIs())
+            if (written.size * next.size > MAX_GLOBS) {
+                throw RefusedCall("the glob ${quoted(glob)} stands for more than $MAX_GLOBS globs, one for each choice in its braces. Give one with fewer braces.")
+            }
+            written = written.flatMap { before -> next.map { before + it } }
+        }
+        return written
+    }
+
+    private fun choices(): List<String> {
+        val opened = at
+        val choices = mutableListOf<String>()
+        do {
+            at++
+            choices += untilEnd(inside = true)
+            if (at == glob.length) throw PatternSyntaxException("Missing '}'", glob, opened)
+        } while (glob[at] == ',')
+        at++
+        return choices
+    }
+
+    /** The next character with the one that it escapes, or the whole set that it opens. */
+    private fun asItIs(): String {
+        val from = at
+        at = when (glob[at]) {
+            '\\' -> at + 2
+            '[' -> glob.indexOf(']', at) + 1
+            else -> at + 1
+        }.let { if (it in 1..glob.length) it else glob.length }
+        return glob.substring(from, at)
+    }
+
+    private companion object {
+        private const val MAX_GLOBS = 1_000
+    }
 }
 
 internal const val MAX_PATTERN = 256

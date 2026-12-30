@@ -41,6 +41,9 @@ class ReadToolsTest {
 
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
+    private val cut = " Lines that were too long are cut where marked. To see another part of one, call file_search with a pattern whose first " +
+        "match in the line is there."
+
     @Test
     fun `the model lists a folder, reads a file and searches`() = runBlocking {
         folder.text("reports/q1.md", "# Q1\nSales were 10.\n")
@@ -94,13 +97,40 @@ class ReadToolsTest {
         folder.text("rows.txt", (1..100).joinToString("\n") { "r".repeat(99) })
         val kit = Kit(Unit) { fileTools(maxCharacters = 1_000, maxLineCharacters = 100) { folder } }
 
-        assertEquals("2 lines, all there are.\n1\t${"a".repeat(100)}[cut, 2000006 characters]\n2\tshort", kit.read("wide.txt"))
+        assertEquals("2 lines.$cut\n1\t${"a".repeat(100)}[cut, 2000006 characters]\n2\tshort", kit.read("wide.txt"))
         val found = kit.search("needle")
         assertContains(found, "[cut]" + "a".repeat(25) + "needle" + "b".repeat(69) + "[cut, 2000006 characters]")
         val rows = kit.read("rows.txt")
         assertContains(rows, "Lines 1 to 9; more follow.")
         assertTrue(rows.length < 1_200, "${rows.length} characters")
         assertEquals("😀[cut, 4 characters]", cutLine("😀😀", 3))
+    }
+
+    @Test
+    fun `an answer with a cut line does not say all, and names a way to the rest that works`() = runBlocking {
+        folder.text("a.md", "short\n" + "a".repeat(150) + "needle" + "b".repeat(144) + "\n" + "c".repeat(100))
+        val kit = Kit(Unit) { fileTools(maxLines = 2, maxLineCharacters = 100, namePrefix = "plan_") { folder } }
+        suspend fun read(from: Long) = kit.call("plan_read") { put("path", "a.md"); put("fromLine", from) }
+        val told = cut.replace("file_search", "plan_search")
+        assertEquals(
+            "Lines 1 to 2; more follow. For the next ones call again with the same arguments and fromLine = 3.$told\n" +
+                "1\tshort\n2\t${"a".repeat(100)}[cut, 300 characters]",
+            read(1),
+        )
+        assertEquals("Lines 3 to 3, the last ones.\n3\t${"c".repeat(100)}", read(3))
+        assertEquals(
+            "1 matching line.$told\n[\"a.md\",2,\"[cut]${"a".repeat(25)}needle${"b".repeat(69)}[cut, 300 characters]\"]",
+            kit.call("plan_search") { put("pattern", "needle") },
+        )
+        assertEquals("1 matching line, all there is.\n[\"a.md\",1,\"short\"]", kit.call("plan_search") { put("pattern", "short") })
+    }
+
+    @Test
+    fun `a line that did not fit on the page is not told as cut`() = runBlocking {
+        folder.text("a.md", ("a".repeat(400) + "\n").repeat(2) + "b".repeat(600))
+        val kit = Kit(Unit) { fileTools(maxCharacters = 1_000, maxLineCharacters = 500) { folder } }
+        assertContains(kit.read("a.md"), "Lines 1 to 2; more follow. For the next ones call again with the same arguments and fromLine = 3.\n1\ta")
+        assertContains(kit.read("a.md", fromLine = 3), "Lines 3 to 3, the last ones.$cut\n3\tb")
     }
 
     @Test
@@ -125,13 +155,15 @@ class ReadToolsTest {
     fun `a character that lies across two pieces of a file is read whole`() = runBlocking {
         val text = "a".repeat(65_535) + "é" + "\nend"
         folder.text("edge.txt", text)
-        assertEquals("1 matching line, all there is.\n[\"edge.txt\",1,\"[cut]${"a".repeat(1_999)}é[cut, 65536 characters]\"]", kit(folder).search("é"))
+        assertEquals("1 matching line.$cut\n[\"edge.txt\",1,\"[cut]${"a".repeat(1_999)}é[cut, 65536 characters]\"]", kit(folder).search("é"))
     }
 
     @Test
     fun `lines that end in a carriage return are shown without it and the answer says so`() = runBlocking {
         folder.text("dos.txt", "one\r\ntwo\r\n\r\n")
         assertEquals("3 lines, all there are. Its lines end in \\r\\n.\n1\tone\n2\ttwo\n3\t", kit(folder).read("dos.txt"))
+        folder.text("mixed.txt", "one\r\ntwo\n")
+        assertEquals("2 lines, all there are. Some of its lines end in \\r\\n.\n1\tone\n2\ttwo", kit(folder).read("mixed.txt"))
     }
 
     @Test
@@ -193,7 +225,7 @@ class ReadToolsTest {
     }
 
     @Test
-    fun `a search says how many entries do not show what they are`() = runBlocking {
+    fun `a search and a list with a glob say how many entries do not show what they are`() = runBlocking {
         folder.text("a.txt", "needle")
         val closed = folder.text("closed/1.txt", "needle").parent
         folder.text("closed/2.txt", "needle")
@@ -205,6 +237,7 @@ class ReadToolsTest {
             assertContains(kit.list(depth = 2), "[\"closed/1.txt\",\"unreadable\",null]")
             assertEquals("1 matching line. Not searched: 2 entries that could not be read.\n[\"a.txt\",1,\"needle\"]", kit.search("needle"))
             assertEquals("0 matching lines. Not searched: 2 entries that could not be read.", kit.search("needle", glob = "*.md"))
+            assertEquals("0 entries. Not listed: 2 entries that could not be read.", kit.list(glob = "*.md"))
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"))
         }
@@ -229,7 +262,7 @@ class ReadToolsTest {
         val kit = Kit(Unit) { fileTools(timeout = 50.milliseconds) { folder } }
         repeat(20) {
             assertEquals(
-                "Nothing was returned: the call was stopped after 50ms. Ask for less: a smaller folder, or a simpler pattern.",
+                "Nothing was returned: the call was stopped after 50ms. Ask for less: one file or a smaller folder, or a simpler pattern.",
                 kit.refusal("file_search") { put("pattern", "(a+)+\\1c") },
             )
         }
@@ -246,6 +279,11 @@ class ReadToolsTest {
     @Test
     fun `a disk that does not answer ends no read tool later than the timeout`() = runBlocking {
         folder.text("a.txt", "x")
+        val advice = mapOf(
+            "file_list" to "Ask for less: a smaller folder, or fewer levels with depth.",
+            "file_read" to "Try once more; if it is stopped again, tell the user that the file cannot be read in this time.",
+            "file_search" to "Ask for less: one file or a smaller folder, or a simpler pattern.",
+        )
         for ((tool, operation) in listOf("file_list" to "list", "file_read" to "open", "file_search" to "open")) {
             val answers = CountDownLatch(1)
             val disk = Disk { asked, _ -> if (asked == operation) answers.await() }
@@ -257,7 +295,7 @@ class ReadToolsTest {
                         if (tool == "file_search") put("pattern", "x")
                     }
                 }
-                assertContains(refusal, "the call was stopped after 100ms.")
+                assertEquals("Nothing was returned: the call was stopped after 100ms. ${advice[tool]}", refusal)
                 assertEquals(1, answers.count, "the disk had not answered")
             } finally {
                 answers.countDown()
@@ -336,5 +374,7 @@ class ReadToolsTest {
         assertEquals("0 matching lines.", kit.search("x", glob = "*.md"))
         assertContains(kit.refusal("file_read") { put("path", "pipe") }, "\"pipe\" is no regular file.")
         assertFalse("pipe" in kit.search("."))
+        assertEquals("0 matching lines. Not searched: 1 entry that is no regular file.", kit.search("x", "pipe"), "a pipe that the path names")
+        assertEquals("Nothing was returned: \"pipe\" is neither a folder nor a regular file. Give another path.", kit.refusal("file_list") { put("path", "pipe") })
     }
 }
