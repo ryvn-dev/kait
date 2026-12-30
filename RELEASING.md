@@ -220,9 +220,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         and the line to add. Naming the two tasks beside `preflight`,
         as step 1 does, runs each once.
       - Release rehearsal: `rehearseRelease` (run it alone with
-        `./gradlew rehearseRelease`) holds the checks below. All seventeen
-        modules and `kait-bom` are published unsigned to
-        `build/preflight-repo`, and
+        `./gradlew rehearseRelease`) holds the checks below. Every
+        module that `gradle/modules.txt` marks as published is published
+        unsigned to `build/preflight-repo`, `kait-bom` included, and
         `verifyPublishedArtifacts` checks each module has a jar, sources
         jar, javadoc jar, POM and Gradle module metadata, that the POM
         has name, description, url, license, developer and scm, that
@@ -235,7 +235,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         or for a public function where the module has no class
         (`kait` has no code, so its javadoc jar holds only a manifest).
         `kait-bom` must hold a POM and module metadata, no jar, and
-        list exactly the seventeen modules at this version.
+        list every other published module at this version and nothing
+        else.
         No POM may put a test library (JUnit, kotlin-test,
         coroutines-test, Ktor test host or client mock) in compile or
         runtime scope, `kait-test` included: `ExecutionStoreContract`

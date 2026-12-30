@@ -1,0 +1,197 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.test.desk
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.test.CommitWork
+import dev.ryvn.kait.test.EffectScenario
+import dev.ryvn.kait.test.HostProcess
+import dev.ryvn.kait.test.Keeping
+import dev.ryvn.kait.test.SqlWork
+import dev.ryvn.kait.test.UsedFolders
+import dev.ryvn.kait.test.changedByRepeat
+import dev.ryvn.kait.test.verifyEffectsIn
+import kotlinx.coroutines.test.runTest
+import java.sql.Connection
+import javax.sql.DataSource
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What a report says of a call that was cut and made again: what the repeat changed, and what to do about two commits in one call. */
+class RepeatedCallTest {
+    /** Adds a night to a booking and notes the request, both in one transaction or each in its own. */
+    private class NightsDesk(private val bookings: DataSource, private val requests: DataSource = bookings, private val together: Boolean = false) {
+        fun addNight(booking: String, request: String): String {
+            if (request !in requests.requests()) {
+                if (together) {
+                    bookings.transaction { connection ->
+                        connection.add(booking)
+                        connection.note(request)
+                    }
+                } else {
+                    bookings.transaction { it.add(booking) }
+                    requests.transaction { it.note(request) }
+                }
+            }
+            return bookings.connection.use { it.statusOf(booking) }.orEmpty()
+        }
+
+        private fun Connection.add(booking: String) = run("UPDATE bookings SET status = status || ', one night more' WHERE id = ?", booking)
+
+        private fun Connection.note(request: String) = run("INSERT INTO requests (id) VALUES (?)", request)
+    }
+
+    private suspend fun <A> search(app: suspend HostProcess.() -> A, replay: List<String>, scenario: EffectScenario<A>.() -> Unit): String {
+        var report = ""
+        val keeping = Keeping(ci = false, reason = null, folders = UsedFolders())
+        verifyEffectsIn(
+            app, null, replay, if (replay.isEmpty()) 1000 else 0, print = { report += it }, replayVariable = null, keeping = keeping, scenario = scenario,
+        )
+        return report
+    }
+
+    private suspend fun <A> found(app: suspend HostProcess.() -> A, replay: String, scenario: EffectScenario<A>.() -> Unit): List<String> =
+        assertFailsWith<AssertionError> { search(app, listOf(replay), scenario) }.message.orEmpty().lines()
+
+    private fun List<String>.toDo(): String = single { it.startsWith("What to do: ") }
+
+    /** The line right after what the callers were told at last. */
+    private fun List<String>.changed(): String = get(1 + indexOfFirst { it.startsWith("Told at last: ") })
+
+    private fun HostProcess.database(): DataSource = stopping(kept { newDatabase() })
+
+    private fun HostProcess.database(name: String): DataSource = stopping(kept { newDatabase() }, rows = null, name = name)
+
+    private val oneTransaction = "Make all changes of \"add a night\" in one transaction, with one commit. They belong to one call, and it was cut between two commits: " +
+        "commit#1 (UPDATE bookings) was stored, and INSERT INTO requests was not. A repeat then finds all of the work or none of it. "
+
+    // ---- Two commits in one call ----
+
+    @Test
+    fun `a call that is cut between its two commits is told first to make them one`() = runTest {
+        val app: suspend HostProcess.() -> NightsDesk = { NightsDesk(database()) }
+        val nights: EffectScenario<NightsDesk>.() -> Unit = { call("add a night") { it.addNight("b1", "r1") } }
+
+        val stopped = found(app, "stop-after@commit#1", nights)
+        assertTrue(stopped.toDo().startsWith("What to do: ${oneTransaction}The row it wrote is the record: look for it before writing again"), stopped.toDo())
+        assertTrue(stopped.toDo().endsWith(" If something outside the database comes between the commits, wrap it in actBlocking, so that the search sees it."), stopped.toDo())
+        val lost = found(app, "lost@commit#1", nights)
+        assertTrue(lost.toDo().startsWith("What to do: ${oneTransaction}A commit that fails may have been carried out all the same"), lost.toDo())
+
+        for (report in listOf(stopped, lost)) {
+            assertEquals(
+                "What the repeat of \"add a night\" changed: commit#2 (UPDATE bookings: 1 row), commit#3 (INSERT INTO requests: 1 row). " +
+                    "Committed before the repeat too: UPDATE bookings.",
+                report.changed(),
+            )
+        }
+        assertContains(search({ NightsDesk(database(), together = true) }, emptyList(), nights), "no counterexample found")
+    }
+
+    @Test
+    fun `a rule of the test that breaks between two commits is told the same first`() = runTest {
+        val report = found({ NightsDesk(database()) }, "stop-after@commit#1") {
+            call("add a night") { it.addNight("b1", "r1") }
+            sameAnswer("add a night") { _, _ -> true }
+            invariant("one request adds one night") { desk -> assertEquals("booked, one night more", desk.addNight("b1", "r1")) }
+        }
+        assertContains(report.first(), "Broken rule: one request adds one night.")
+        assertTrue(report.toDo().startsWith("What to do: This is a rule of your own test. ${oneTransaction}Read in the history what the fault changed."), report.toDo())
+    }
+
+    @Test
+    fun `a mark before the work is told first to go into the transaction of the work`() = runTest {
+        val report = found({ ClaimingDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
+        assertTrue(
+            report.toDo().startsWith(
+                "What to do: Make all changes of \"cancel\" in one transaction, with one commit. They belong to one call, and it was cut between two commits. " +
+                    "The work is not done. Only a part of it was committed: commit#1 (UPDATE bookings). Still missing: another UPDATE bookings. The first part, " +
+                    "which may be no more than a mark that the work has begun, refuses the repeat. If something outside the database comes between them, let the start",
+            ),
+            report.toDo(),
+        )
+        assertFalse("Commit both" in report.toDo(), report.toDo())
+    }
+
+    @Test
+    fun `one transaction is not the first advice where it cannot hold the work`() = runTest {
+        val twoDatabases = found({ NightsDesk(database("bookings"), database("requests")) }, "stop-after@commit#1") { call("add a night") { it.addNight("b1", "r1") } }
+        assertTrue(twoDatabases.toDo().startsWith("What to do: What the call did was committed before its answer got out"), twoDatabases.toDo())
+
+        val payments = Payments { _, cents, _ -> "$cents" }
+        val paid = found({ ClaimingRefundDesk(database()) { order, cents, key -> system.actBlocking(key) { payments.refund(order, cents, key) } } }, "stop-after@commit#1") {
+            call("refund") { it.refund("o1", 50) }
+        }
+        assertTrue(paid.toDo().startsWith("What to do: The work is not done. Only a part of it was committed: commit#1 (INSERT INTO requests)."), paid.toDo())
+        assertContains(paid.toDo(), "refuses the repeat. Commit both in one transaction. If something outside the database comes between them, let the start")
+
+        val once = found({ DeletingDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
+        assertFalse("in one transaction, with one commit" in once.toDo(), once.toDo())
+    }
+
+    // ---- What the repeat changed ----
+
+    @Test
+    fun `a repeat that finds nothing left to change is said to have changed no row`() = runTest {
+        val deleting: suspend HostProcess.() -> DeletingDesk = { DeletingDesk(database()) }
+        val refused = found(deleting, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
+        val nothing = (2..4).joinToString { "commit#$it (DELETE FROM bookings: 0 rows)" }
+        assertEquals("What the 7 repeats of \"cancel\" changed: no row, as far as the statements show: $nothing and 4 more.", refused.changed())
+
+        class NotingDesk(private val database: DataSource) {
+            fun note(id: String): String {
+                if (id in database.requests()) return "$id is there"
+                database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", id) }
+                return "noted"
+            }
+        }
+        val answered = found({ NotingDesk(database()) }, "stop-after@commit#1") { call("note") { it.note("r1") } }
+        assertEquals("What the repeat of \"note\" changed: no row, as nothing was committed.", answered.changed())
+    }
+
+    @Test
+    fun `a report has no such line when no call was made again`() = runTest {
+        val forgot = found({ RememberingDesk(database()) }, "stop-after-answer@cancel#1") {
+            call("cancel") { it.cancel("b1") }
+            call("look") { it.status("b1") }
+        }
+        val answered = found({ BlamingDesk(database()) }, "lost@commit#1") { call("cancel") { it.cancel("b1") } }
+        for (report in listOf(forgot, answered)) {
+            assertTrue(report.changed().startsWith("What to do: "), report.changed())
+            assertFalse(report.any { it.startsWith("What the ") && " changed: " in it }, report.joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun `a call to the outside system that took effect again is said beside the rows`() = runTest {
+        val report = found({ RefundDesk(database()) { _, cents, key -> system.actBlocking(key) { "$cents" } } }, "stop-after@act#1") {
+            call("refund") { it.refund("o1", 50) }
+        }
+        assertEquals(
+            "What the repeat of \"refund\" changed: commit#1 (INSERT INTO requests: 1 row). Calls to the outside system that took effect: 1.",
+            report.changed(),
+        )
+    }
+
+    @Test
+    fun `rows that the driver did not count and rows of Kait are said to be that`() {
+        fun commit(number: Int, sql: String, rows: Int?) =
+            CommitWork("commit#$number", null, "pay", 2, SqlWork().apply { runs(sql); if (rows != null) ended(sql, rows) })
+
+        fun changed(vararg commits: CommitWork) = changedByRepeat("pay", 1, commits.toList(), emptyList(), 0).substringAfter("changed: ")
+
+        val uncounted = commit(2, "UPDATE accounts SET cents = 1", null)
+        assertEquals("maybe a row: commit#2 (UPDATE accounts: rows not counted by the driver).", changed(uncounted))
+        assertEquals(
+            "commit#2 (UPDATE accounts: rows not counted by the driver), commit#3 (DELETE FROM holds: 2 rows).",
+            changed(uncounted, commit(3, "DELETE FROM holds", 2)),
+        )
+        val step = commit(4, "INSERT INTO kait_steps (id) VALUES (1)", 1)
+        assertEquals("no row but those that Kait keeps.", changed(step))
+        assertEquals("no row, as far as the statements show: commit#5 (UPDATE accounts: 0 rows).", changed(step, commit(5, "UPDATE accounts SET cents = 1", 0)))
+    }
+}

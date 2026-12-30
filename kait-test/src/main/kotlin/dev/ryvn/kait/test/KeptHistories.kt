@@ -76,6 +76,9 @@ internal class KeptFolder(val dir: Path, val search: String, val keeping: Keepin
     val promises: Path = dir.resolve(PROMISES_FILE)
     val historiesDir: Path = dir.resolve(HISTORIES_FOLDER)
 
+    /** The file of the kept history [name]. */
+    fun fileOf(name: String): Path = historiesDir.resolve(name + HISTORY_FILE)
+
     /** Notes that [test] keeps its files here, and refuses it when another one in this process does. */
     fun usedBy(test: String) = keeping.folders.use(dir, test)
 

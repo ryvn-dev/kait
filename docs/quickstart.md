@@ -266,10 +266,10 @@ much:
 ```text
 The model asked as your script says, and once more for each write. Other orders of calls: searchMoves.
 [...]
-verifyWrites: no counterexample found in 342 histories of these kinds:
+verifyWrites: no counterexample found in 332 histories of these kinds:
   1 without a fault
   31 of 31 with one fault
-  310 of 310 with two faults, seed 0
+  300 of 300 with two faults, seed 0
 ```
 
 The report also lists what it did not search, and what the setup of the agent leaves open. One of these is yours to

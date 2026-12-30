@@ -2,9 +2,12 @@ package dev.ryvn.kait.test
 
 /**
  * What the commit [number] did to the [database] of that name, in the call named [call], which is null while the service
- * starts. [work] is complete once the call has ended.
+ * starts, and which was call [callNumber] of the history. [work] is complete once the call has ended.
  */
-internal class CommitWork(val number: String, val database: String?, val call: String?, val work: SqlWork) {
+internal class CommitWork(val number: String, val database: String?, val call: String?, val callNumber: Int, val work: SqlWork) {
+    /** Whether the database carried it out. */
+    var stored: Boolean = false
+
     /** What it did, with the number of rows, and first what [other] did not do the same. */
     fun besides(other: CommitWork): String = number + (if (database == null) "" else " in $database") + " (${work.besides(other.work)})"
 }
@@ -16,6 +19,27 @@ private const val BEFORE = 40
 
 private fun shown(commits: List<CommitWork>): String =
     commits.take(SHOWN).joinToString { it.besides(it) } + if (commits.size > SHOWN) " and ${commits.size - SHOWN} more" else ""
+
+/**
+ * What [call] changed when it was made again, [times] times, after it had been cut: the [commits] that were stored then, as far
+ * as their statements show, and the wrapped calls that took effect, of which there are [effects]. [before] is what the call had
+ * stored when it was cut.
+ */
+internal fun changedByRepeat(call: String, times: Int, commits: List<CommitWork>, before: List<CommitWork>, effects: Int): String {
+    val own = commits.filterNot { it.work.onlyKait }
+    val changed = own.filter { it.work.changedRows }
+    val again = changed.flatMap { it.work.changes }.distinct().filter { change -> before.any { change in it.work.changes } }
+    val rows = when {
+        changed.any { it.work.countedRows } -> shown(changed)
+        changed.isNotEmpty() -> "maybe a row: ${shown(changed)}"
+        own.isNotEmpty() -> "no row, as far as the statements show: ${shown(own)}"
+        commits.isNotEmpty() -> "no row but those that Kait keeps"
+        else -> "no row, as nothing was committed"
+    }
+    return "What the ${if (times == 1) "repeat" else "$times repeats"} of \"$call\" changed: $rows." +
+        (if (again.isEmpty()) "" else " Committed before the repeat too: ${again.joinToString()}.") +
+        if (effects == 0) "" else " Calls to the outside system that took effect: $effects."
+}
 
 /** What to do when a history began with the rows that the one before it left. */
 private fun putBack(code: TestCode): String =

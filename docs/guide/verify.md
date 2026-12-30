@@ -323,7 +323,8 @@ accepted 2026-12-28 looser  agent payouts  tool pay  approval  always -> conditi
 |---|---|---|
 | An approval, an `allow` rule, an idempotency key, a limit or a restriction that is gone or weaker | looser | a reason |
 | More retries, a new tool that writes, a tool that no longer says that it writes | looser | a reason |
-| A rule, a fault or a kept history that is gone; a write that is now `repeatable`; a call that now has a `sameAnswer` | looser | a reason |
+| A rule or a fault that is gone; a write that is now `repeatable`; a call that now has a `sameAnswer` | looser | a reason |
+| The file of a kept history that is not there | looser | restore the file, such as from git, and there is nothing to accept; a reason when somebody decided that it goes |
 | The reverse of one of these, for a setting of an agent | tighter | `yes` |
 | Any other setting: a description, a schema, the model, the order of the middleware | other | `yes` |
 | A rule, a fault or a kept history that is new | no failure; the report names it | `yes` adds the line |
@@ -599,6 +600,8 @@ Kait. Replay it with replay = listOf("stop-after@commit#1")
 Found: The process stopped right after commit#1 (DELETE FROM bookings). After that "cancel" was refused to the end,
 8 days later, with NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
 Told at last: "cancel" was refused with NoSuchElementException: there is no booking b1.
+What the 7 repeats of "cancel" changed: no row, as far as the statements show: commit#2 (DELETE FROM bookings:
+0 rows), [...]
 What to do: What the call did was committed before its answer got out, and the repeat does not know that it was
 done. Store what was done where the repeat finds it, such as a status in place of a deleted row, [...]
 [...]
@@ -614,19 +617,24 @@ The history, stop-after@commit#1:
   14. 10m, then 1h, then 1d, then 7d pass, and each time the same happens.
 ```
 
+**What the repeat changed** names each commit of the call as it was made again, with its rows, as far as the statements show.
+Changes that the call had committed before the stop too are named after them: what is there twice may have been done twice.
+
 **What to do** depends on what was committed when the process stopped, and the report says which of these it was:
 
 | Committed | The repeat | What to do |
 |---|---|---|
 | all that the call does | does not know that it was done | Look for the row that the call wrote before writing again, and answer from it. When the call deletes, store what was done, such as a status, in the same transaction. |
-| only a part, such as a mark that the work has begun | is turned away, and the work is never done | Commit both in one transaction, or let the start of the application or a time limit take the mark back. |
+| the first of two commits in one call | does the first part again | Make all changes of the call in one transaction, with one commit. The repeat then finds all of the work or none of it. |
+| only a part, such as a mark that the work has begun | is turned away, and the work is never done | The same: one transaction. When something outside the database comes between the two, let the start of the application or a time limit take the mark back. |
 | nothing | went another way all the same | Look for what outlived the stop: a static field, a file, another system. |
 
 **What counts as a commit:** `commit()`; a statement or a batch in auto-commit mode, unless it only reads; `setAutoCommit(true)`
 after a statement; and `COMMIT` as a statement. The commits are counted, and beside its number each has what it did, by the
 verb and the table: `commit#3 (INSERT INTO bookings, UPDATE rooms)`. No value of a statement is printed. A transaction that
 wrote nothing is `(only reads)`, and a change that met no row says `: 0 rows`. For a service with two databases give each a
-name, `stopping(kept { newDatabase() }, rows = null, name = "payments")`, and it is `commit#3 in payments (...)`.
+name, `stopping(kept { newDatabase() }, rows = null, name = "payments")`, and it is `commit#3 in payments (...)`. Without names
+the report takes both for one, and may tell you to put two commits into one transaction that no transaction can hold.
 
 **Your own rules** over the rows go into `invariant`. It runs at the end of every history on the service that runs then, so
 what it keeps only in memory counts too. To count a row for each write in `system.effects`, name the query that returns
@@ -674,8 +682,8 @@ the row that an earlier history changed.
 A service in which the time decides how many rows a change touches, such as an update of what is older than now, needs a clock
 that the test sets.
 
-A pass begins with `this pass may say little` when no call changed a row, and none reached a wrapped call or ran an agent of
-Kait. An earlier run of the test may have left the row changed.
+A pass begins with `verifyEffects: this pass may say little` when no call changed a row, and none reached a wrapped call or
+ran an agent of Kait. An earlier run of the test may have left the row changed.
 
 When the driver gives no number of rows, as for `DELETE ... RETURNING` or a stored procedure, only the verb and the name are
 compared, and a line of the pass names that change.

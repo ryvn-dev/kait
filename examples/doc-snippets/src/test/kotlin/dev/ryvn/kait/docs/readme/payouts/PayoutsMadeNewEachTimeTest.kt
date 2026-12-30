@@ -15,12 +15,16 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.hours
 
-/** The change that README.md and docs/quickstart.md ask the reader to try, and the lines of its report they show. */
+/** The lines that README.md and docs/quickstart.md show of the payout test: its pass, and what it finds after the change they ask for. */
 class PayoutsMadeNewEachTimeTest {
     private fun payoutAgentWithoutKey(chatModel: ChatModel, store: ExecutionStore, bank: suspend (key: String) -> String) = createAgent {
         model = chatModel
@@ -63,5 +67,22 @@ class PayoutsMadeNewEachTimeTest {
             |  9. The write with key "p1:1:0" takes effect.
             """.trimMargin(),
         )
+    }
+    @Test
+    fun `the pages show the pass of the payout test as it is printed`() {
+        val printed = ByteArrayOutputStream()
+        val before = System.out
+        System.setOut(PrintStream(printed, true))
+        try {
+            PayoutsTest().`no payout is made twice`()
+        } finally {
+            System.setOut(before)
+        }
+        val report = printed.toString().lines()
+        val pass = "no counterexample found in"
+        val shown = File("../../docs/quickstart.md").readText().split("```").single { "verifyWrites: $pass" in it }.lines().drop(1).filter { it.isNotBlank() && it != "[...]" }
+        assertEquals(shown, report.filter { it in shown }, "docs/quickstart.md")
+        val histories = report.single { pass in it }.substringAfter("$pass ").substringBefore(" of these kinds")
+        assertContains(File("../../README.md").readText().replace('\n', ' '), "it found no way to pay twice in $histories,", message = "README.md")
     }
 }

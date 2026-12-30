@@ -105,8 +105,9 @@ class StoppedDesksTest {
         assertContains(report, "with IllegalStateException: booking b1 is already being cancelled. Without a stop it is told \"cancelled\".")
         assertContains(
             report,
-            "What to do: The work is not done. Only a part of it was committed: commit#1 (UPDATE bookings). Still missing: another UPDATE bookings. The first " +
-                "part, which may be no more than a mark that the work has begun, refuses the repeat. Commit both in one transaction.",
+            "What to do: Make all changes of \"cancel\" in one transaction, with one commit. They belong to one call, and it was cut between two commits. " +
+                "The work is not done. Only a part of it was committed: commit#1 (UPDATE bookings). Still missing: another UPDATE bookings. The first " +
+                "part, which may be no more than a mark that the work has begun, refuses the repeat.",
         )
         assertFalse("does not know that it was done" in report, report)
     }

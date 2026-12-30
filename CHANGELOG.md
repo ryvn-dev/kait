@@ -188,9 +188,9 @@ In production, with any store:
   idempotency key or `KAIT-E123` in a tool's output no longer finds them
   for an unknown write: read `unknown` or `openWrites()`.
 - A turn of `start`, `resume` or `streamTurn` does not send a write
-  while an earlier request for it is unsettled. The call ends
-  `Rejected`, `onToolRejected` hears it, and with
-  `throwOnToolError = true` it throws KAIT-E114. Settle the open step
+  while an earlier request for it is unsettled, unless a person approved
+  this call. The call ends `Rejected`, `onToolRejected` hears it, and
+  with `throwOnToolError = true` it throws KAIT-E114. Settle the open step
   with `reconcileCompleted` or `reconcileFailed`, and the write can go
   out again. `invoke` and `stream` are as before, and a process of
   0.3.0-alpha.1 does not look for such a request.
@@ -231,7 +231,11 @@ In tests:
   pass of that test said little. Put every row back to its start inside
   `kept { }`: delete it and insert it again. Or give each history a
   database of its own.
-- A test that compares one of the changed texts has to change.
+- A test that compares one of the changed texts has to change. Compared
+  with an earlier build of this version, a counterexample at
+  `stopping(...)` has a line more after `Told at last`, and
+  `the kept history "..." is gone` is now
+  `the file of the kept history "..." is not there`.
 - Only for an `AgentCalls` of your own: it has new members that take a
   `UserInput`. An implementation compiles as before and refuses them
   with KAIT-E219 until it overrides them.
@@ -254,15 +258,21 @@ In tests:
   or recording with the text. `openAi(...)` sends PNG, JPEG, GIF and
   WebP images, PDF, WAV and MP3 inline on Chat Completions and on the
   Responses API, and refuses any other type with KAIT-E212 before
-  anything is sent. The bytes are kept once in the agent's file store;
-  the message, the stored turn and the conversation hold only a
-  reference. A later turn sends the file again. When it is no longer
-  kept, the model reads a line that says so and the run goes on. A file
-  over one of the agent's file limits is refused with the new KAIT-E150
-  before the run starts. See
+  anything is sent. It takes these types under the names `image/jpg`,
+  `audio/x-wav`, `audio/wave` and `audio/mp3` too. The bytes are kept
+  once in the agent's file store; the message, the stored turn and the
+  conversation hold only a reference. A later turn sends the file again.
+  When it is no longer kept, the model reads a line that says so and the
+  run goes on. A file over one of the agent's file limits is refused with
+  the new KAIT-E150 before the run starts. See
   [Files](docs/guide/files.md#sending-files-with-a-message).
 - For a provider module of your own: `messageFile(part)` gives the bytes
   of a file part inside a model call (experimental).
+- For a runtime of your own: `withoutWrites(refusal) { ... }` runs a block
+  in which no write tool runs (experimental). `Tool.admit` and
+  `Admitted.execute` refuse each one there with what `refusal` makes of
+  its name, before its `allow` check is asked. An application needs
+  `readStep` instead, which refuses writes itself.
 - `kait-tools-files`, a new optional module (experimental):
   `fileTools { context -> folder }` gives the model tools over the text
   files of one folder that your application picks on every call. It can
@@ -300,7 +310,8 @@ In tests:
   the request by the tool and its arguments at an earlier model step of
   the run, or by the tool and the key of its own `idempotencyKey`
   function, at an earlier model step or in another run, whatever the
-  other arguments are. A key that Kait made is never used for this. See
+  other arguments are. A key that Kait made is never used for this. A
+  call that a person approved is sent all the same. See
   [When a write can run twice](docs/production.md#when-a-write-can-run-twice).
 - `mcpTools` and `pinnedMcpTools` take `idempotencyKeys`: a key function
   for an imported write, by tool name. The server then gets the same key
@@ -365,6 +376,15 @@ In tests:
   the `AssertionError` has as its cause too. The command that runs one
   history again is that of your build, Gradle or Maven, with the name of
   the test.
+- When a call was cut at a commit of `stopping(...)` and made again, the
+  report has a line on what that changed, after `Told at last`:
+  `What the repeat of "cancel" changed: no row, as far as the statements
+  show: commit#2 (DELETE FROM bookings: 0 rows).` It names what the call
+  had committed before the repeat too. When the call was cut between two
+  of its own commits, what to do begins with one transaction for both, and
+  the report says that they belong to one call.
+- When the file of a kept history is not there, a test with `keep(...)`
+  says that first, and that restoring the file settles it.
 - A database of `stopping(...)` whose process stopped throws an
   `SQLException`, as after a lost connection, so that a pool and a
   transaction manager clean up before the next process starts. A client
@@ -381,10 +401,11 @@ In tests:
   your own row again on a new connection before you answer. A kept
   `promises.txt` stays valid and says that the two faults are not in it
   yet. See [a commit that fails](docs/guide/verify.md#a-commit-that-fails).
-- A pass of `verifyEffects` begins with `this pass may say little` when no
-  call changed a row. When the answers of two runs without a fault differ,
-  the pass shows both, and it names the changes for which the driver gave
-  no number of rows.
+- A pass of `verifyEffects` begins with
+  `verifyEffects: this pass may say little` when no call changed a row.
+  When the answers of two runs without a fault differ, the pass shows
+  both, and it names the changes for which the driver gave no number of
+  rows.
 - `StoppingDriver` in `kait-test` (experimental) is a JDBC driver class
   that a framework names in its configuration, so that a test needs no
   class of its own to stop at the commits of the framework's connections.

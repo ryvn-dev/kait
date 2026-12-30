@@ -99,6 +99,10 @@ tasks.test {
 
 </details>
 
+The search makes a repeat by running the block of `call` again, so a repeat is the same call with the same arguments, a
+request id included: write the id as a fixed text, such as `it.redeem("ann", "request-1")`. A set-up helper of your service may
+run inside `kept { }`: what it commits there is how each history begins, and no place to stop.
+
 `settings.gradle.kts` needs one line: `rootProject.name = "booking-desk"`. Run `gradle test`. The test fails, and tells the story:
 
 ```text
@@ -143,9 +147,29 @@ even when a write may or may not have gone through.
 
 ### Run it without a key
 
-This example needs no account and no API key: a scripted model stands in for the real one. The agent has one tool, which
-pays a payout, and the test looks for a way to pay twice. You need JDK 17 or newer and Gradle.
-Oldest consumer Kotlin tested: 2.2.0. In an empty directory, create `src/test/kotlin/PayoutsTest.kt`:
+These tests need no account and no API key: a scripted model stands in for the real one. You need JDK 17 or newer and
+Gradle. Oldest consumer Kotlin tested: 2.2.0. The shortest test of an agent asserts what it answers. In an empty directory,
+create `src/test/kotlin/HelloAgentTest.kt`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/testing/HelloAgentTest.kt -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class HelloAgentTest {
+    @Test
+    fun `the agent returns the scripted answer`() = runBlocking {
+        val agent = createAgent { model = FakeModel.scripted("Hello from the fake model.") }
+        assertEquals("Hello from the fake model.", agent.invoke("Hi").text)
+    }
+}
+```
+
+The next agent has one tool, which pays a payout, and its test looks for a way to pay twice. Create
+`src/test/kotlin/PayoutsTest.kt` beside the first:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/payouts/PayoutsTest.kt -->
 ```kotlin
@@ -195,7 +219,7 @@ class PayoutsTest {
 ```
 
 `owner = null` means no owner: anyone who can call `resume` with this id can go on with the payout.
-[Who a turn belongs to](docs/approval-in-the-loop.md#who-a-turn-belongs-to) says more. This is the whole `build.gradle.kts`:
+[Who a turn belongs to](docs/approval-in-the-loop.md#who-a-turn-belongs-to) says more. This is the whole `build.gradle.kts` for both tests:
 
 <!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
 ```kotlin
@@ -221,11 +245,11 @@ tasks.test {
 
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then run `gradle test`. `verifyWrites`
 (experimental) stops the application at each stored change, loses the bank's answers, repeats the request, has the model
-ask once more, and combines two of these. The test passes: it found no way to pay twice in 342 histories, and lists what
+ask once more, and combines two of these. The second test passes: it found no way to pay twice in 332 histories, and lists what
 it did not try. The bank drops a repeat of the same `idempotencyKey` for as long as `keyLifetime` says.
 
 Now make the mistake it looks for. In the tool, replace the `idempotencyKey` line with
-`repeat = WriteRepeat.NewWrite,`, which makes every call a payout of its own. The test fails and prints how it is paid
+`repeat = WriteRepeat.NewWrite,`, which makes every call a payout of its own. That test fails and prints how it is paid
 twice: the model has its answer and asks once more, and then `The write with key "p1:1:0" takes effect.`
 [Search for a history that writes twice](docs/guide/verify.md) has the test for an application of your own.
 

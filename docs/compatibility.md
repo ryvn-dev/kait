@@ -307,32 +307,49 @@ change before 1.0 and require opt-in
 runtime seam (`AgentSpec`, `AgentRuntime`,
 `runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
 subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
-`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
-`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`,
-`ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `RunRecords.runConfigurations`),
+`ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes`,
+`KaitRun.counter` and `KaitRun.callModel`; the builder's
+`toolCallTimeout`, `toolErrorText` and `onToolError`; the manifest (`manifest()` / `manifestJson()`,
+`ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `ToolOrigin`, `RunRecords.runConfigurations`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
-`Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
+`Description` and `Tool.timeout`; the `readTool` overloads with an
+`Output`, with a `timeout` or without an input; `AgentMiddleware.runsAfterAgent`;
 what a tool returns beside its text (`ToolContent`, `ToolArtifact`,
-`NextToolCall`, `ToolResult.content`, `Message.ToolOutput.parts`,
+`NextToolCall`, `ToolResult.content`, `ToolResult.withContent`,
+`Message.ToolOutput.parts`, `Message.ToolOutput.withParts`,
 `Admitted.executeForContent`, `ManagedTool.callForContent`,
 `ExecutionStore.stepOutput`) and `maxToolOutputChars`;
 what a run says of its tool calls (`RunToolCall`, `toolCalls`,
-`allToolCallsRecorded`, `allWritesCompleted`, `StoredRun.toolWrites`);
+`allToolCallsRecorded`, `withToolCalls`, `withAllToolCallsRecorded`,
+`allWritesCompleted`, `StoredRun.toolWrites`);
+a write whose outcome may be unknown (`WriteOutcome`, `UnknownWhy`,
+`UnknownToolOutcomeException.forTheModel`, `ExecutionStore.openWrites`,
+`OpenWrite`, `StepRecord.settledBy`, `SettledBy`); a write of your own
+code on record (`recordedWrite`, `RecordedWrites`, `ExecutionStore.runScope`,
+`StoreRunScope`, `StoredRuns`, `transactionStep`, `transactionStepIn`,
+`TransactionSteps`);
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
-`AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
-`AgentEventStamper`); the ports and gated tools
-(`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
+`AgentEvent.Custom`, `AgentEvent.eventId`, `AgentEvent.sequence`,
+`AgentEvent.schemaVersion`, `encodeAgentEvent` / `decodeAgentEvent`,
+`AgentEventStamper`); what an adapter for a provider or a runtime says of
+a failure or a call (`providerFailure`, `ProviderException.retryAfter`,
+`ProviderException.shouldRetry`, `ProviderException.requestId`,
+`KaitTimeoutException.withBound`, `KaitTimeoutException.withStillRunning`,
+`ToolCall.withArgumentsJson`, `ToolCall.withinArgumentLimits`); the ports and gated tools
+(`ExecutionGuarantees`, `ModelPort`, `ModelPortRequest`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `externalContentTool`, `addAll`, `ToolContract`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `turnStep`, `callAfterApproval`,
-`withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
+`withDeadline`, `withoutWrites`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
 the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`)
 and the reason of a limit (`because` of it and of `budgetMiddleware`,
 `BudgetExceededException.withReason`);
 tool search (`toolSearchMiddleware`, `ToolMatcher`);
 one line in place of old tool results (`oldToolResultsMiddleware`);
+`summarizationMiddleware` with `maxSummaryInputTokens`; `openAi` with
+`allowKeyOverHttp` or with a typed `ReasoningEffort`;
 the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
 `LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
 `Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,
@@ -343,10 +360,12 @@ approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
 `decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `finishRun`, `reconcileCompleted`, `reconcileFailed`, `recoverTurns`, `RecoveredTurn`, `turnOwner`, `childAgent`, `Turn`, `TurnEvent`, `TurnOwner`,
-`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
+`PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`, `InterruptedWriteRecorder`); the
 conversation and execution stores and their record, conflict, and
-hash types, the in-memory and JDBC store implementations,
-`ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
+hash types (`RunLeases`, `StoreConnectionException` and
+`canonicalArgumentsHash` among them), the in-memory and JDBC store implementations,
+`StoredContentCodec` and `StoredPlace`, `ConversationStoreCheckpointer`,
+`CheckpointVersioning.CompareAndSet`, and `ExecutionStoreContract`; the
 file stores (`FileContentPart`, `FileStore`, `SavedFile`,
 `InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`,
 `FileStoreProvider`, the builder's `fileStore`, `maxFileBytes`,
@@ -355,13 +374,18 @@ file stores (`FileContentPart`, `FileStore`, `SavedFile`,
 `deleteUnnamedFiles`); a message with files (`UserInput`, `InputFile`,
 `messageFile`, `MessageFiles`, and the calls of an agent that take a
 `UserInput`); the
-crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
+crash tests of `kait-test` (`FakeStep.toolCalls`, `ToolCallStep.moreCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
-`verifyWrites`, `WriteScenario`); the run
-registry (`RunRegistry` and its conflict, gap, and cancellation
+`verifyWrites`, `WriteScenario`, `verifyEffects`, `EffectScenario`,
+`VerifyEffects`, `HostProcess`, `StoppingDriver`, `searchMoves`,
+`MoveScenario`, `MoveProcess`, `MoveEvent`, `MoveWrite`, `MoveOutcome`,
+`checkPromises`); the run
+registry (`RunRegistry` and its conflict, capacity, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
-`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
+`kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `anonymousRunIdFor`, `tenantOf`,
+`kaitStructuredOutput`, `maxRequestBytes`, `maxMessageChars`,
+`KaitError.why`, `KaitError.since`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`, `HttpClientConfig.kaitMcpTimeouts`);
 `openTelemetryListener`, `openTelemetryMetrics` and `GenAiMetricNames` in kait-otel;
 `AgentMiddleware.onToolRefused`, `AgentListener.onToolRefused`, `ToolRefusedBy` and `ToolRefusalRecord`; `sqlTools`, `sqlToolsContract` and
