@@ -477,6 +477,38 @@ class TurnApprovalTest {
     }
 
     @Test
+    fun `a write without an approval is admitted past restrictTools, middleware and callAfterApproval, not past its own check`() = runBlocking {
+        val tool = ToolsBuilder<Customer>().apply {
+            writeTool<TurnNote>(
+                "add_note",
+                "Note something on the booking",
+                allow = { note, _ -> if (note.text == "secret") ToolDecision.Deny("not this text") else ToolDecision.Allow },
+                idempotencyKey = { note, customer -> "note:${customer.principal}:${note.text}" },
+            ) { note, _, key -> "noted".also { desk.ops += "note ${note.text} under $key" } }
+        }.build().single()
+        fun agent(block: AgentBuilder<Customer>.() -> Unit = {}) = createAgent<Customer> {
+            model = TurnScript(calls(note("c1", "late"))).model()
+            block()
+            middleware { use(object : AgentMiddleware<Customer> { override val tools = listOf(tool) }) }
+        }
+        val restricted = agent { restrictTools("desk") { _, _ -> ToolDecision.Deny("the desk is closed") } }
+        val answered = agent { middleware { wrapToolCall { request, _ -> ToolResult(request.call.id, "answered here") } } }
+        assertTrue("the desk is closed" in outputs(restricted.invoke("Note it", context = alice)).single().text)
+        assertEquals("answered here", outputs(answered.invoke("Note it", context = alice)).single().text)
+        val held = agent().runScope(store, "r1", alice) {
+            callAfterApproval("note", 1, "add_note", note("c1", "late").arguments, "alice", "acme", "1", at("10:30"))
+        }
+        assertIs<ApprovalCall.Waiting>(held)
+        assertEquals(emptyList(), desk.ops)
+
+        val admitted = assertIs<ToolAdmission.Admitted>(tool.admit(note("c1", "late").arguments, alice))
+
+        assertIs<ToolAdmission.Denied>(tool.admit(note("c1", "secret").arguments, alice))
+        assertEquals("noted", admitted.execute(admitted.declaredIdempotencyKey!!))
+        assertEquals(listOf("note late under note:alice:late"), desk.ops)
+    }
+
+    @Test
     fun `streamTurn sends the run's events and ends with the turn`() = runBlocking {
         val script = TurnScript(calls(search("c0"), book("c1")))
         val items = desk.agent(script.model(), store).streamTurn("Book it", context = alice, runId = "r1", owner = aliceOwner).toList()
