@@ -31,8 +31,8 @@ internal class Page(private val from: Long, private val maxLines: Int, character
 
     /** How to see more of a cut line on this page with the tool [search]; empty when none is cut. */
     fun cutLines(search: String): String = if (hasCut) {
-        " Lines that were too long are cut where marked. To see another part of one, call $search with a pattern whose first match in the " +
-            "line is there."
+        " Lines that were too long are cut where marked, so not all of the text is here. Do not say that something is not in it: " +
+            "search for it with $search, which shows such a line around its first match."
     } else {
         ""
     }

@@ -41,8 +41,8 @@ class ReadToolsTest {
 
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
-    private val cut = " Lines that were too long are cut where marked. To see another part of one, call file_search with a pattern whose first " +
-        "match in the line is there."
+    private val cut = " Lines that were too long are cut where marked, so not all of the text is here. Do not say that something is not in it: " +
+        "search for it with file_search, which shows such a line around its first match."
 
     @Test
     fun `the model lists a folder, reads a file and searches`() = runBlocking {
