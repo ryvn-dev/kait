@@ -432,7 +432,7 @@ class WriteToolsTest {
         withContext(Dispatchers.IO) { reached.await() }
         try {
             assertEquals(
-                "Nothing was written: another write to \"a.txt\" has not ended for 100ms. Try again later.",
+                "Nothing was written: another write to \"a.txt\" was still going on after 100ms. Try again later.",
                 writer(timeout = 100.milliseconds).writeRefusal("a.txt", "second"),
             )
         } finally {
@@ -440,6 +440,46 @@ class WriteToolsTest {
         }
         first.join()
         assertEquals("first", folder.resolve("a.txt").readText())
+    }
+
+    @Test
+    fun `a write that a disk holds up keeps no write to another file waiting`() = runBlocking {
+        val others = (1..500).map { "other/$it.md" }
+        for (name in others) folder.text(name, "x")
+        val reached = CountDownLatch(1)
+        val answers = CountDownLatch(1)
+        val disk = Disk { operation, _ ->
+            if (operation == "move") {
+                reached.countDown()
+                answers.await()
+            }
+        }
+        val first = launch(Dispatchers.IO) { writer(disk.on(folder)).write("stock/count.md", "first") }
+        withContext(Dispatchers.IO) { reached.await() }
+        try {
+            val kit = writer(timeout = 100.milliseconds)
+            val said = others.map { name -> runCatching { kit.write(name, "x") }.getOrElse { it.message.orEmpty() } }
+            assertEquals(emptyList(), said.filterNot { it.endsWith(" has exactly this text already, so nothing was written now.") })
+            assertEquals("Wrote \"stock/list.md\", a new file of 1 byte.", kit.write("stock/list.md", "x"))
+        } finally {
+            answers.countDown()
+        }
+        first.join()
+    }
+
+    @Test
+    fun `the lock of a file is one for all calls that need it and gone with the last of them`() {
+        val locks = FileLocks()
+        val first = locks.join("a")
+        assertEquals(first, locks.join("a"))
+        assertTrue(first !== locks.join("b"))
+        assertEquals(2, locks.size)
+        locks.leave("a")
+        assertEquals(first, locks.join("a"))
+        repeat(2) { locks.leave("a") }
+        assertEquals(1, locks.size)
+        locks.leave("b")
+        assertEquals(0, locks.size)
     }
 
     @Test

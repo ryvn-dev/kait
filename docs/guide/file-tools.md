@@ -191,7 +191,7 @@ that do.
 | `maxEntries` | 200 | most entries of one list and lines of one search, 1 to 10,000 |
 | `maxReadBytes` | 16 MiB | a larger file is refused by a read and left out by a search, up to 1,000,000,000 |
 | `maxWriteBytes` | 1,000,000 | most bytes of text in one write, up to 4,000,000 |
-| `timeout` | 10 s | a list, read or search ends after this, and a write waits no longer for another one, 1 ms to 24 h |
+| `timeout` | 10 s | a list, read or search ends after this, and a write waits no longer for another one to the same file, 1 ms to 24 h |
 | `namePrefix` | `file_` | start of the tool names; register the kit twice with two prefixes for two folders |
 
 A value out of range throws KAIT-E216 when the agent is built.
