@@ -521,8 +521,9 @@ when you call it
   (`StoredContentTest`). The state is dropped when
   the turn completes or fails for good, but a turn that is never
   resumed keeps it until the application deletes it, and the approval
-  and step records always stay (`TurnDataTest`). Content parts of your
-  own types come back as `UnknownContentPart` after a pause.
+  and step records always stay (`TurnDataTest`, `TurnApprovalTest`,
+  `UnsettledTurnTest`). Content parts of your own types come back as
+  `UnknownContentPart` after a pause.
 - A recorded approval result is returned only under its own binding,
   but a recorded denial is returned to every call of the step,
   whatever its principal, tenant or arguments: the denial's text names
@@ -766,7 +767,8 @@ when you call it
   reply, so its tool calls do not run. An experimental run scope's tool port knows a truncated call by its id at
   that model step; a call a strategy builds from a truncated reply's
   arguments, or passes to the experimental `callAfterApproval`, runs
-  (`TruncatedToolCallTest`).
+  (`TruncatedToolCallTest`, `MalformedAndTruncatedOutputTest`,
+  `StructuredRepairTest`).
 - A model call that a tool or middleware makes with the experimental
   `KaitRun.callModel` skips every `wrapModelCall` middleware, so the
   guardrails, listeners and `budgetMiddleware`'s pre-call check never
@@ -846,7 +848,8 @@ when you call it
   that fails the run, with the timeout as its cause. When the run's own
   `timeout` has expired as well by then, the caller gets KAIT-E103. A
   caller's `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
-  for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`).
+  for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`,
+  `WhoCancelledTest`).
 - The summary `summarizationMiddleware` writes is a `Message.User`, and
   nothing in it says which part came from the user. Text of a tool result
   that the summary repeats reaches the model with the user's role, in that
