@@ -262,7 +262,9 @@ In tests:
   with an earlier build of this version, a counterexample at
   `stopping(...)` has a line more after `Told at last`, and
   `the kept history "..." is gone` is now
-  `the file of the kept history "..." is not there`.
+  `the file of the kept history "..." is not there`. A rule of your test
+  that breaks with different messages has a finding for each, and what to
+  do under it can begin with other advice.
 - Only for an `AgentCalls` of your own: it has new members that take a
   `UserInput`. An implementation compiles as before and refuses them
   with KAIT-E219 until it overrides them.
@@ -600,6 +602,19 @@ In tests:
 - A counterexample of `verifyWrites` names every rule that its history
   breaks, and prints the shortest history of each other broken rule in
   full. It named the first rule, and the others by their replay alone.
+- A counterexample of `verifyWrites` or `verifyEffects` (experimental)
+  shows each way in which a rule of your test, an `invariant`, breaks. It
+  tells the ways apart by the message of the failed check: a rule that
+  wants exactly one refund has a finding for the history without a refund
+  and one for the history with two, each with its steps and its replay.
+  It shows three ways of a rule at most, and a line names the histories
+  of the others. It showed the shortest history of the rule alone, so
+  the refund made twice came up only after the rule was corrected. Only
+  the history that a report begins with is kept, as before.
+- When the repeat of a call made a change again that the call had
+  committed before, what to do under a rule of your test begins with
+  looking for the row before writing again, and names a unique constraint
+  for a row that was inserted. It said only to read the history.
 - `verifyWrites` has a new fault, `asked-again`, which is always on: a
   `FakeModel` asks once more for a write whose result it just got, as a
   model may. A write that gets another key the second time is now found

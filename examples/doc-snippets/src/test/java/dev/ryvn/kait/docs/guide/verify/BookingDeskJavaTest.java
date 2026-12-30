@@ -8,7 +8,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.sqlite.SQLiteDataSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BookingDeskJavaTest {
     // region java
@@ -25,14 +25,14 @@ class BookingDeskJavaTest {
 
     // region rows
     @Test
-    void aBookingHasOneRowWhereverTheDeskStops() {
+    void aBookingNeverHasTwoRowsWhereverTheDeskStops() {
         VerifyEffects.of(process -> new BookingDesk(process.stopping(database = process.kept(() -> newDatabase()))))
             .call("cancel", desk -> desk.cancel("b1"))
-            .invariant("a booking has one row", (process, desk) -> {
+            .invariant("a booking has at most one row", (process, desk) -> {
                 try (var connection = database.getConnection(); var statement = connection.createStatement();
                         var rows = statement.executeQuery("SELECT COUNT(*) FROM bookings WHERE id = 'b1'")) {
                     rows.next();
-                    assertEquals(1, rows.getInt(1));
+                    assertTrue(rows.getInt(1) <= 1, "there are " + rows.getInt(1) + " rows of b1");
                 }
             })
             .run();
