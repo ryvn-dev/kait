@@ -674,8 +674,8 @@ the row that an earlier history changed.
 A service in which the time decides how many rows a change touches, such as an update of what is older than now, needs a clock
 that the test sets.
 
-A pass begins with `this pass may say little` when no call changed a row, and none reached a wrapped call or ran an agent of
-Kait. An earlier run of the test may have left the row changed.
+A pass begins with `verifyEffects: this pass may say little` when no call changed a row, and none reached a wrapped call or
+ran an agent of Kait. An earlier run of the test may have left the row changed.
 
 When the driver gives no number of rows, as for `DELETE ... RETURNING` or a stored procedure, only the verb and the name are
 compared, and a line of the pass names that change.
