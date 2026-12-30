@@ -21,7 +21,8 @@ private val OF_EVERY_TOOL = listOf(
     "A path that is absolute or has .. in it is refused before the application is asked for the folder.",
     "A path that a link leads out of the folder is refused. A list shows each link or says how many its glob left out, a search says " +
         "how many it met, and neither goes through one.",
-    "Nothing is left out silently: an answer says when more follows and how to ask for it, and which files and folders it could not read.",
+    "Nothing is left out silently: an answer says when more follows and how to ask for it, when a line is cut and how to see another " +
+        "part of it, and how many files and folders it could not read.",
     "A file that is not UTF-8 text is an error of a read, never a text with signs in place of what it could not read.",
     "Once the application gave the folder, a list, a read and a search end within the timeout, also when the disk or a regular expression does not.",
     "No answer and no error the model reads has the path of the folder on the host.",

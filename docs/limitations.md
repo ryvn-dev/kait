@@ -869,7 +869,8 @@ when you call it
 - `fileTools` keeps no log of its changes beside the run record.
 - The files that `codeTools` hands to a program and gets back are not joined to the folder of `fileTools`.
 - `fileTools` takes no approval: `allowWrite` may ask a person itself, but a turn does not pause for a file write.
-- `file_read` shows a line up to `maxLineCharacters` and has no way to read the rest of a longer one.
+- `file_read` shows a line up to `maxLineCharacters`, and no tool returns the whole of a longer one. The answer says so, and
+  that `file_search` shows the part of the line around the first match of its pattern.
 - `fileTools` checks the links on a path before it opens the file. Another program that puts a link there in between can
   lead the call out of the folder.
 - Two processes that write one file at the same moment through `fileTools`, or `fileTools` and another program, can lose

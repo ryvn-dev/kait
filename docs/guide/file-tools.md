@@ -53,8 +53,8 @@ These rules hold for every call:
 
 - Your application picks the folder from the run's context, on every call. The model cannot name one.
 - A path that is absolute or has `..` in it is refused. So is one that a link leads out of the folder.
-- An answer never leaves something out without saying so: more lines, files that are not text, links, folders it could
-  not read.
+- An answer never leaves something out without saying so: more lines, the rest of a long line, files that are not text,
+  links, folders it could not read.
 - A list, a read or a search ends within the timeout, 10 seconds.
 - Text in a file is data, but the model reads it like any other text. A file somebody else wrote can hold instructions,
   so check the writes of such an agent ([threat model](../threat-model.md#scope)).
@@ -181,13 +181,17 @@ folder with files that do. For the same reason a list with a `glob` says how man
 ["lease.md",2,"The rent is 900."]
 ```
 
+A line longer than `maxLineCharacters` is cut and marked, as in `[cut, 30125 characters]`. The first line of the answer then
+says that lines are cut, and that `file_search` shows the part of a line around the first match of its pattern. No tool
+returns such a line whole. When your files have them, raise `maxLineCharacters`, and `maxCharacters` when that is less.
+
 ## Settings
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `maxLines` | 500 | most lines of one read, 1 to 10,000 |
 | `maxCharacters` | 20,000 | about the most characters in one answer, 1,000 to 1,000,000 |
-| `maxLineCharacters` | 2,000 | a longer line is cut and marked, 100 to 1,000,000 |
+| `maxLineCharacters` | 2,000 | a longer line is cut and marked, at `maxCharacters` when that is less, 100 to 1,000,000 |
 | `maxEntries` | 200 | most entries of one list and lines of one search, 1 to 10,000 |
 | `maxReadBytes` | 16 MiB | a larger file is refused by a read and left out by a search, up to 1,000,000,000 |
 | `maxWriteBytes` | 1,000,000 | most bytes of text in one write, up to 4,000,000 |

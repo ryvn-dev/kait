@@ -41,6 +41,9 @@ class ReadToolsTest {
 
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
+    private val cut = " Lines that were too long are cut where marked. To see another part of one, call file_search with a pattern whose first " +
+        "match in the line is there."
+
     @Test
     fun `the model lists a folder, reads a file and searches`() = runBlocking {
         folder.text("reports/q1.md", "# Q1\nSales were 10.\n")
@@ -94,13 +97,40 @@ class ReadToolsTest {
         folder.text("rows.txt", (1..100).joinToString("\n") { "r".repeat(99) })
         val kit = Kit(Unit) { fileTools(maxCharacters = 1_000, maxLineCharacters = 100) { folder } }
 
-        assertEquals("2 lines, all there are.\n1\t${"a".repeat(100)}[cut, 2000006 characters]\n2\tshort", kit.read("wide.txt"))
+        assertEquals("2 lines.$cut\n1\t${"a".repeat(100)}[cut, 2000006 characters]\n2\tshort", kit.read("wide.txt"))
         val found = kit.search("needle")
         assertContains(found, "[cut]" + "a".repeat(25) + "needle" + "b".repeat(69) + "[cut, 2000006 characters]")
         val rows = kit.read("rows.txt")
         assertContains(rows, "Lines 1 to 9; more follow.")
         assertTrue(rows.length < 1_200, "${rows.length} characters")
         assertEquals("😀[cut, 4 characters]", cutLine("😀😀", 3))
+    }
+
+    @Test
+    fun `an answer with a cut line does not say all, and names a way to the rest that works`() = runBlocking {
+        folder.text("a.md", "short\n" + "a".repeat(150) + "needle" + "b".repeat(144) + "\n" + "c".repeat(100))
+        val kit = Kit(Unit) { fileTools(maxLines = 2, maxLineCharacters = 100, namePrefix = "plan_") { folder } }
+        suspend fun read(from: Long) = kit.call("plan_read") { put("path", "a.md"); put("fromLine", from) }
+        val told = cut.replace("file_search", "plan_search")
+        assertEquals(
+            "Lines 1 to 2; more follow. For the next ones call again with the same arguments and fromLine = 3.$told\n" +
+                "1\tshort\n2\t${"a".repeat(100)}[cut, 300 characters]",
+            read(1),
+        )
+        assertEquals("Lines 3 to 3, the last ones.\n3\t${"c".repeat(100)}", read(3))
+        assertEquals(
+            "1 matching line.$told\n[\"a.md\",2,\"[cut]${"a".repeat(25)}needle${"b".repeat(69)}[cut, 300 characters]\"]",
+            kit.call("plan_search") { put("pattern", "needle") },
+        )
+        assertEquals("1 matching line, all there is.\n[\"a.md\",1,\"short\"]", kit.call("plan_search") { put("pattern", "short") })
+    }
+
+    @Test
+    fun `a line that did not fit on the page is not told as cut`() = runBlocking {
+        folder.text("a.md", ("a".repeat(400) + "\n").repeat(2) + "b".repeat(600))
+        val kit = Kit(Unit) { fileTools(maxCharacters = 1_000, maxLineCharacters = 500) { folder } }
+        assertContains(kit.read("a.md"), "Lines 1 to 2; more follow. For the next ones call again with the same arguments and fromLine = 3.\n1\ta")
+        assertContains(kit.read("a.md", fromLine = 3), "Lines 3 to 3, the last ones.$cut\n3\tb")
     }
 
     @Test
@@ -125,7 +155,7 @@ class ReadToolsTest {
     fun `a character that lies across two pieces of a file is read whole`() = runBlocking {
         val text = "a".repeat(65_535) + "é" + "\nend"
         folder.text("edge.txt", text)
-        assertEquals("1 matching line, all there is.\n[\"edge.txt\",1,\"[cut]${"a".repeat(1_999)}é[cut, 65536 characters]\"]", kit(folder).search("é"))
+        assertEquals("1 matching line.$cut\n[\"edge.txt\",1,\"[cut]${"a".repeat(1_999)}é[cut, 65536 characters]\"]", kit(folder).search("é"))
     }
 
     @Test

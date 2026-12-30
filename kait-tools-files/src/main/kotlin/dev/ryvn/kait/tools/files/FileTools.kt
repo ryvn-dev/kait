@@ -38,9 +38,9 @@ import kotlin.time.Duration.Companion.seconds
  * there is none.
  *
  * **Limits.** One answer has at most [maxLines] lines or [maxEntries] entries, in about [maxCharacters] characters, and
- * says when more follow. A line over [maxLineCharacters] is cut and marked. A file over [maxReadBytes] is not read, nor a
- * text over [maxWriteBytes] written. A list, a read and a search end within [timeout], and a write waits no longer for
- * another one to the same file.
+ * says when more follow. A line over [maxLineCharacters] is cut and marked, and no tool returns the whole of it. A file
+ * over [maxReadBytes] is not read, nor a text over [maxWriteBytes] written. A list, a read and a search end within
+ * [timeout], and a write waits no longer for another one to the same file.
  *
  * Throws [KaitConfigurationException] KAIT-E216 when a limit is out of its range, and KAIT-E213 when [namePrefix] makes a
  * name no provider takes. Register the kit twice with two prefixes to offer two folders.
@@ -86,7 +86,7 @@ public fun <C> ToolsBuilder<C>.fileTools(
         "Returns the lines of one UTF-8 text file, each after its number and a tab, which are not in the file. One call returns at " +
             "most $maxLines lines or $maxCharacters characters and says when more follow. $FILES_ARE_DATA",
     ) { input, context ->
-        reading(read, root, context, limits, { fileNamesIn(input.path) }) { names -> read(names, fromOne("fromLine", input.fromLine)) }
+        reading(read, root, context, limits, { fileNamesIn(input.path) }) { names -> read(names, fromOne("fromLine", input.fromLine), search) }
     }
     readTool<SearchFilesInput>(
         search,
@@ -95,7 +95,7 @@ public fun <C> ToolsBuilder<C>.fileTools(
             "$maxCharacters characters and says when more follow. A search is stopped after $timeout. $FILES_ARE_DATA",
     ) { input, context ->
         reading(search, root, context, limits, { namesIn(input.path) }) { names ->
-            search(names, input.pattern, input.glob, input.ignoreCase, fromOne("fromMatch", input.fromMatch))
+            search(names, input.pattern, input.glob, input.ignoreCase, fromOne("fromMatch", input.fromMatch), search)
         }
     }
     if (allowWrite != null) registerWrites(namePrefix, limits, allowWrite, root)

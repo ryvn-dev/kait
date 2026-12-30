@@ -19,7 +19,7 @@ internal class Limits(
     val timeout: Duration,
 )
 
-/** The three reads of one call in [folder]; [stop] ends them between two steps. */
+/** The three reads of one call in [folder]; [stop] ends them between two steps. An answer that names the search tool gets its name. */
 internal class Reads(private val folder: Folder, private val limits: Limits, private val stop: Stop) {
     private val longestLine = minOf(limits.maxLineCharacters, limits.maxCharacters)
 
@@ -40,7 +40,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         return page.status("entry", "entries", "fromEntry", unlisted + walk.leftOut()) + page.lines()
     }
 
-    fun read(names: List<String>, from: Long): String {
+    fun read(names: List<String>, from: Long, searchTool: String): String {
         val path = folder.existing(names)
         val text = textAt(path, quoted(names))
         val page = Page(from, limits.maxLines, limits.maxCharacters)
@@ -48,10 +48,10 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         for (line in linesOf(text)) {
             stop.check()
             number++
-            if (!page.add { "$number\t${cutLine(line, longestLine)}" }) break
+            if (!page.add(cut = line.length > longestLine) { "$number\t${cutLine(line, longestLine)}" }) break
         }
         val note = if ("\r\n" in text) " Its lines end in \\r\\n." else ""
-        return page.status("line", "lines", "fromLine") + note + page.lines()
+        return page.status("line", "lines", "fromLine", page.cutLines(searchTool)) + note + page.lines()
     }
 
     /** The text of the file at [path], which the model knows by [name]. */
@@ -67,7 +67,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         return textOf(bytes) ?: throw RefusedCall("$name is not UTF-8 text (${counted(bytes.size, "byte")}). These tools read text only.")
     }
 
-    fun search(names: List<String>, pattern: String, glob: String?, ignoreCase: Boolean, from: Long): String {
+    fun search(names: List<String>, pattern: String, glob: String?, ignoreCase: Boolean, from: Long, searchTool: String): String {
         val wanted = patternOf(pattern, ignoreCase)
         val start = folder.existing(names)
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
@@ -83,7 +83,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
             searchFile(start, wanted, page, left)
         }
         val unsearched = left.reasons()?.let { " Not searched: $it." }.orEmpty()
-        return page.status("matching line", "matching lines", "fromMatch", unsearched + walk.leftOut()) + page.lines()
+        return page.status("matching line", "matching lines", "fromMatch", unsearched + walk.leftOut() + page.cutLines(searchTool)) + page.lines()
     }
 
     /** Adds the lines of the file at [path] that [wanted] matches; false when the page is full. */
@@ -110,7 +110,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
             } catch (e: StackOverflowError) {
                 throw RefusedCall("the pattern is too deep for a long line of ${quoted(name)}. Write it without repeated groups, such as [ab]* in place of (a|b)*.", e)
             }
-            if (found && !page.add { row(name, index + 1, cutLine(line, longestLine, near = matcher.start())) }) return false
+            if (found && !page.add(cut = line.length > longestLine) { row(name, index + 1, cutLine(line, longestLine, near = matcher.start())) }) return false
         }
         return true
     }
