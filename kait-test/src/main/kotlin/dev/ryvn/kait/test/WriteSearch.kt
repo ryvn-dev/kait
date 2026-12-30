@@ -347,7 +347,14 @@ internal class WriteSearch<A>(
         firstDifference(went(one), went(other))?.let { sideBySide("The first step that differs, number ${it + 1}", one.steps.getOrNull(it), other.steps.getOrNull(it)) }
         appendLine()
         append("What to look for: ")
-        if (anyStop) {
+        if ((one.heard + other.heard).any(noConnection::containsMatchIn)) {
+            append(
+                "the service could not get a connection to its database, so its pool ran out. A framework that keeps running through the " +
+                    "stops keeps its pool too, and a stop that is played while the pool opens a connection can leave a place counted as in use. " +
+                    "Raise the limit of the pool in the configuration of the test well above the number of histories, on Quarkus with " +
+                    "quarkus.datasource.jdbc.max-size=1000, or start the framework, with its pool, in the block that builds the service. ",
+            )
+        } else if (anyStop) {
             append(
                 "a process was stopped in an earlier history, and something of it may still be there: a transaction or a session that is open on this " +
                     "thread, a static field, or work that goes on after the call has answered. ",
@@ -691,3 +698,10 @@ internal class WriteSearch<A>(
         val stops = setOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StopAfterAnswer, FaultKind.StopInFlight)
     }
 }
+
+/** What a caller is told when a pool hands out no connection: the words of the pools and frameworks that a JVM service commonly runs on. */
+private val noConnection = Regex(
+    "acquisition timeout|Unable to acquire JDBC Connection|Connection is not available, request timed out|Could not open JDBC Connection|" +
+        "Failed to obtain JDBC Connection|Timeout waiting for (idle object|connection)|Cannot get a connection, pool error",
+    RegexOption.IGNORE_CASE,
+)

@@ -220,6 +220,40 @@ class CauseOfAFindingTest {
         assertContains(report, "\nWhat to look for: a process was stopped in an earlier history, and something of it may still be there: a transaction or a session")
     }
 
+    @Test
+    fun `a pool that ran out after the stops is named with what to do`() = runTest {
+        var left = false
+        class Starved(private val own: BookingDesk, private val desk: BookingDesk) {
+            fun cancel(id: String): String {
+                if (own.status(id) == "cancelled") return "cancelled"
+                if (left) throw SQLException("Unable to acquire JDBC Connection [Sorry, acquisition timeout!]")
+                try {
+                    return desk.cancel(id)
+                } catch (stopped: SQLException) {
+                    if (own.status(id) == "cancelled") left = true
+                    throw stopped
+                }
+            }
+        }
+        val report = found({
+            val own = kept { newDatabase().also { new -> new.connection.use { it.run("INSERT INTO bookings VALUES (?, 'booked')", "b2") } } }
+            Starved(BookingDesk(own), BookingDesk(stopping(own)))
+        }) {
+            call("first") { it.cancel("b1") }
+            call("second") { it.cancel("b2") }
+        }
+        assertContains(report, "verifyEffects cannot search: the scenario does not go the same way each time")
+        assertContains(report, "\n  now:     \"first\" was refused with SQLException: Unable to acquire JDBC Connection [Sorry, acquisition timeout!]")
+        assertContains(
+            report,
+            "\nWhat to look for: the service could not get a connection to its database, so its pool ran out. A framework that keeps running through the " +
+                "stops keeps its pool too, and a stop that is played while the pool opens a connection can leave a place counted as in use. Raise the limit " +
+                "of the pool in the configuration of the test well above the number of histories, on Quarkus with quarkus.datasource.jdbc.max-size=1000, " +
+                "or start the framework, with its pool, in the block that builds the service. Build everything the service keeps inside ",
+        )
+        assertFalse("a transaction or a session that is open" in report, report)
+    }
+
     // ---- A proxy that a container made ----
 
     private interface Desk {

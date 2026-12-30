@@ -11,9 +11,9 @@ so the URL stays as it is. What the search does is on the page about
 
 | | Quarkus | Spring Boot |
 |---|---|---|
-| What names the driver | [two properties of the tests](#your-service-on-quarkus) | [one argument of the start](#your-service-on-spring-boot) |
+| What names the driver | [a property of the tests](#your-service-on-quarkus) | [one argument of the start](#your-service-on-spring-boot) |
 | A new process is | a new bean and new connections; Quarkus runs on | a new application context |
-| The pool | off | may stay on |
+| The pool | off, with a high limit | may stay on |
 
 The service in the examples cancels a booking. It deletes the row, and then answers. This one is on Spring:
 
@@ -117,16 +117,23 @@ ext['kotlin-coroutines.version'] = '1.11.0'
 
 ## Your service on Quarkus
 
-Two lines in the configuration of the tests, `src/test/resources/application.properties`, name the driver and turn the pool
-off:
+Three lines in the configuration of the tests, `src/test/resources/application.properties`, name the driver, turn the pool
+off and raise its limit:
 
 ```properties
 quarkus.datasource.jdbc.driver=dev.ryvn.kait.test.StoppingDriver
 quarkus.datasource.jdbc.pooling-enabled=false
+quarkus.datasource.jdbc.max-size=1000
 ```
 
-The pool is off because Quarkus keeps running: a pool would hand the connection of a stopped process to the next one. The test
-is the one above with another `start`, which says what a new process is here:
+The pool is off because Quarkus keeps running: a pool would hand the connection of a stopped process to the next one. With the
+pool off, Quarkus opens a connection for each use and closes it after, and `max-size` is only the number of connections that
+may be in use at once. The third line raises it because that count lives as long as Quarkus does. An extension may run a
+statement of its own on each new connection. A stop that is played at that statement leaves the place of that connection
+counted as in use, although the connection is closed. After enough such stops no place is left, and a call fails with
+`Unable to acquire JDBC Connection`. Set the limit well above the number of histories that a pass reports.
+
+The test is the one above with another `start`, which says what a new process is here:
 
 <!-- illustrative: Quarkus is no dependency of this build. -->
 ```java
@@ -217,6 +224,7 @@ makes the history a file that every later run plays first.
 | the service does not start again after a stop | Quarkus: the same bean is behind the proxy; destroy it in the block. Spring Boot: the block returned the bean of the old context. |
 | a commit did not do the same in two runs without a fault | The rows of the last history are still there. Put every row back in `kept`. |
 | the scenario does not go the same way each time | Look for rows that an earlier history left, or for an answer with a time in it. |
+| the service could not get a connection to its database, so its pool ran out | Quarkus: raise `quarkus.datasource.jdbc.max-size` in the configuration of the tests, as [above](#your-service-on-quarkus). Spring Boot: each context has its own pool, so look for a context of an earlier process that is still open. |
 
 ## What the repository tests
 

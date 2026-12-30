@@ -700,7 +700,7 @@ test/WriteSearch.adviceBelow agent kait-test/src/main/kotlin/dev/ryvn/kait/test/
 test/WriteSearch.cannotBegin agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 874d4ea47dd1 not measured
 test/WriteSearch.commitsNamed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 185a7cdbb73f not measured
 test/WriteSearch.counterexample agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt d22ebc9edda6 not measured
-test/WriteSearch.differences agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3f3993da1db9 not measured
+test/WriteSearch.differences agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 21304163e618 not measured
 test/WriteSearch.first agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt a3332b0b5411 not measured
 test/WriteSearch.historyLines agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 729f8bffb52c not measured
 test/WriteSearch.id agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4f221e01c72c not measured

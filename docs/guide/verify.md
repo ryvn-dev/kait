@@ -886,6 +886,7 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 | a call throws without any fault | The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it. |
 | a commit did not do the same in two runs without a fault | The report has the two commits side by side. Put every row back to its start inside `kept { }`, or give each history its own database. |
 | the scenario does not go the same way each time | The report has the first answer and the first step that differ, side by side. Look for a random choice, or for something that an earlier history left behind: an open transaction, a static field, work that goes on after an answer. |
+| the service could not get a connection to its database, so its pool ran out | The pool of a framework that keeps running lived through the stops. Raise its limit in the configuration of the test, or start the framework in `app { }`: [on Quarkus](quarkus-spring-boot.md#your-service-on-quarkus). |
 | after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
 
 An `OutOfMemoryError`, a `LinkageError` and any other error after which the JVM may not go on end the test as they are. Every
