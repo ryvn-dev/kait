@@ -161,9 +161,20 @@ class PathsTest {
         val found = "[\"a.md\",\"file\",1]"
         assertEquals("1 entry. Not listed: 2 links.\n$found", kit.list(glob = "*.md"))
         assertEquals("1 entry. Not listed: 1 link.\n$found", kit.list(glob = "*.md", depth = 1))
-        assertEquals("0 entries. Not listed: 2 links.", kit.list(glob = "*.txt"))
+        assertEquals("${notKnown("entries")} Not listed: 2 links.", kit.list(glob = "*.txt"))
         assertEquals("1 entry. Not listed: 1 link.\n[\"docs\",\"link\",null]", kit.list(glob = "docs"))
         assertEquals("1 entry, all there is.\n[\"inside/more\",\"link\",null]", kit.list("inside", glob = "m*"))
+    }
+
+    @Test
+    fun `a list that finds nothing says that this is not known only when a link may hide something`() = runBlocking {
+        folder.text("in/a.md", "x")
+        folder.link("in/more", outside)
+        val kit = kit(folder)
+        assertEquals("0 entries. Not listed: 1 link.", kit.list("in", glob = "*.txt", depth = 1))
+        assertEquals("0 entries. Not listed: 1 link.", kit.list(glob = "*.txt", depth = 2), "what is behind the link is on the third level")
+        assertEquals("${notKnown("entries")} Not listed: 1 link.", kit.list(glob = "*.txt", depth = 3))
+        assertEquals("${notKnown("entries")} Not listed: 1 link.", kit.list("in", glob = "*.txt"))
     }
 
     @Test
@@ -175,7 +186,7 @@ class PathsTest {
         val kit = kit(folder)
         for (name in listOf("one", "two")) {
             assertEquals("1 matching line. Not searched: 1 link.\n[\"$name/a.txt\",1,\"x\"]", kit.search("x", name))
-            assertEquals("0 matching lines. Not searched: 1 link.", kit.search("y", name))
+            assertEquals("${notKnown("matching lines")} Not searched: 1 link.", kit.search("y", name))
         }
         assertEquals("1 matching line, all there is.\n[\"one/a.txt\",1,\"x\"]", kit.search("x", "one/file"), "a link that the path names is searched")
     }

@@ -31,21 +31,26 @@ internal class Page(private val from: Long, private val maxLines: Int, character
 
     /** How to see more of a cut line on this page with the tool [search]; empty when none is cut. */
     fun cutLines(search: String): String = if (hasCut) {
-        " Lines that were too long are cut where marked. To see another part of one, call $search with a pattern whose first match in the " +
-            "line is there."
+        " Lines that were too long are cut where marked, so not all of the text is here. Do not say that something is not in it: " +
+            "search for it with $search, which shows such a line around its first match."
     } else {
         ""
     }
 
     /**
      * What the page holds and how to go on, and then [leftOut], what it does not show. It comes first, so shortening the
-     * text from its end cannot lose it.
+     * text from its end cannot lose it. [mayHide] says whether what was left out may hold more of what was asked for.
      */
-    fun status(one: String, many: String, fromName: String, leftOut: String = ""): String {
+    fun status(one: String, many: String, fromName: String, leftOut: String = "", mayHide: Boolean = leftOut.isNotEmpty()): String {
         val span = "${many.replaceFirstChar(Char::uppercase)} $from to $passed"
         val all = leftOut.isEmpty()
         return when {
-            lines.isEmpty() && from == 1L -> "0 $many."
+            lines.isEmpty() && from == 1L -> if (mayHide) {
+                "It is not known whether there are $many: 0 in what was looked at, but not everything was. Do not say that there are none: " +
+                    "say what was left out."
+            } else {
+                "0 $many."
+            }
             lines.isEmpty() -> "0 $many from $one $from on: there are $passed."
             more -> "$span; more follow. For the next ones call again with the same arguments and $fromName = ${passed + 1}."
             from > 1 -> "$span, the last ones."

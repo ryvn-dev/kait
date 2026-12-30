@@ -128,8 +128,8 @@ class WriteToolsTest {
         refused(
             "one\ntwo",
             "1",
-            "oldText is not in \"mixed.txt\". Some of its lines end in \\r\\n, so write them so in oldText and newText. Read the file with " +
-                "file_read and copy the text exactly, without the line numbers.",
+            "oldText is not in \"mixed.txt\". Some of its lines end in \\r\\n, so write those so in oldText and newText, and the others with \\n. " +
+                "Read the file with file_read and copy the text exactly, without the line numbers.",
             path = "mixed.txt",
         )
         refused("one", "1", "oldText is in \"a.txt\" at 2 places. Take in more of the lines around the one you mean.")
@@ -148,6 +148,17 @@ class WriteToolsTest {
             assertContains(kit.answers("file_edit", arguments), "Error: ")
         }
         assertEquals(before, folder.snapshot())
+    }
+
+    @Test
+    fun `the advice on mixed line ends is right for both kinds of line`() = runBlocking {
+        folder.text("mixed.txt", "one\r\ntwo\nthree\r\nfour\n")
+        val kit = writer()
+        val advice = "Some of its lines end in \\r\\n, so write those so in oldText and newText, and the others with \\n."
+        assertContains(kit.editRefusal("mixed.txt", "one\ntwo\nthree", "1"), "Nothing was written: oldText is not in \"mixed.txt\". $advice Read")
+        assertTrue(kit.edit("mixed.txt", "one\ntwo", "").endsWith(" $advice"))
+        assertEquals("Edited \"mixed.txt\" at line 1.", kit.edit("mixed.txt", "one\r\ntwo\nthree", "1\r\n2\n3"))
+        assertEquals("1\r\n2\n3\r\nfour\n", folder.resolve("mixed.txt").readText())
     }
 
     @Test

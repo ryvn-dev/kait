@@ -141,7 +141,10 @@ internal class Folder private constructor(private val real: Path) {
     }
 }
 
-internal fun notReadable(name: String, cause: IOException) = RefusedCall("the file system does not let these tools read $name.", cause)
+internal fun notReadable(name: String, cause: IOException) = RefusedCall(
+    "the file system does not let these tools read $name. No other call changes that: tell the user that it cannot be read.",
+    cause,
+)
 
 /** What is at [path] itself, a link not followed; null when nothing is there. */
 internal fun attributesOf(path: Path): BasicFileAttributes? = try {

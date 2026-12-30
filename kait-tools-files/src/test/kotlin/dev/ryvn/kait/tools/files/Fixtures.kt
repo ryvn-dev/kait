@@ -123,3 +123,7 @@ internal fun Path.snapshot(): Map<String, String> = Files.walk(this).use { paths
         }
     }
 }
+
+/** What an answer without a line begins with when something was left out; [many] is what was asked for. */
+internal fun notKnown(many: String): String =
+    "It is not known whether there are $many: 0 in what was looked at, but not everything was. Do not say that there are none: say what was left out."

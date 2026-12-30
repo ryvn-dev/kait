@@ -54,7 +54,8 @@ class ToldSentencesPinTest {
             "file_list" to mapOf(
                 "path" to "The folder to list, such as \"reports\". Leave it out for the whole folder you work in.",
                 "glob" to "Lists only what fits, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the listed folder on.",
-                "depth" to "How many levels of folders to list. Leave it out for 1, which is the folder alone, or for all of them with a glob.",
+                "depth" to "Number of levels of folders to list, counted from 1, which is the folder alone. Leave it out for 1, or for every level when " +
+                    "you give a glob.",
                 "fromEntry" to "Number of the first entry to return, counted from 1. Leave it out for the first page.",
             ),
             "file_read" to mapOf(
@@ -112,6 +113,17 @@ class ToldSentencesPinTest {
         assertEquals(
             "Nothing was written: oldText is in \"a.txt\" at more than 1000 places. Take in more of the lines around the one you mean.",
             kit().editRefusal("a.txt", "one", "1"),
+        )
+    }
+
+    @Test
+    fun `a page without a line says that there are none only when nothing was left out`() {
+        fun told(leftOut: String) = Page(from = 1, maxLines = 5, characters = 1_000).status("entry", "entries", "fromEntry", leftOut)
+        assertEquals("0 entries.", told(""))
+        assertEquals(
+            "It is not known whether there are entries: 0 in what was looked at, but not everything was. Do not say that there are none: " +
+                "say what was left out. Only 3 entries were looked at.",
+            told(" Only 3 entries were looked at."),
         )
     }
 
