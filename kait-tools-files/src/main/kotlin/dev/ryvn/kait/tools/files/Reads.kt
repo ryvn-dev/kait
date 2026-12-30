@@ -67,52 +67,18 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         val start = folder.existing(names)
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
         val walk = Walk(step = stop::check)
-        val left = LeftOut()
+        val left = LeftOut(limits.maxReadBytes)
         if (Files.isDirectory(start)) {
             val fits = glob?.let { Glob(it, start) }
             walk.through(start, Int.MAX_VALUE) { met ->
                 val asked = fits?.fits(met.path) != false
-                if (met.kind == "file" && asked) searchFile(met.path, wanted, page, left) else left.pass(met, asked)
+                if (met.kind == "file" && asked) searchFile(met.path, wanted, page, left) else left.pass(met.kind, asked)
             }
         } else {
             searchFile(start, wanted, page, left)
         }
-        return page.status("matching line", "matching lines", "fromMatch", "$left${walk.leftOut()}") + page.lines()
-    }
-
-    /** What a search met and did not search, each for its reason. */
-    private inner class LeftOut {
-        var notText = 0
-        var tooLarge = 0
-        var unreadable = 0
-        private var links = 0
-        private var unknown = 0
-        private var other = 0
-
-        /**
-         * Counts [met] when it is no file and no folder, and returns true to go on. A link, or an entry that does not show
-         * what it is, may stand for a folder with files that the glob fits, so it counts also when it was not [asked] for.
-         */
-        fun pass(met: Met, asked: Boolean): Boolean {
-            when (met.kind) {
-                "link" -> links++
-                "unreadable" -> unknown++
-                "other" -> if (asked) other++
-            }
-            return true
-        }
-
-        override fun toString(): String {
-            val reasons = listOfNotNull(
-                if (notText > 0) "${counted(notText, "file")} not in UTF-8 text" else null,
-                if (tooLarge > 0) "${counted(tooLarge, "file")} of more than ${limits.maxReadBytes} bytes" else null,
-                if (unreadable > 0) "${counted(unreadable, "file")} that could not be read" else null,
-                if (links > 0) counted(links, "link") else null,
-                if (unknown > 0) "${if (unknown == 1) "1 entry" else "$unknown entries"} that could not be read" else null,
-                if (other > 0) if (other == 1) "1 entry that is no regular file" else "$other entries that are no regular files" else null,
-            )
-            return if (reasons.isEmpty()) "" else " Not searched: ${reasons.joinToString()}."
-        }
+        val unsearched = left.reasons()?.let { " Not searched: $it." }.orEmpty()
+        return page.status("matching line", "matching lines", "fromMatch", unsearched + walk.leftOut()) + page.lines()
     }
 
     /** Adds the lines of the file at [path] that [wanted] matches; false when the page is full. */
@@ -142,6 +108,39 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         }
         return true
     }
+}
+
+/** What a call met and left out, each for its reason. */
+internal class LeftOut(private val maxReadBytes: Long) {
+    var notText = 0
+    var tooLarge = 0
+    var unreadable = 0
+    private var links = 0
+    private var unknown = 0
+    private var other = 0
+
+    /**
+     * Counts what is of [kind] when it is no file and no folder, and returns true to go on. A link, or an entry that does not
+     * show what it is, may stand for a folder with files that the glob fits, so it counts also when it was not [asked] for.
+     */
+    fun pass(kind: String, asked: Boolean): Boolean {
+        when (kind) {
+            "link" -> links++
+            "unreadable" -> unknown++
+            "other" -> if (asked) other++
+        }
+        return true
+    }
+
+    /** The reasons with their counts, for the model; null when nothing was left out. */
+    fun reasons(): String? = listOfNotNull(
+        if (notText > 0) "${counted(notText, "file")} not in UTF-8 text" else null,
+        if (tooLarge > 0) "${counted(tooLarge, "file")} of more than $maxReadBytes bytes" else null,
+        if (unreadable > 0) "${counted(unreadable, "file")} that could not be read" else null,
+        if (links > 0) counted(links, "link") else null,
+        if (unknown > 0) "${if (unknown == 1) "1 entry" else "$unknown entries"} that could not be read" else null,
+        if (other > 0) if (other == 1) "1 entry that is no regular file" else "$other entries that are no regular files" else null,
+    ).ifEmpty { null }?.joinToString()
 }
 
 private fun patternOf(pattern: String, ignoreCase: Boolean): Pattern {

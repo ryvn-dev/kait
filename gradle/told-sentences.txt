@@ -290,8 +290,15 @@ tools-files/Reads.patternOf model kait-tools-files/src/main/kotlin/dev/ryvn/kait
 tools-files/Reads.patternOf.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 5ec836ed3b5b not measured
 tools-files/Reads.patternOf.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 3902a1ebb928 not measured
 tools-files/Reads.read model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 7ba8a6f9a019 not measured
+tools-files/Reads.reasons model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 72c65c6442f8 not measured
+tools-files/Reads.reasons.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 928e7635277d not measured
+tools-files/Reads.reasons.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 4069afa10c33 not measured
+tools-files/Reads.reasons.4 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt be4c13cc4729 not measured
+tools-files/Reads.reasons.5 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 88154877f08d not measured
+tools-files/Reads.reasons.6 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 9626ea2a2be9 not measured
 tools-files/Reads.search model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt bb9b8416b140 not measured
 tools-files/Reads.search.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt ba18d17f0002 not measured
+tools-files/Reads.search.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 420b81f07d97 not measured
 tools-files/Reads.searchFile model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt dfe15a12549f not measured
 tools-files/Reads.textAt model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 770266c40480 not measured
 tools-files/Reads.textAt.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt ce6908a5e4f7 not measured

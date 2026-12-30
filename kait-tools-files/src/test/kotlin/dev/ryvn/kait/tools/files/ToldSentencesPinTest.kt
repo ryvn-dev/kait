@@ -116,6 +116,29 @@ class ToldSentencesPinTest {
     }
 
     @Test
+    fun `what a search says that it did not search`() {
+        fun told(times: Int) = LeftOut(maxReadBytes = 1_000).apply {
+            repeat(times) {
+                notText++
+                tooLarge++
+                unreadable++
+                for (kind in listOf("link", "unreadable", "other", "file", "folder")) pass(kind, asked = true)
+            }
+        }.reasons()
+        assertEquals(null, told(0))
+        assertEquals(
+            "1 file not in UTF-8 text, 1 file of more than 1000 bytes, 1 file that could not be read, 1 link, 1 entry that could not be read, " +
+                "1 entry that is no regular file",
+            told(1),
+        )
+        assertEquals(
+            "2 files not in UTF-8 text, 2 files of more than 1000 bytes, 2 files that could not be read, 2 links, 2 entries that could not be " +
+                "read, 2 entries that are no regular files",
+            told(2),
+        )
+    }
+
+    @Test
     fun `a folder that takes no new file is said and nothing is written`() = runBlocking {
         val closed = directory.resolve("closed").createDirectory()
         assumeTrue("posix" in closed.fileSystem.supportedFileAttributeViews())

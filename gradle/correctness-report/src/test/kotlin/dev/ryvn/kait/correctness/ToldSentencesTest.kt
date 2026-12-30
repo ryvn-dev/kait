@@ -58,6 +58,17 @@ class ToldSentencesTest {
     }
 
     @Test
+    fun `the text of a toString needs no line, and the same text in a function of its own does`() {
+        places = listOf(ToldPlace(ToldReader.Model, tool))
+        fun source(name: String) = write(tool, "fun fail() = Deny(\"No order given.\")\n\nclass Left(val n: Int) {\n    $name() = \"Not searched: \$n links.\"\n}\n")
+        source("override fun toString")
+        update()
+        assertEquals(listOf("demo/Tool.fail"), ids())
+        source("fun reasons")
+        assertContains(check().first(), "a text for the model has no line, demo/Tool.reasons: \"Not searched: {} links.\"")
+    }
+
+    @Test
     fun `a developer's exception needs a line only at a place that says a model reads it`() {
         write(tool, "fun broken(): Exception =\n    KaitConfigurationException(\"E1\", \"Pass an order id.\")\n")
         assertEquals(emptyList(), check())

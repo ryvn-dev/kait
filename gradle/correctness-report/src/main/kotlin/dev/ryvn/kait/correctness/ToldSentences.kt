@@ -165,6 +165,7 @@ private fun toldTexts(root: File, places: List<ToldPlace>, exempt: List<ToldPlac
             val here = places.filter { it.file == path }
             val source = KotlinSource(file.readText().replace("\r\n", "\n"))
             val reader = here.firstOrNull()?.reader ?: ToldReader.Model
+            // A toString is for a log, such as `Source(id=...)`: a text for a reader stands in a function of its own.
             val told = if (reader == ToldReader.Agent) source.declarationTexts() else source.expressionTexts().filter { it.declaration != "toString" }
             val handed = if (reader == ToldReader.Agent) emptyList() else source.handedToModel()
             told.filter { text ->
