@@ -342,9 +342,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       with `kotlin-maven-plugin`, declares `kotlin-stdlib` at the
       compiler's version as a Maven user must
       ([compatibility](docs/compatibility.md#with-maven)), runs `ExecutionStoreContract` under
-      Surefire, and runs the agent with `exec:java`. It must end
+      Surefire, runs the service test that the first part of the
+      quickstart shows, with the SQLite driver, and runs the agent with
+      `exec:java`. It must end
       `BUILD SUCCESS`, with Surefire reporting every `ExecutionStoreContract`
-      case and the project's own test, 0 failures, and
+      case, the project's own test, `BookingDeskTest` and
+      `DeletedBookingTest`, 0 failures, and
       the line `Kait quickstart built by Maven, Java 21: ...` showing the
       agent's reply. It is not part of
       `preflight`, because the offline gate cannot download Maven's
