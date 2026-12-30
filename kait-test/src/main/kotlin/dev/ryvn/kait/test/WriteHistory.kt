@@ -233,6 +233,10 @@ internal class WriteHistory<A>(
     private var misuse: String? = null
     private var misuseCause: Throwable? = null
 
+    /** Whether the service got no connection to its database although no fault of this history broke one: from then on nothing is a finding. */
+    private var poolRanOut = false
+    private var refusedByPool: Throwable? = null
+
     private var callName = ""
     private var callNumber = 0
     private var storeDown = false
@@ -298,6 +302,7 @@ internal class WriteHistory<A>(
         } catch (over: Over) {
             // The history ends here: the application cannot go on, or nothing can be said.
         }
+        if (poolRanOut && (faults.isEmpty() || faults.any { it !in fired })) saysPoolRanOut()
         if (stopsAtCommits) life.end("This history is over")
         return HistoryResult(
             faults, steps, broken, misuse.takeIf { broken.isEmpty() }, events, candidates, fired, system.effects, effectsOutsideWrites,
@@ -306,7 +311,7 @@ internal class WriteHistory<A>(
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
             hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork, changedByRepeat(), setUps,
-            connections.ofService(),
+            connections.ofService(), misuse != null && poolRanOut,
         )
     }
 
@@ -389,6 +394,7 @@ internal class WriteHistory<A>(
                         misuse = misuse ?: "${plan.code.app} fails without any fault: ${thrownInFull(outcome.error)}"
                         misuseCause = outcome.error
                     } else if (!usesWhatStopped(outcome)) {
+                        lookForPool(outcome.error)
                         breaks(
                             "The application starts again",
                             "building it threw ${thrownInFull(outcome.error)}",
@@ -502,6 +508,10 @@ internal class WriteHistory<A>(
             }
             if (steps.size == line) steps[line - 1] += ", which $said" else say("${if (recovering) "recover" else "\"${call.name}\""} $said")
             if (usesWhatStopped(outcome)) endIfOver()
+            when (outcome) {
+                is Outcome.Threw -> lookForPool(outcome.error)
+                is Outcome.Returned -> saying(outcome.value).let { if (clean != null && it != clean.answers[call.name]?.said) lookForPool(null, it) }
+            }
             if (outcome is Outcome.Threw && outcome.error is ScriptExhaustedError) {
                 misuse = misuse ?: "${if (recovering) "recover" else "call(\"${call.name}\")"} asked the model for a reply its script does not have: " +
                     "${outcome.error.message} Script it with FakeModel.byRound or byPrompt, which answer a request that comes again as before."
@@ -566,6 +576,32 @@ internal class WriteHistory<A>(
             "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database." +
             (if (RunningSearch.opened) " With StoppingDriver there is no stopping(...) to call: a pool outlived the stop. Turn it off in the test, or start the framework again in that block." else "")
         return true
+    }
+
+    /**
+     * Notes when [error], or the answer [told], says that the service got no connection. A framework has the same words for a connection
+     * that broke in this call, or that broke before and is still used: then a fault of this history is the reason, and no pool.
+     */
+    private fun lookForPool(error: Throwable?, told: String? = null, broke: Boolean = callNumber in brokeAt) {
+        val said = generateSequence(error) { it.cause }.take(10).mapNotNull { it.message }.toList() + listOfNotNull(told)
+        if (broke || said.none(noConnection::containsMatchIn) || said.any { CONNECTION_BROKE in it || CONNECTION_CLOSED in it }) return
+        poolRanOut = true
+        refusedByPool = refusedByPool ?: error
+    }
+
+    /** Ends the search at this history, unless it broke a rule before its pool ran out. */
+    private fun saysPoolRanOut() {
+        if (misuse != null) return
+        val history = faults.joinToString(" + ")
+        misuseCause = refusedByPool
+        misuse = "the service could not get a connection to its database, so its pool ran out, in " +
+            (if (faults.isEmpty()) "a run without a fault" else "the history $history") +
+            ".\nThis is no finding about what the service writes: a pool that lives through the stops carries what earlier histories left in it, and a fault " +
+            "that is played while it opens a connection can leave a place counted as in use.\nWhat to do, the most likely first: let kept take its " +
+            "connection from the same DataSource as the service, so that what a new connection runs first is known before the first call and no fault is " +
+            "played there; raise the limit of the pool in the configuration of the test, on Quarkus with quarkus.datasource.jdbc.max-size=1000; or " +
+            "start the framework, with its pool, in ${plan.code.app}. If none of these helps, the service itself may not give a connection back" +
+            if (faults.isEmpty()) "." else " after a failure: look for that in this history, run alone with $REPLAY_VARIABLE=\"$history\"."
     }
 
     /** The caller makes an answered [call] a second time, if that is the fault; whatever it is told, it has its answer. */
@@ -1661,6 +1697,12 @@ internal class WriteHistory<A>(
 
     /** Reports [invariant] as a built-in rule is reported: what was made, the effect that broke it, and the history up to there. */
     private suspend fun breaksInvariant(invariant: WritePlan.Invariant<A>, error: Throwable) {
+        val before = poolRanOut
+        lookForPool(error, broke = false)
+        if (poolRanOut) {
+            if (!before) say("The check of \"${invariant.rule}\" throws ${thrown(error)}")
+            return saysPoolRanOut()
+        }
         val said = if (error is AssertionError) error.message.orEmpty().trim().replace(Regex("\\s+"), " ").trimEnd('.') else thrown(error)
         val effects = system.effects
         val usual = clean?.effects ?: effects
@@ -1724,6 +1766,7 @@ internal class WriteHistory<A>(
     }
 
     private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null, hidden: HiddenCommit? = null) {
+        if (poolRanOut) return saysPoolRanOut()
         if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause, hidden)
     }
 
@@ -1773,6 +1816,13 @@ internal class WriteHistory<A>(
         val rowWritten = Regex("^(INSERT INTO|UPDATE|MERGE INTO|REPLACE INTO) ")
 
         val identity = Regex("[\\w.$]+@[0-9a-f]+")
+
+        /** What a caller is told when a pool hands out no connection: the words of the pools and frameworks that a JVM service commonly runs on. */
+        val noConnection = Regex(
+            "acquisition timeout|Unable to acquire JDBC Connection|Connection is not available, request timed out|Could not open JDBC Connection|" +
+                "Failed to obtain JDBC Connection|Timeout waiting for (idle object|connection)|Cannot get a connection, pool error",
+            RegexOption.IGNORE_CASE,
+        )
 
         /**
          * The work that [intent] records for [step]: a tool call's tool and arguments, or a step's name and what it is bound
