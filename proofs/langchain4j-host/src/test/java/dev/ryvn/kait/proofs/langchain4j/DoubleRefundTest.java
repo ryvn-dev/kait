@@ -6,11 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.sqlite.SQLiteDataSource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,17 +37,23 @@ class DoubleRefundTest {
     }
 
     private void atMostOneRefund() throws SQLException {
+        assertTrue(refunds() <= 1, "there are " + refunds() + " refunds of b1");
+    }
+
+    private int refunds() throws SQLException {
         try (var connection = database.getConnection(); var statement = connection.createStatement();
              var rows = statement.executeQuery("SELECT COUNT(*) FROM refunds WHERE booking = 'b1'")) {
             rows.next();
-            assertTrue(rows.getInt(1) <= 1, "there are " + rows.getInt(1) + " refunds of b1");
+            return rows.getInt(1);
         }
     }
     // endregion
 
     @Test
     void aGuestWhoAsksAgainAfterAStopIsRefundedTwice() {
-        var report = reportOf(searchOfTheFirstTool());
+        var report = reportOf(searchOf(RepeatingRefundTools.TABLE, RepeatingRefundTools::new)
+            .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund()));
+        assertTrue(report.startsWith("verifyEffects found a counterexample. Broken rule: A commit that reports a failure misleads no caller."), report);
         assertTrue(report.contains("Broken rule: a booking is refunded at most once. This is your rule."), report);
         assertTrue(report.contains("There are 2 refunds of b1"), report);
         assertTrue(report.contains("Told at last: \"refund\" was told \"Booking b1 is refunded.\"."), report);
@@ -57,9 +65,19 @@ class DoubleRefundTest {
         var kept = Path.of("src/test/resources/kait/refund-booking");
         var copy = Files.createDirectories(folder.resolve("refund-booking/histories")).getParent(); // a folder belongs to one test
         for (var file : List.of("promises.txt", "histories/1faf4a1c.txt", "histories/685bcc6e.txt")) Files.copy(kept.resolve(file), copy.resolve(file));
-        var report = reportOf(searchOfTheFirstTool().keep(copy));
+        var report = reportOf(searchOf(RepeatingRefundTools.TABLE, RepeatingRefundTools::new)
+            .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund())
+            .keep(copy));
         assertTrue(report.contains("It was played first, as every kept history is"), report);
         assertTrue(report.contains(TWICE), report);
+    }
+
+    @Test
+    void aRefundThatNeverArrivedBreaksARuleThatWantsExactlyOne() {
+        var report = reportOf(searchOf(RefundTools.TABLE, RefundTools::new)
+            .invariant("a booking is refunded once", (process, desk) -> assertEquals(1, refunds())));
+        assertTrue(report.contains("The history, unsent@commit#1:"), report);
+        assertTrue(report.contains("Told at last: \"refund\" was told \"The connection to the database broke during the commit.\"."), report);
     }
 
     private static final String TWICE = """
@@ -73,13 +91,12 @@ class DoubleRefundTest {
           7. "refund" returns "Booking b1 is refunded.".
         """;
 
-    private VerifyEffects<BookingDesk> searchOfTheFirstTool() {
+    private VerifyEffects<BookingDesk> searchOf(String table, Function<DataSource, Object> tools) {
         return VerifyEffects.of(process -> {
-                database = process.kept(() -> newDatabase(RepeatingRefundTools.TABLE));
-                return BookingDesk.open(new ScriptedModel(), new RepeatingRefundTools(process.stopping(database)));
+                database = process.kept(() -> newDatabase(table));
+                return BookingDesk.open(new ScriptedModel(), tools.apply(process.stopping(database)));
             })
-            .call("refund", desk -> desk.chat("Please refund my booking b1."))
-            .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund());
+            .call("refund", desk -> desk.chat("Please refund my booking b1."));
     }
 
     private static String reportOf(VerifyEffects<BookingDesk> search) {
