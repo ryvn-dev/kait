@@ -337,5 +337,7 @@ class ReadToolsTest {
         assertEquals("0 matching lines.", kit.search("x", glob = "*.md"))
         assertContains(kit.refusal("file_read") { put("path", "pipe") }, "\"pipe\" is no regular file.")
         assertFalse("pipe" in kit.search("."))
+        assertEquals("0 matching lines. Not searched: 1 entry that is no regular file.", kit.search("x", "pipe"), "a pipe that the path names")
+        assertEquals("Nothing was returned: \"pipe\" is neither a folder nor a regular file. Give another path.", kit.refusal("file_list") { put("path", "pipe") })
     }
 }

@@ -25,7 +25,10 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
 
     fun list(names: List<String>, glob: String?, depth: Int, from: Long): String {
         val start = folder.existing(names)
-        if (!Files.isDirectory(start)) throw RefusedCall("${quoted(names)} is a file, not a folder. Read it, or list the folder it is in.")
+        if (!Files.isDirectory(start)) {
+            if (!Files.isRegularFile(start)) throw RefusedCall("${quoted(names)} is neither a folder nor a regular file. Give another path.")
+            throw RefusedCall("${quoted(names)} is a file, not a folder. Read it, or list the folder it is in.")
+        }
         val fits = glob?.let { Glob(it, start) }
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
         val walk = Walk(step = stop::check)
@@ -86,7 +89,8 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
     /** Adds the lines of the file at [path] that [wanted] matches; false when the page is full. */
     private fun searchFile(path: Path, wanted: Pattern, page: Page, left: LeftOut): Boolean {
         val bytes = try {
-            if (attributesOf(path)?.isRegularFile != true) return true
+            val found = attributesOf(path) ?: return true
+            if (!found.isRegularFile) return left.pass(Met(path, found).kind, asked = true)
             bytesOf(path, limits.maxReadBytes, stop::check)
         } catch (_: NoSuchFileException) {
             return true
