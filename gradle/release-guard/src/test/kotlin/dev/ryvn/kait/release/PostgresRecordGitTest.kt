@@ -95,6 +95,17 @@ class PostgresRecordGitTest {
     }
 
     @Test
+    fun aRunThatLeavesTestsOutIsNotRecordedAsTheWholeSuite() {
+        val narrowed = listOf("--tests")
+        val refused = startSuite(checkout, started, databaseSet = true, strict = true, leftOut = narrowed)
+        assertFalse(refused.passed)
+        assertContains(refused.lines.single(), "--tests")
+        assertTrue(startSuite(checkout, started, databaseSet = true, strict = false, leftOut = narrowed).passed)
+        assertContains(record(strict = false).lines.single(), "--tests")
+        assertFalse(check().passed)
+    }
+
+    @Test
     fun anArchiveNamesItsCommitAndItsRecordIsAcceptedInTheCheckout() {
         val head = git("rev-parse", "HEAD")
         git("archive", "--format=tar", "--output=${File(root, "commit.tar").path}", "HEAD")

@@ -503,10 +503,14 @@ fun JavaExec.postgresRecord(vararg arguments: String) {
 /** requirePostgresSuite fails when it cannot write the record; in preflight, a run without a database only says so. */
 fun recordMode(): String = if (gradle.taskGraph.hasTask(":requirePostgresSuite")) "strict" else "lenient"
 
+/** What the command line leaves out, so that a narrowed run is not recorded as the whole suite. */
+fun leftOut(): List<String> = gradle.startParameter.excludedTaskNames.map { "-x $it" } +
+    listOf("--tests").filter { option -> gradle.startParameter.taskRequests.any { request -> request.args.any { it.substringBefore('=') == option } } }
+
 val startPostgresRecord = tasks.register<JavaExec>("startPostgresRecord") {
-    description = "Notes the commit that the PostgreSQL tests are about to run on; before requirePostgresSuite it stops a run without a database or on a dirty tree."
+    description = "Notes the commit that the PostgreSQL tests are about to run on; before requirePostgresSuite it stops a run without a database, on a dirty tree, or with tests left out."
     postgresRecord("start", postgresSuiteStarted.get().asFile.path)
-    doFirst { args(recordMode()) }
+    doFirst { args(listOf(recordMode()) + leftOut()) }
 }
 postgresModules.forEach { project(it).tasks.configureEach { mustRunAfter(startPostgresRecord) } }
 

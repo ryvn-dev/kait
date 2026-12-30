@@ -72,11 +72,13 @@ const val COMMIT_STAMP: String = "gradle/release-guard/commit.txt"
 /** Git-ignored and outside `build`, which `clean` and `preflight` empty between the tests and the upload. */
 const val RECORDS: String = "release-records"
 
+private val FULL_HASH = Regex("[0-9a-f]{40}")
+
 private const val COMMAND = "start PostgreSQL, set KAIT_TEST_POSTGRES_URL and run ./gradlew requirePostgresSuite (RELEASING.md step 7)"
 
 fun sourcesIn(directory: File): Sources {
     val stamp = File(directory, COMMIT_STAMP).takeIf { it.isFile }?.readText()?.trim().orEmpty()
-    if (Regex("[0-9a-f]{40}").matches(stamp)) return Sources(stamp, emptyList(), archive = true)
+    if (FULL_HASH.matches(stamp)) return Sources(stamp, emptyList(), archive = true)
     return try {
         // A copy inside another repository would be given that repository's commit.
         if (git(directory, "rev-parse", "--show-prefix").isNotBlank()) return Sources(null, emptyList(), archive = false)
@@ -134,17 +136,19 @@ fun runRecordCheck(directory: File, modules: List<String>): GuardReport {
 }
 
 /**
- * Before the tests: keeps in [started] which commit they will run on. [strict] is `requirePostgresSuite`, which stops here
- * and not after half an hour of tests; otherwise a missing database or a dirty tree only means that no record is written.
+ * Before the tests: keeps in [started] which commit they will run on, or why they will not count. [strict] is
+ * `requirePostgresSuite`, which stops here and not after half an hour of tests. [leftOut] is what narrows the run on the
+ * command line, such as `--tests`.
  */
-fun startSuite(directory: File, started: File, databaseSet: Boolean, strict: Boolean): GuardReport {
+fun startSuite(directory: File, started: File, databaseSet: Boolean, strict: Boolean, leftOut: List<String> = emptyList()): GuardReport {
     val sources = sourcesIn(directory)
     val problem = when {
         !databaseSet -> "KAIT_TEST_POSTGRES_URL is not set, so the PostgreSQL tests would be skipped"
+        leftOut.isNotEmpty() -> "${leftOut.joinToString()} on the command line leaves tests out"
         else -> sources.problem()
     }
     started.parentFile.mkdirs()
-    started.writeText(if (problem == null) sources.commit.orEmpty() else "")
+    started.writeText(problem ?: sources.commit.orEmpty())
     return when {
         problem == null -> GuardReport(emptyList(), passed = true)
         strict -> stop("No record would be written: $problem.")
@@ -156,10 +160,13 @@ fun startSuite(directory: File, started: File, databaseSet: Boolean, strict: Boo
 fun recordSuite(directory: File, started: File, results: Map<String, File>, strict: Boolean): GuardReport {
     val modules = results.map { (module, tests) -> readResults(module, tests) }
     val sources = sourcesIn(directory)
-    val before = started.takeIf { it.isFile }?.readText().orEmpty()
-    val problems = modules.mapNotNull { it.problem } + listOfNotNull(
-        sources.problem() ?: "the commit or the tree was another one when the tests began".takeIf { before != sources.commit },
-    )
+    val atStart = started.takeIf { it.isFile }?.readText().orEmpty()
+    val problems = if (FULL_HASH.matches(atStart)) {
+        modules.mapNotNull { it.problem } +
+            listOfNotNull(sources.problem() ?: "the commit was another one when the tests began".takeIf { atStart != sources.commit })
+    } else {
+        listOf(atStart.ifEmpty { "nothing says on which commit the tests began" })
+    }
     if (problems.isNotEmpty()) {
         val line = "No record written: ${problems.joinToString("; ")}."
         return if (strict) stop(line) else GuardReport(listOf("PostgreSQL record: $line"), passed = true)
@@ -194,10 +201,10 @@ fun main(arguments: Array<String>) {
     val rest = arguments.drop(1)
     fun suite() = rest.drop(2).associate { it.substringBefore('=') to File(it.substringAfter('=')) }
     val report = when (arguments.firstOrNull()) {
-        "start" -> startSuite(directory, File(rest[0]), !System.getenv("KAIT_TEST_POSTGRES_URL").isNullOrBlank(), strict = rest[1] == "strict")
+        "start" -> startSuite(directory, File(rest[0]), !System.getenv("KAIT_TEST_POSTGRES_URL").isNullOrBlank(), strict = rest[1] == "strict", leftOut = rest.drop(2))
         "record" -> recordSuite(directory, File(rest[0]), suite(), strict = rest[1] == "strict")
         "check" -> runRecordCheck(directory, rest)
-        else -> error("Usage: start <file> <strict|lenient> | record <file> <strict|lenient> <module>=<test results>... | check <module>...")
+        else -> error("Usage: start <file> <strict|lenient> [<what leaves tests out>...] | record <file> <strict|lenient> <module>=<test results>... | check <module>...")
     }
     report.lines.forEach(::println)
     if (!report.passed) exitProcess(1)

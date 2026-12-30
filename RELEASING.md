@@ -390,9 +390,9 @@ repository checkout (its root directory), the clean copy in
       newer than the latest `v*` tag on origin are refused, and that a
       clean release prints the tag command. It also checks that a record
       counts for its own commit only, that none is written when the tree
-      was dirty or `HEAD` moved during the tests, and that one made in a
-      `git archive` copy is accepted in the checkout. The 12 tests of the
-      two classes must not be skipped
+      was dirty, `HEAD` moved during the tests or `--tests` left some
+      out, and that one made in a `git archive` copy is accepted in the
+      checkout. The 13 tests of the two classes must not be skipped
       (`gradle/release-guard/build/test-results/test`).
 
    5. Windows gate, recommended, on a Windows machine (also run once
@@ -557,9 +557,10 @@ repository checkout (its root directory), the clean copy in
    modules (30 minutes and more). `requirePostgresSuite` runs them, writes
    the record and prints `PostgreSQL suite: <n> tests, none skipped` with
    the number of each module; it stops before the tests when
-   `KAIT_TEST_POSTGRES_URL` is not set or the tree is dirty, and after
-   them when one was skipped. It needs a PostgreSQL database (Docker;
-   stop it afterwards with `docker stop kait-release-pg`):
+   `KAIT_TEST_POSTGRES_URL` is not set, the tree is dirty, or `--tests`
+   or `-x` leaves tests out, and after them when one was skipped. It
+   needs a PostgreSQL database (Docker; stop it afterwards with
+   `docker stop kait-release-pg`):
 
    ```
    docker run -d --rm --name kait-release-pg -p 5432:5432 -e POSTGRES_USER=kait -e POSTGRES_PASSWORD=kait -e POSTGRES_DB=kait postgres:17
