@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.sqlite.SQLiteDataSource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BookingDeskJavaTest {
@@ -38,6 +39,21 @@ class BookingDeskJavaTest {
             .run();
     }
     // endregion
+
+    /** The page's rule says at most one row, the form for an insert. This desk only updates, so its row must also stay. */
+    @Test
+    void theBookingIsStillThereWhereverTheDeskStops() {
+        VerifyEffects.of(process -> new BookingDesk(process.stopping(database = process.kept(() -> newDatabase()))))
+            .call("cancel", desk -> desk.cancel("b1"))
+            .invariant("the booking is still there", (process, desk) -> {
+                try (var connection = database.getConnection(); var statement = connection.createStatement();
+                        var rows = statement.executeQuery("SELECT COUNT(*) FROM bookings WHERE id = 'b1'")) {
+                    rows.next();
+                    assertEquals(1, rows.getInt(1));
+                }
+            })
+            .run();
+    }
 
     // region void
     record SilentDesk(DataSource database) {

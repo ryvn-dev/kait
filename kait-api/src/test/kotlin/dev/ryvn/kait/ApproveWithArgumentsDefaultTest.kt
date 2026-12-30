@@ -23,26 +23,30 @@ class ApproveWithArgumentsDefaultTest {
                 "or implement approveWithArguments in your store.",
             failure.message,
         )
+        assertEquals(0, store.writes)
     }
 }
 
 @OptIn(ExperimentalKaitApi::class)
 private class StoreWithoutChangedArguments : ExecutionStore {
+    /** How often the store was asked to write anything. */
+    var writes = 0
+
     override suspend fun loadRun(runId: String): StoredRun? = null
 
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> = emptyList()
 
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
-        expectedVersion + 1
+        (expectedVersion + 1).also { writes++ }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        expectedVersion + 1
+        (expectedVersion + 1).also { writes++ }
 
     override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
-        expectedVersion + 1
+        (expectedVersion + 1).also { writes++ }
 
     override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
-        expectedVersion + 1
+        (expectedVersion + 1).also { writes++ }
 
     override suspend fun requestApproval(
         runId: String,
@@ -50,14 +54,14 @@ private class StoreWithoutChangedArguments : ExecutionStore {
         binding: ApprovalBinding,
         expiresAt: Instant,
         expectedVersion: Long,
-    ): Long = expectedVersion + 1
+    ): Long = (expectedVersion + 1).also { writes++ }
 
     override suspend fun decideApproval(
         runId: String,
         approvalId: String,
         approved: Boolean,
         decidedBy: String,
-    ): ApprovalRecord? = null
+    ): ApprovalRecord? = null.also { writes++ }
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = null
 

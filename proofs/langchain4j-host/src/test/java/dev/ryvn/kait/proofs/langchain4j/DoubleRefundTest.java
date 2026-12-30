@@ -25,7 +25,7 @@ class DoubleRefundTest {
     private DataSource database;
 
     @Test
-    void aBookingIsRefundedOnceWhereverTheServiceStops() {
+    void aBookingIsNeverRefundedTwiceWhereverTheServiceStops() {
         VerifyEffects.of(process -> {
                 database = process.kept(() -> newDatabase(RefundTools.TABLE));
                 return BookingDesk.open(new ScriptedModel(), new RefundTools(process.stopping(database)));
@@ -76,6 +76,8 @@ class DoubleRefundTest {
     void aRefundThatNeverArrivedBreaksARuleThatWantsExactlyOne() {
         var report = reportOf(searchOf(RefundTools.TABLE, RefundTools::new)
             .invariant("a booking is refunded once", (process, desk) -> assertEquals(1, refunds())));
+        assertTrue(report.contains("Broken rule: a booking is refunded once. This is your rule."), report);
+        assertTrue(report.contains("arrived. Expected: <1> but was: <0>."), report);
         assertTrue(report.contains("The history, unsent@commit#1:"), report);
         assertTrue(report.contains("Told at last: \"refund\" was told \"The connection to the database broke during the commit.\"."), report);
     }

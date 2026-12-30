@@ -330,6 +330,9 @@ class RepeatedCallTest {
         }
         assertContains(report, "of which 2 break a rule: ")
         assertFalse("in another way" in report || "Also broken" in report, report)
+        assertEquals(1, report.lines().count { "Broken rule: an order is refunded once. This is your rule." in it }, report)
+        assertEquals(1, report.lines().count { it.startsWith("Found: ") && it.endsWith(" arrived. O1 was not refunded once.") }, report)
+        assertEquals(1, report.lines().count { it.startsWith("The history, ") }, report)
     }
 
     @Test

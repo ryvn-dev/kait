@@ -44,7 +44,7 @@ writes and steps without an agent, and 7 on a write whose outcome is unknown). T
 `gradle/correctness-report`, has 61 tests of its own, 19 of them on the documentation checks, 16 on the API text and 8 on
 the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5282 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5283 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).

@@ -231,7 +231,7 @@ the test needs a rule of yours over the rows:
 private DataSource database;
 
 @Test
-void aBookingIsRefundedOnceWhereverTheServiceStops() {
+void aBookingIsNeverRefundedTwiceWhereverTheServiceStops() {
     VerifyEffects.of(process -> {
             database = process.kept(() -> newDatabase(RefundTools.TABLE));
             return BookingDesk.open(new ScriptedModel(), new RefundTools(process.stopping(database)));
