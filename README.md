@@ -221,7 +221,7 @@ tasks.test {
 
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then run `gradle test`. `verifyWrites`
 (experimental) stops the application at each stored change, loses the bank's answers, repeats the request, has the model
-ask once more, and combines two of these. The test passes: it found no way to pay twice in 342 histories, and lists what
+ask once more, and combines two of these. The test passes: it found no way to pay twice in 332 histories, and lists what
 it did not try. The bank drops a repeat of the same `idempotencyKey` for as long as `keyLifetime` says.
 
 Now make the mistake it looks for. In the tool, replace the `idempotencyKey` line with
