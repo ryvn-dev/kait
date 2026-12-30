@@ -93,7 +93,8 @@ class PathsTest {
         repeat(45) { chain = folder.link("chain$it", chain) }
         val kit = kit(folder)
         for (tool in tools) for (path in listOf("file", "folder", "folder/secret.txt", "folder/none", "up/outside/secret.txt", "gone", "gone/x", "loop", "chain44")) {
-            assertEquals("Nothing was returned: \"$path\" goes through a link that these tools do not follow. Give a path without a link.", kit.refusalOf(tool, path))
+            val link = path.substringBefore('/')
+            assertEquals("Nothing was returned: \"$path\" goes through the link \"$link\", which this tool does not follow. Give a path without it.", kit.refusalOf(tool, path))
         }
     }
 
@@ -104,6 +105,23 @@ class PathsTest {
         val kit = kit(folder)
         assertEquals("1 line, all there is.\n1\tthird", kit.read("latest/q3.md"))
         assertEquals("1 entry, all there is.\n[\"2024/q3.md\",\"file\",5]", kit.list("latest"))
+    }
+
+    @Test
+    fun `a path through a link that stays in the folder is told for what is wrong with it`() = runBlocking {
+        folder.text("2024/q3.md", "third")
+        folder.link("latest", folder.resolve("2024"))
+        folder.link("2024/out", outside)
+        val kit = kit(folder)
+        for (tool in tools) {
+            for (path in listOf("latest/none.md", "latest/q3.md/x")) {
+                assertEquals("Nothing was returned: there is nothing at \"$path\". List the folder to see what there is.", kit.refusalOf(tool, path))
+            }
+            assertEquals(
+                "Nothing was returned: \"latest/out/secret.txt\" goes through the link \"latest/out\", which this tool does not follow. Give a path without it.",
+                kit.refusalOf(tool, "latest/out/secret.txt"),
+            )
+        }
     }
 
     @Test

@@ -282,7 +282,8 @@ tools-files/Folder.namesIn.5 model kait-tools-files/src/main/kotlin/dev/ryvn/kai
 tools-files/Folder.namesIn.6 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt b427acb96a63 not measured
 tools-files/Folder.notReadable model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt 6c1feae33b69 not measured
 tools-files/Folder.nothingAt model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt 1c576ea95aa0 not measured
-tools-files/Folder.throughLink model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt e50cd785fdb7 not measured
+tools-files/Folder.throughLink model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt 9e89acb1a571 not measured
+tools-files/Folder.throughLink.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Folder.kt 4c51e6fb0272 not measured
 tools-files/Page.cutLine model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Page.kt d2372cac6bf6 not measured
 tools-files/Page.cutLines model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Page.kt 792cd8022dd7 not measured
 tools-files/Page.status model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Page.kt 5fbb29461ce5 not measured

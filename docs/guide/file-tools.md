@@ -207,7 +207,7 @@ A value out of range throws KAIT-E216 when the agent is built.
 | The model sends | What it reads |
 |---|---|
 | `../notes.md` or `/etc/passwd` | that the path has to begin at the top of the folder |
-| the path of a link that leads out, or that leads nowhere | that these tools do not follow it |
+| a path through a link that leads out, or that leads nowhere | which link it is, and that the tool does not follow it |
 | a write to a path with any link in it | the same, also when the link stays in the folder |
 | a file that is not UTF-8 text | that it is not, with its size |
 | a `glob` that fits no path, such as `/reports/*.md`, or whose braces stand for more than 1,000 globs | which part of it fits nothing, or to use fewer braces |

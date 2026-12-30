@@ -305,10 +305,12 @@ class WriteToolsTest {
         folder.link("folder", outside)
         folder.link("gone", outside.resolve("none"))
         folder.link("stays", folder.resolve("inside"))
+        folder.link("inside/link", outside)
         val before = directory.snapshot()
         val kit = writer()
-        for (path in listOf("file", "folder", "folder/secret.txt", "folder/new.txt", "folder/new/new.txt", "gone", "gone/new.txt", "stays/a.txt", "stays/new.txt")) {
-            val why = "Nothing was written: \"$path\" goes through a link that these tools do not follow. Give a path without a link."
+        for (path in listOf("file", "folder", "folder/secret.txt", "folder/new.txt", "folder/new/new.txt", "gone", "gone/new.txt", "stays/a.txt", "stays/new.txt", "inside/link/a.txt")) {
+            val link = if (path.startsWith("inside")) "inside/link" else path.substringBefore('/')
+            val why = "Nothing was written: \"$path\" goes through the link \"$link\", which this tool does not follow. Give a path without it."
             assertEquals(why, kit.writeRefusal(path, "x", overwrite = true))
             assertEquals(why, kit.editRefusal(path, "a", "b"))
         }

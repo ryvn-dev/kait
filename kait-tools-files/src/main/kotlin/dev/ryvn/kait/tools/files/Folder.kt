@@ -52,7 +52,7 @@ internal class Folder private constructor(private val real: Path) {
         } catch (e: IOException) {
             throw notThere(names, e) ?: e
         }
-        return if (there.startsWith(real)) there else throw throughLink(names)
+        return if (there.startsWith(real)) there else throw notThere(names) ?: throughLink(names)
     }
 
     /** Where to write the file of [names]: no name on the way to it is a link, nor is the file. What is missing may be made. */
@@ -63,7 +63,7 @@ internal class Folder private constructor(private val real: Path) {
             at = at.child(name)
             val found = attributesOf(at) ?: continue
             val sofar = names.take(index + 1)
-            if (found.isSymbolicLink) throw throughLink(names)
+            if (found.isSymbolicLink) throw throughLink(names, sofar)
             if (index < names.lastIndex) {
                 if (!found.isDirectory) throw RefusedCall("${quoted(sofar)} is a file, so there can be nothing in it. Give another path.")
             } else if (found.isDirectory) {
@@ -91,8 +91,8 @@ internal class Folder private constructor(private val real: Path) {
 
     private fun pathOf(names: List<String>): Path = names.fold(real) { at, name -> at.child(name) }
 
-    /** What to tell of names that lead nowhere; null when the failure is the disk's. */
-    private fun notThere(names: List<String>, cause: IOException): RefusedCall? {
+    /** What to tell of names that lead nowhere or out of this folder; null when the failure is the disk's. */
+    private fun notThere(names: List<String>, cause: IOException? = null): RefusedCall? {
         var at = real
         for ((index, name) in names.withIndex()) {
             at = at.child(name)
@@ -101,8 +101,8 @@ internal class Folder private constructor(private val real: Path) {
             } catch (_: IOException) {
                 break
             } ?: break
-            if (found.isSymbolicLink) return throughLink(names, cause)
-            if (!found.isDirectory && index < names.lastIndex) return nothingAt(names, cause)
+            if (found.isSymbolicLink && !staysHere(at)) return throughLink(names, names.take(index + 1), cause)
+            if (index < names.lastIndex && !Files.isDirectory(at)) return nothingAt(names, cause)
         }
         return when (cause) {
             is NoSuchFileException -> nothingAt(names, cause)
@@ -111,11 +111,20 @@ internal class Folder private constructor(private val real: Path) {
         }
     }
 
-    private fun nothingAt(names: List<String>, cause: IOException) =
+    private fun staysHere(link: Path): Boolean = try {
+        link.toRealPath().startsWith(real)
+    } catch (_: IOException) {
+        false
+    }
+
+    private fun nothingAt(names: List<String>, cause: IOException?) =
         RefusedCall("there is nothing at ${quoted(names)}. List the folder to see what there is.", cause)
 
-    private fun throughLink(names: List<String>, cause: IOException? = null) =
-        RefusedCall("${quoted(names)} goes through a link that these tools do not follow. Give a path without a link.", cause)
+    /** Refuses [names] for the [link] on the way to them; null when something else changed it before it could be named. */
+    private fun throughLink(names: List<String>, link: List<String>? = null, cause: IOException? = null): RefusedCall {
+        val which = if (link == null) "a link" else "the link ${quoted(link)}"
+        return RefusedCall("${quoted(names)} goes through $which, which this tool does not follow. Give a path without it.", cause)
+    }
 
     companion object {
         fun open(given: Path): Folder {
