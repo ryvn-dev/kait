@@ -141,6 +141,8 @@ internal class HistoryResult(
     val hidFailedCommit: Boolean = false,
     /** The commits of the history in order, with all that is known of what each did. */
     val commitWork: List<CommitWork> = emptyList(),
+    /** What the call that was cut changed when it was made again, in a sentence; null when it was not made again. */
+    val changedByRepeat: String? = null,
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

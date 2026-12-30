@@ -384,7 +384,7 @@ internal class WriteSearch<A>(
                     },
             )
             appendLine("Found: ${broken.found.trimEnd('.')}.")
-            told(shortest)?.let { appendLine(it) }
+            told(shortest).forEach { appendLine(it) }
             appendLine("What to do: ${broken.advice}")
             folder?.changedSettings(cleanConfigurations?.documents)?.forEach { appendLine(it) }
             if (shortest.faults.isNotEmpty()) {
@@ -406,7 +406,7 @@ internal class WriteSearch<A>(
             for ((history, other) in others) {
                 appendLine("Broken rule: ${other.rule}. ${whose(other)} Replay it with ${plan.code.replay(id(history))}")
                 appendLine("Found: ${other.found.trimEnd('.')}.")
-                told(history)?.let { appendLine(it) }
+                told(history).forEach { appendLine(it) }
                 appendLine("What to do: ${other.advice}")
                 historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
                 other.accept?.let { appendLine(it) }
@@ -423,7 +423,9 @@ internal class WriteSearch<A>(
         "Slow: \"${wait.call}\" waited ${wait.time} for an answer after the process had stopped on another thread, \"${wait.thread}\", and the search could not end " +
             "that wait. Give the client in the call a short time limit: what it waits for never comes."
 
-    private fun told(history: HistoryResult): String? = "Told at last: ${history.told}.".takeIf { history.stopsAtCommits && history.told.isNotEmpty() }
+    /** What the callers of [history] heard last, and what the call that was cut changed when it was made again. */
+    private fun told(history: HistoryResult): List<String> =
+        if (!history.stopsAtCommits) emptyList() else listOfNotNull("Told at last: ${history.told}.".takeIf { history.told.isNotEmpty() }, history.changedByRepeat)
 
     private fun whose(broken: Broken): String = "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}."
 

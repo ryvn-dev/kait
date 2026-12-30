@@ -52,6 +52,12 @@ internal class SqlWork {
     /** Whether a statement may have changed a row, as far as its text and the driver say; defining a table changes none. */
     val changedRows: Boolean get() = changed.any { (change, touched) -> touched.some && !defines.containsMatchIn(change) }
 
+    /** Whether the driver counted a row that a statement changed. */
+    val countedRows: Boolean get() = changed.any { (change, touched) -> touched.rows > 0 && !defines.containsMatchIn(change) }
+
+    /** Whether all that it did was in the tables that Kait makes under their usual names. */
+    val onlyKait: Boolean get() = changed.isNotEmpty() && changed.keys.all(kaitTable::containsMatchIn)
+
     /** The changes for which the driver did not say how many rows they touched; defining a table touches none. */
     val uncounted: List<String> get() = changed.filter { (change, touched) -> touched.uncounted && !defines.containsMatchIn(change) }.keys.toList()
 
@@ -84,6 +90,7 @@ internal class SqlWork {
         const val SHOWN_BESIDES = 8
         val rowsCount = Regex("^(INSERT|UPDATE|DELETE|MERGE|REPLACE) ")
         val defines = Regex("^(CREATE|ALTER|DROP) ")
+        val kaitTable = Regex("[ .]kait_[^ .]*$")
         val leases = Regex("UPDATE (?:.*\\.)?kait_run_leases")
     }
 }
