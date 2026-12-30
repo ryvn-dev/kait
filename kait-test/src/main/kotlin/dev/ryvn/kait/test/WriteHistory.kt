@@ -1727,7 +1727,7 @@ internal class WriteHistory<A>(
                 "make the write later, or let the rule allow a write that is missing when the caller was told so."
             else -> inOneTransaction(which = true)?.let { "$it " }.orEmpty() + "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
         }
-        broken += Broken(invariant.rule, afterCuts(found), advice, turn?.step ?: steps.size, rank = 2)
+        broken += Broken(invariant.rule, afterCuts(found), advice, turn?.step ?: steps.size, rank = 2, said = said)
     }
 
     /** Names the first call that returned something else at the end of this history than without a fault; empty when none did. */

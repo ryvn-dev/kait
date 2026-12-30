@@ -60,6 +60,7 @@ import kotlin.time.Duration
  *   it may say so, and the answers after that are not compared.
  *
  * **What it says.** It throws AssertionError with each broken rule, what to do, and its shortest history as numbered steps.
+ * A rule of your own that breaks in more ways than one has a finding for each, see [WriteScenario.invariant].
  * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay. The same report is
  * written to `kait/counterexamples` in the build folder, in a file with the name of the test, but not where `CI` is set.
  * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
@@ -194,7 +195,8 @@ public class WriteScenario<A> internal constructor() {
      * A rule of your own: [check] runs at the end of every history, on a new process without faults (with
      * [CrashTest.Process.stopping] on the one that runs, so that what it has only in memory counts), and throws when the rule
      * is broken, as `assertEquals` does. [rule] is the sentence the report prints. It prints the message of what
-     * [check] throws too, so put the numbers there: `assertTrue(paid <= 100, "$paid was paid")`.
+     * [check] throws too, so put the numbers there: `assertTrue(paid <= 100, "$paid was paid")`. Two histories in which
+     * that message differs are two ways to break the rule, and each has its own finding, three at most.
      *
      * A check that failed runs again on the effects up to each write, to name the write that broke the rule; so it reads
      * and changes nothing.
@@ -231,9 +233,9 @@ public class WriteScenario<A> internal constructor() {
      * `Path.of("src/test/resources/kait/payouts")`. Commit the folder, and give each test one of its own. A relative path is
      * taken from the directory the test runs in, with Gradle the project's.
      *
-     * **Histories.** A history that breaks a rule is written to `histories`, a file for each. Every run plays these first
-     * and searches after them, so a repaired fault stays a test. One that cannot begin any more fails the test and names
-     * the event it misses.
+     * **Histories.** The history that a report begins with is written to `histories`, a file for each. Every run plays these
+     * first and searches after them, so a repaired fault stays a test. One that cannot begin any more fails the test and
+     * names the event it misses.
      *
      * **Promises.** `promises.txt` has a line for each setting of the agent, such as an approval or a limit, and for each
      * rule and fault that was searched. The first search without a counterexample writes it. From then on the test fails

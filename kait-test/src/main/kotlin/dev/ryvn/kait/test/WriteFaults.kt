@@ -76,6 +76,8 @@ internal class Broken(
     val cause: Throwable? = null,
     /** What the repeat came to when the only fault hid a commit that was carried out; null for any other finding. */
     val hidden: HiddenCommit? = null,
+    /** What the check of an `invariant` said, which tells one way to break that rule from another; null for any other rule. */
+    val said: String? = null,
 ) {
     /** How the test says that what was found is no fault; null when what is known of it says that it is one. */
     var accept: String? = null
