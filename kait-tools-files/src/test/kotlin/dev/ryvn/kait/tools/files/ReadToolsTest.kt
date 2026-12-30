@@ -249,8 +249,8 @@ class ReadToolsTest {
             val kit = kit(folder)
             assertContains(kit.list(depth = 2), "[\"closed/1.txt\",\"unreadable\",null]")
             assertEquals("1 matching line. Not searched: 2 entries that could not be read.\n[\"a.txt\",1,\"needle\"]", kit.search("needle"))
-            assertEquals("0 matching lines. Not searched: 2 entries that could not be read.", kit.search("needle", glob = "*.md"))
-            assertEquals("0 entries. Not listed: 2 entries that could not be read.", kit.list(glob = "*.md"))
+            assertEquals("${notKnown("matching lines")} Not searched: 2 entries that could not be read.", kit.search("needle", glob = "*.md"))
+            assertEquals("${notKnown("entries")} Not listed: 2 entries that could not be read.", kit.list(glob = "*.md"))
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"))
         }
@@ -383,11 +383,11 @@ class ReadToolsTest {
         folder.resolve("sub").createDirectory()
         val kit = kit(folder)
         assertContains(kit.list(), "[\"pipe\",\"other\",null]")
-        assertEquals("0 matching lines. Not searched: 1 entry that is no regular file.", kit.search("x"))
+        assertEquals("${notKnown("matching lines")} Not searched: 1 entry that is no regular file.", kit.search("x"))
         assertEquals("0 matching lines.", kit.search("x", glob = "*.md"))
         assertContains(kit.refusal("file_read") { put("path", "pipe") }, "\"pipe\" is no regular file.")
         assertFalse("pipe" in kit.search("."))
-        assertEquals("0 matching lines. Not searched: 1 entry that is no regular file.", kit.search("x", "pipe"), "a pipe that the path names")
+        assertEquals("${notKnown("matching lines")} Not searched: 1 entry that is no regular file.", kit.search("x", "pipe"), "a pipe that the path names")
         assertEquals("Nothing was returned: \"pipe\" is neither a folder nor a regular file. Give another path.", kit.refusal("file_list") { put("path", "pipe") })
     }
 }

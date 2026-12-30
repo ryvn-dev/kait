@@ -17,6 +17,9 @@ internal class Met(val path: Path, val attributes: BasicFileAttributes?) {
         else -> "other"
     }
 
+    /** Whether a folder that the walk does not go through may be behind it. */
+    val mayBeFolder: Boolean get() = kind == "link" || kind == "unreadable"
+
     /** The size of a file; null for anything else. */
     val bytes: Long? = attributes?.takeIf { it.isRegularFile }?.size()
 }

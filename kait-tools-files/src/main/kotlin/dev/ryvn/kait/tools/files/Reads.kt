@@ -33,11 +33,19 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
         val walk = Walk(step = stop::check)
         val left = LeftOut(limits.maxReadBytes)
+        var mayHide = false
         walk.through(start, depth) { met ->
-            if (fits?.fits(met.path) == false) left.pass(met.kind, asked = false) else page.add { row(folder.nameOf(met.path), met.kind, met.bytes) }
+            if (fits?.fits(met.path) == false) {
+                // What is in an entry of the last level was not asked for.
+                if (met.mayBeFolder && start.relativize(met.path).nameCount < depth) mayHide = true
+                left.pass(met.kind, asked = false)
+            } else {
+                page.add { row(folder.nameOf(met.path), met.kind, met.bytes) }
+            }
         }
         val unlisted = left.reasons()?.let { " Not listed: $it." }.orEmpty()
-        return page.status("entry", "entries", "fromEntry", unlisted + walk.leftOut()) + page.lines()
+        val unwalked = walk.leftOut()
+        return page.status("entry", "entries", "fromEntry", unlisted + unwalked, mayHide || unwalked.isNotEmpty()) + page.lines()
     }
 
     fun read(names: List<String>, from: Long, searchTool: String): String {

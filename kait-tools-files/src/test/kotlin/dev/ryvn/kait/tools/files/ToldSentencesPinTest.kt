@@ -116,6 +116,17 @@ class ToldSentencesPinTest {
     }
 
     @Test
+    fun `a page without a line says that there are none only when nothing was left out`() {
+        fun told(leftOut: String) = Page(from = 1, maxLines = 5, characters = 1_000).status("entry", "entries", "fromEntry", leftOut)
+        assertEquals("0 entries.", told(""))
+        assertEquals(
+            "It is not known whether there are entries: 0 in what was looked at, but not everything was. Do not say that there are none: " +
+                "say what was left out. Only 3 entries were looked at.",
+            told(" Only 3 entries were looked at."),
+        )
+    }
+
+    @Test
     fun `what a search says that it did not search`() {
         fun told(times: Int) = LeftOut(maxReadBytes = 1_000).apply {
             repeat(times) {
