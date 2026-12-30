@@ -92,12 +92,12 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("kait-core/src/main/kotlin/dev/ryvn/kait/core/RunRecordFormat.kt"))
         .withPropertyName("coreRunRecordFormat")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    val released = files(releasedClasspath)
-    inputs.files(released).withPropertyName("releasedClasspath").withPathSensitivity(PathSensitivity.NONE)
-    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dkait.released.classpath=${released.singleFile}") })
-    val newestReleased = files(newestReleasedClasspath)
-    inputs.files(newestReleased).withPropertyName("newestReleasedClasspath").withPathSensitivity(PathSensitivity.NONE)
-    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dkait.released.newest.classpath=${newestReleased.singleFile}") })
+    // Paths from this module's directory, where the tests run, and no lambda in jvmArgumentProviders: a lambda of this script
+    // counts as changed once a signing key is set, and the tests ran again right before an upload.
+    inputs.files(releasedClasspath).withPropertyName("releasedClasspath").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("kait.released.classpath", "../gradle/released-version/build/released-classpath.txt")
+    inputs.files(newestReleasedClasspath).withPropertyName("newestReleasedClasspath").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("kait.released.newest.classpath", "../gradle/released-version/build/newest-released-classpath.txt")
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
