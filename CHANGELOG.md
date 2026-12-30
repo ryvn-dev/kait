@@ -450,6 +450,8 @@ In tests:
   commit names a later one now.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
+  Its second case is a refund that is paid twice after a stop: a rule over
+  the rows finds it, the report has the steps, and a key repairs it.
 - `docs/guide/quarkus-spring-boot.md` tests a service whose framework
   opens its connections: the settings for Quarkus and Spring Boot, what a
   new process is on each, and what to do when the search cannot go on.

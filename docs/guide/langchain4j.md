@@ -1,12 +1,20 @@
 # Search a service on LangChain4j
 
 Kait works with a service on LangChain4j. The test stops the service at each commit of its database, starts it again, and
-reports when a caller is then told something else than without a stop. The service keeps its framework and its code, and Kait
-is only in the test. It is experimental.
+reports when a caller is then told something else than without a stop. With a rule of yours over the rows it also reports a
+write that was made twice, such as a refund, with the steps that lead to it. The service keeps its framework and its code, and
+Kait is only in the test. It is experimental.
 
-The sample is a booking desk in Java on LangChain4j 1.25.1, with one tool that writes. It is ours, and written to have the
-mistake that this page finds. It has three steps: find it, repair it, keep it. All of it is in
-[`proofs/langchain4j-host`](../../proofs/langchain4j-host/README.md), and runs without a key and without a network.
+The sample is a booking desk in Java on LangChain4j 1.25.1. It is ours, and written to have the two mistakes that this page
+finds. Each has three steps: find it, repair it, keep it.
+
+| The tool | After a stop | Where |
+|---|---|---|
+| cancels a booking | the guest is told that there is no such booking | [Find it](#find-it) |
+| pays a booking back | the guest is paid twice | [A refund made twice](#a-refund-made-twice) |
+
+All of it is in [`proofs/langchain4j-host`](../../proofs/langchain4j-host/README.md), and runs without a key and without a
+network.
 
 ## Find it
 
@@ -194,6 +202,131 @@ When somebody deletes the row again, the test fails on that history before it se
 or a fault is no longer searched. [Keep a found history as a test](verify.md#keep-a-found-history-as-a-test) has the rest, also
 what happens where `CI` is set.
 
+## A refund made twice
+
+The same search shows you a refund that is paid twice, and how it comes to that. The desk is the one above. In place of the
+cancellation it has a tool that pays a booking back, as a row in the desk's own database:
+
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/RepeatingRefundTools.java#tool -->
+```java
+static final String TABLE = "CREATE TABLE refunds (booking TEXT NOT NULL, cents INTEGER NOT NULL)";
+
+@Tool("Refunds a booking.")
+public String refund(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
+    try (var connection = database.getConnection();
+         var refund = connection.prepareStatement("INSERT INTO refunds SELECT id, cents FROM bookings WHERE id = ?")) {
+        refund.setString(1, booking);
+        return refund.executeUpdate() == 1
+            ? "Booking " + booking + " is refunded."
+            : "There is no booking " + booking + ".";
+    }
+}
+```
+
+A guest who asks again is paid again, and is told the same as the first time. So no answer gives the second refund away, and
+the test needs a rule of yours over the rows:
+
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/DoubleRefundTest.java#test -->
+```java
+private DataSource database;
+
+@Test
+void aBookingIsRefundedOnceWhereverTheServiceStops() {
+    VerifyEffects.of(process -> {
+            database = process.kept(() -> newDatabase(RefundTools.TABLE));
+            return BookingDesk.open(new ScriptedModel(), new RefundTools(process.stopping(database)));
+        })
+        .call("refund", desk -> desk.chat("Please refund my booking b1."))
+        .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund())
+        .keep(Path.of("src/test/resources/kait/refund-booking")) // commit this folder
+        .run();
+}
+
+private void atMostOneRefund() throws SQLException {
+    assertTrue(refunds() <= 1, "there are " + refunds() + " refunds of b1");
+}
+
+private int refunds() throws SQLException {
+    try (var connection = database.getConnection(); var statement = connection.createStatement();
+         var rows = statement.executeQuery("SELECT COUNT(*) FROM refunds WHERE booking = 'b1'")) {
+        rows.next();
+        return rows.getInt(1);
+    }
+}
+```
+
+- `invariant(...)` is the rule. It runs at the end of each history. `atMostOneRefund` reads the rows over a connection of its
+  own, which no stop touches.
+- **Say "at most once".** When a commit never arrives, there is no refund, and the guest is told that it failed. A rule that
+  wants exactly one refund breaks there, with the repaired tool too.
+- `newDatabase(...)` makes a file as above, with the booking b1, its price in `cents`, and the table of the tool.
+
+The test fails, and the report has two findings. The first is the failed commit that [Repair it](#repair-it) explains. Below
+it stands the refund:
+
+```text
+Broken rule: a booking is refunded at most once. This is your rule. Replay it with .replay("stop-after@commit#1")
+Found: The process stopped right after commit#1 (INSERT INTO refunds). There are 2 refunds of b1 [...]
+Told at last: "refund" was told "Booking b1 is refunded.".
+What the repeat of "refund" changed: commit#2 (INSERT INTO refunds: 1 row). Committed before the repeat too: INSERT
+INTO refunds.
+[...]
+The history, stop-after@commit#1:
+  1. The caller calls "refund".
+  2. The database carries out commit#1 (INSERT INTO refunds).
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "refund" again.
+  6. The database carries out commit#2 (INSERT INTO refunds).
+  7. "refund" returns "Booking b1 is refunded.".
+```
+
+**Repair it.** Make the booking the key of its refund. The database then takes no second row, and the tool answers from the
+one that is there. The `catch` is the one of the cancellation, for the first finding:
+
+<!-- snippet: proofs/langchain4j-host/src/main/java/dev/ryvn/kait/proofs/langchain4j/RefundTools.java#tool -->
+```java
+static final String TABLE = "CREATE TABLE refunds (booking TEXT PRIMARY KEY, cents INTEGER NOT NULL)";
+
+@Tool("Refunds a booking.")
+public String refund(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
+    try (var connection = database.getConnection();
+         var refund = connection.prepareStatement(
+             "INSERT INTO refunds SELECT id, cents FROM bookings WHERE id = ? ON CONFLICT (booking) DO NOTHING")) {
+        refund.setString(1, booking);
+        return refund.executeUpdate() == 1 || isRefunded(booking)
+            ? "Booking " + booking + " is refunded."
+            : "There is no booking " + booking + ".";
+    } catch (SQLException failure) {
+        if (isRefunded(booking)) return "Booking " + booking + " is refunded.";
+        throw failure;
+    }
+}
+
+private boolean isRefunded(String booking) throws SQLException {
+    try (var connection = database.getConnection();
+         var look = connection.prepareStatement("SELECT 1 FROM refunds WHERE booking = ?")) {
+        look.setString(1, booking);
+        return look.executeQuery().next();
+    }
+}
+```
+
+A table that you have already gets a unique index on `booking`. Where a booking may be paid back in parts, the key is the id of
+the request, which has to be the same when the request comes again.
+
+**Keep it.** A run keeps the history that its report begins with. So the first run keeps the failed commit. Repair that and run
+again: now the report begins with the refund, and that is kept too.
+
+```text
+src/test/resources/kait/refund-booking/
+  histories/685bcc6e.txt   the commit that failed
+  histories/1faf4a1c.txt   the refund made twice, the history above
+  promises.txt             the rules and faults that were searched, with your rule
+```
+
+When the first tool comes back, the test fails on the refund made twice before it searches anything.
+
 ## A stop inside a tool
 
 By default LangChain4j gives the model the message of an exception that a tool threw, so that the model can react to it. The
@@ -205,11 +338,12 @@ the new process again. `StopInAToolTest` in the sample shows both: the text is r
 
 ## What it does not show
 
-- The script asks for one cancellation. What a real model asks for is not searched.
+- The script asks for one cancellation, or one refund. What a real model asks for is not searched.
+- Two requests at the same moment are not played.
 - The desk has no chat memory. When yours keeps one in the database, give it the same `DataSource`: its commits are then
   points to stop at too. One that is only in memory is lost at a stop, as it is in production.
 - Here the test hands the tools their `DataSource`. When Quarkus or Spring Boot opens the connections, see
   [a service on Quarkus or Spring Boot](quarkus-spring-boot.md).
-- A payment or a mail is no commit. Wrap that call: [a write that leaves the database](verify.md#a-write-that-leaves-the-database).
+- A call to a payment provider or a mail is no commit. Wrap that call: [a write that leaves the database](verify.md#a-write-that-leaves-the-database).
 - The first line of a pass names what was not played. [Stop a service at each commit](verify.md#stop-a-service-at-each-commit)
   explains it.
