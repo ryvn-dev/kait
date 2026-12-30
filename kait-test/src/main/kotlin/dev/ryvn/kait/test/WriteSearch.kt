@@ -68,6 +68,9 @@ internal class WriteSearch<A>(
     private val keptThatHold = mutableListOf<String>()
     private var cleanConfigurations: Configurations? = null
 
+    /** What the set-up of connections did, which no history shows. */
+    private val setUps = linkedSetOf<String>()
+
     /** Whether commits in the application's own database are among the events. */
     private var ownDatabase = false
 
@@ -229,6 +232,7 @@ internal class WriteSearch<A>(
             lastApp = it.app
             builtNothingNew = builtNothingNew || it.builtNothingNew
             behindUnknown = behindUnknown || it.behindUnknown
+            setUps += it.setUps
             anyStop = anyStop || it.fired.keys.any { fault -> fault.kind in stops }
             it.waitedInVain?.let { wait -> if (wait.time > (waitedInVain?.time ?: Duration.ZERO)) waitedInVain = wait }
         }
@@ -659,6 +663,7 @@ internal class WriteSearch<A>(
             add("a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode")
             add("a commit that the database refuses, and a database that is still away after a connection to it broke")
         }
+        if (setUps.isNotEmpty()) add("a fault while a new connection sets itself up as the ones before it did, which the histories leave out: ${setUps.joinToString()}")
         if (plan.effectsOnly) {
             add("a write that leaves the database and is in no actBlocking(...)")
             add("an outside call that never arrives, is never answered or takes effect late, an outside system that has forgotten a key, and a caller who has an answer and asks again")

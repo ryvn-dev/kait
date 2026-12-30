@@ -159,6 +159,10 @@ internal class HistoryResult(
     val commitWork: List<CommitWork> = emptyList(),
     /** What the call that was cut changed when it was made again, in a sentence; null when it was not made again. */
     val changedByRepeat: String? = null,
+    /** What the set-up of its connections did, which is no commit and in no step. */
+    val setUps: Set<String> = emptySet(),
+    /** The definitions of the history that are work of the service, see [OpenedConnections.ofService]. */
+    val ownDefinitions: Set<String> = emptySet(),
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

@@ -186,6 +186,8 @@ internal class WriteHistory<A>(
     private val stopsMade = mutableListOf<String>()
     private val commitsMade = LinkedHashMap<String, String>()
     private val commitWork = mutableListOf<CommitWork>()
+    private val connections = OpenedConnections(clean?.ownDefinitions.orEmpty())
+    private val setUps = linkedSetOf<String>()
 
     /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
     private val commitsBroken = mutableListOf<String>()
@@ -303,7 +305,8 @@ internal class WriteHistory<A>(
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
-            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork, changedByRepeat(),
+            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork, changedByRepeat(), setUps,
+            connections.ofService(),
         )
     }
 
@@ -1146,6 +1149,10 @@ internal class WriteHistory<A>(
         sayRefused(sql?.let { changesIn(it).joinToString().ifEmpty { "a statement that reads" } } ?: "a statement", error)
     }
 
+    override fun opened(database: Any): OpenedConnections.Opened = connections.open(database)
+
+    override fun setsUp(work: SqlWork): Unit = synchronized(lock) { setUps += "$work" }
+
     private fun sayRefused(what: String, error: SQLException) {
         error.message?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.let { refusals += it.take(QUOTED) }
         say("The database refuses $what: ${thrown(error)}")
@@ -1336,7 +1343,7 @@ internal class WriteHistory<A>(
     private fun inOneTransaction(which: Boolean): String? {
         val cut = cut?.takeIf { it.first } ?: return null
         if (clean?.work?.get(cut.call).orEmpty().any { it.change == OUTSIDE_CALL }) return null
-        val commits = clean?.commitWork.orEmpty().filter { it.call == cut.call && it.work.changes.isNotEmpty() && !it.work.onlyKait }
+        val commits = clean?.commitWork.orEmpty().filter { it.call == cut.call && it.work.changedRows && !it.work.onlyKait }
         val (stored, missing) = commits.partition { it.number in cut.stored }
         if (stored.isEmpty() || missing.isEmpty() || commits.distinctBy { it.database }.size > 1) return null
         val before = stored.flatMap { it.work.changes }.distinct()
@@ -1365,7 +1372,8 @@ internal class WriteHistory<A>(
     private fun whatWasLost(call: String, last: String, refused: Boolean, error: Throwable? = null): String {
         val usual = plan.calls.map { it.name }.takeWhile { it != last }.plus(last).flatMap { clean?.work?.get(it).orEmpty() }
         val undone = undone(usual)
-        val part = usual - undone.toSet()
+        val done = usual - undone.toSet()
+        val part = done.filterNot { isDefinition(it.change) }.ifEmpty { done }
         val missing = undone.map { if (part.any { done -> done.change == it.change }) "another ${it.change}" else it.change }.distinct().joinToString(" and ")
         val broke = commitsBroken.isNotEmpty()
         val itself = !refused && answerLostIn == callNumber

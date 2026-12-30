@@ -535,6 +535,7 @@ test/SearchMoves.rule agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchM
 test/SearchMoves.searchMovesIn agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt c294fe902a6f not measured
 test/SearchMoves.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt c766604f3b54 not measured
 test/SqlWork.besides agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 683768ab1763 not measured
+test/SqlWork.movesRows agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 8cdd37a4acd9 not measured
 test/SqlWork.otherChanges agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 54602ea5831e not measured
 test/SqlWork.rowChanges agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 0e02ed5d9acb not measured
 test/SqlWork.rowsOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 4c56c8e30d0a not measured
@@ -683,7 +684,7 @@ test/WriteSearch.historyLines agent kait-test/src/main/kotlin/dev/ryvn/kait/test
 test/WriteSearch.id agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4f221e01c72c not measured
 test/WriteSearch.notCompared agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b107bab457cb not measured
 test/WriteSearch.notRebuilt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b00b959c95f6 not measured
-test/WriteSearch.notSearched agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 80fbcef904ce not measured
+test/WriteSearch.notSearched agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3212646b0733 not measured
 test/WriteSearch.notSearchedText agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b323f4dbc485 not measured
 test/WriteSearch.notTheSame agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 1cd24e1b53e2 not measured
 test/WriteSearch.nothing agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt a1ae660852b8 not measured
