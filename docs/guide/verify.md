@@ -898,9 +898,22 @@ its own, so the lambda says one:
 
 <!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#void -->
 ```java
+import java.sql.SQLException;
+import javax.sql.DataSource;
+
+record SilentDesk(DataSource database) {
+    void cancel(String id) throws SQLException {
+        try (var connection = database.getConnection();
+                var update = connection.prepareStatement("UPDATE bookings SET status = 'cancelled' WHERE id = ?")) {
+            update.setString(1, id);
+            update.executeUpdate();
+        }
+    }
+}
+
 @Test
 void aCallOfAVoidMethodReturnsWhatTheCallerIsTold() {
-    VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))
+    VerifyEffects.of(process -> new SilentDesk(process.stopping(process.kept(() -> newDatabase()))))
         .call("cancel", desk -> {
             desk.cancel("b1");
             return "cancelled";
