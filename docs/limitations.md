@@ -90,7 +90,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   above the conversations active at once. `InMemoryConversationStore`
   evicts and numbers versions the same way, so a writer holding a
   version of an evicted conversation conflicts when it is created
-  again (`ConversationStoreContract`, `CheckpointerContractTest`).
+  again (`InMemoryConversationStoreContractTest`,
+  `CheckpointerContractTest`).
 - `JdbcConversationStore` keeps each conversation id's last version in
   its high-water table, also after `deleteConversation` or SQL deleted
   the conversation's row, with no expiry, so conversation ids stay in the database;
