@@ -21,15 +21,16 @@ import kotlin.test.assertTrue
 
 /** What a framework runs on each connection that it opens is told apart from what a call commits. */
 class ConnectionSetUpTest {
-    /** A framework's database: each connection it opens runs [first] before anybody gets it, and a refusal of that is passed over. */
-    private class SettingUp(private val source: DataSource, private vararg val first: String) : DataSource by source {
+    /** A framework's database: each connection it opens runs [first] before anybody gets it, and a refusal of that is [passedOver]. */
+    private class SettingUp(private val source: DataSource, private vararg val first: String, private val passedOver: () -> Unit = {}) : DataSource by source {
         override fun getConnection(): Connection = source.connection.also { connection ->
             connection.createStatement().use { statement ->
                 first.forEach {
                     try {
                         statement.execute(it)
                     } catch (_: SQLException) {
-                        // It is there already.
+                        // It is there already, or the search played a fault here.
+                        passedOver()
                     }
                 }
             }
@@ -49,6 +50,7 @@ class ConnectionSetUpTest {
         assertFailsWith<AssertionError> { search(app, replay, scenario) }.message.orEmpty()
 
     private val definition = "CREATE TABLE IF NOT EXISTS vectors (id TEXT)"
+    private val view = "CREATE VIEW IF NOT EXISTS open AS SELECT id FROM bookings"
 
     private fun HostProcess.database(vararg first: String): DataSource = SettingUp(stopping(kept { newDatabase() }), *first)
 
@@ -84,7 +86,7 @@ class ConnectionSetUpTest {
 
     @Test
     fun `a pass says it too and one without such a set-up does not`() = runTest {
-        val pass = search({ BookingDesk(filled(definition, "CREATE VIEW IF NOT EXISTS open AS SELECT id FROM bookings")) }) { call("cancel") { it.cancel("b1") } }
+        val pass = search({ BookingDesk(filled(definition, view)) }) { call("cancel") { it.cancel("b1") } }
         assertContains(pass, "\nWithout a fault the commits were: commit#1 (UPDATE bookings).\n")
         assertContains(pass.lines().first(), "Stopped before and after each commit (1), and after each answer (1)")
         assertContains(pass, leftOut("CREATE TABLE vectors, CREATE VIEW open"))
@@ -107,6 +109,49 @@ class ConnectionSetUpTest {
             """.trimIndent().prependIndent("  "),
         )
         assertContains(report, leftOut("CREATE TABLE vectors"))
+    }
+
+    @Test
+    fun `a connection that is cut at its set-up has begun with it whether or not the database carried it out`() = runTest {
+        for (fault in listOf("stop-before", "stop-after", "unsent", "lost")) {
+            val report = search({ BookingDesk(database(definition)) }, listOf("$fault@commit#1")) { call("cancel") { it.cancel("b1") } }
+            assertContains(report, "commit#1 (CREATE TABLE vectors)", message = fault)
+            assertContains(report, "The database carries out commit#2 (UPDATE bookings).\n", message = fault)
+            assertEquals(0, Regex("commit#[2-9] \\(CREATE TABLE vectors\\)").findAll(report).count(), report)
+            assertContains(report, leftOut("CREATE TABLE vectors"))
+        }
+    }
+
+    @Test
+    fun `a connection that is cut at its set-up says nothing of what the ones after it run next`() = runTest {
+        val report = search({ BookingDesk(database(definition, view)) }, listOf("stop-before@commit#1")) {
+            call("cancel") { it.cancel("b1") }
+            call("look") { it.status("b1") }
+        }
+        assertContains(report, "The database carries out commit#2 (CREATE VIEW open).\n")
+        assertContains(report, "The database carries out commit#3 (UPDATE bookings).\n")
+        assertFalse("commit#4" in report, report)
+        assertContains(report, leftOut("CREATE TABLE vectors, CREATE VIEW open"))
+    }
+
+    @Test
+    fun `no history has more than one fault at the same set-up`() = runTest {
+        var here = 0
+        var most = 0
+        search({
+            kept { listOf(1).also { here = 0 } }
+            BookingDesk(SettingUp(stopping(kept { newDatabase() }), definition) { most = maxOf(most, ++here) })
+        }) {
+            call("cancel") { it.cancel("b1") }
+            call("again") { it.cancel("b1") }
+        }
+        assertEquals(1, most)
+    }
+
+    @Test
+    fun `a set-up that a later connection made is not told as missing`() = runTest {
+        val report = found({ ClaimingDesk(database(definition)) }, listOf("stop-before@commit#1 + stop-after@commit#2")) { call("cancel") { it.cancel("b1") } }
+        assertContains(report, "Only a part of it was committed: commit#2 (UPDATE bookings). Still missing: another UPDATE bookings.")
     }
 
     @Test

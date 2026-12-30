@@ -189,6 +189,9 @@ internal class WriteHistory<A>(
     private val connections = OpenedConnections(clean?.ownDefinitions.orEmpty())
     private val setUps = linkedSetOf<String>()
 
+    /** The changes of [setUps], each of which is done although no commit of a call made it. */
+    private val setUpChanges = mutableSetOf<String>()
+
     /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
     private val commitsBroken = mutableListOf<String>()
 
@@ -1187,7 +1190,10 @@ internal class WriteHistory<A>(
 
     override fun opened(database: Any): OpenedConnections.Opened = connections.open(database)
 
-    override fun setsUp(work: SqlWork): Unit = synchronized(lock) { setUps += "$work" }
+    override fun setsUp(work: SqlWork): Unit = synchronized(lock) {
+        setUps += "$work"
+        setUpChanges += work.changes
+    }
 
     private fun sayRefused(what: String, error: SQLException) {
         error.message?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.let { refusals += it.take(QUOTED) }
@@ -1368,7 +1374,7 @@ internal class WriteHistory<A>(
     /** What of [usual], which the calls do without a stop, nothing has done in this history. */
     private fun undone(usual: List<Done>): List<Done> {
         val here = work.filterKeys { it != START_UP }.values.flatten().map { it.change }.toMutableList()
-        return usual.filterNot { here.remove(it.change) }
+        return usual.filterNot { here.remove(it.change) || it.change in setUpChanges }
     }
 
     /**
