@@ -1435,6 +1435,7 @@ internal class WriteHistory<A>(
             "After that \"$call\" was told ${brief(answer.said, LONG)}. $withoutIt it is told ${brief(usual.said, LONG)}",
             whatWasLost(call, call, refused = false),
             rank = 1,
+            hidden = hiddenCommit(call, answer.said),
         )
     }
 
@@ -1474,8 +1475,16 @@ internal class WriteHistory<A>(
                 whatWasLost(call.name, plan.calls.last().name, refused = true, error),
                 rank = 1,
                 cause = error,
+                hidden = hiddenCommit(call.name, thrown(error)),
             )
         }
+    }
+
+    /** What [call] was [told] when it was made again, if all that went wrong is that the answer of a commit of it did not get out. */
+    private fun hiddenCommit(call: String, told: String): HiddenCommit? {
+        val fault = fired.keys.singleOrNull()?.takeIf { it.event == PlannedFault.COMMIT && (it.kind == FaultKind.StopAfter || it.kind == FaultKind.Lost) }
+        if (fault == null || cut?.call != call || repeats.isEmpty()) return null
+        return HiddenCommit("${fault.event}#${fault.nth}", call, told, work.values.flatten().map { it.change }.toSet(), system.effects.toSet())
     }
 
     /** The calls that are still [open] at the end after an answer was lost: a caller who only gets errors takes the write for not done. */
@@ -1706,8 +1715,8 @@ internal class WriteHistory<A>(
         writes.lastOrNull { it.runId == conflict.runId && it.step == conflict.step }?.lease = until
     }
 
-    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null) {
-        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause)
+    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null, hidden: HiddenCommit? = null) {
+        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause, hidden)
     }
 
     /** [found] with the commit or answer at which the process stopped, or the connection broke, before it. */

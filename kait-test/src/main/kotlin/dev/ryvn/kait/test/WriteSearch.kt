@@ -403,13 +403,15 @@ internal class WriteSearch<A>(
             broken.accept?.let { appendLine(it) }
             val others = byRule.filter { (_, other) -> shortest.broken.none { it.rule == other.rule } }
             if (others.isNotEmpty()) appendLine("Also broken, each with its shortest history:")
+            val above = mutableListOf(shortest to broken)
             for ((history, other) in others) {
                 appendLine("Broken rule: ${other.rule}. ${whose(other)} Replay it with ${plan.code.replay(id(history))}")
                 appendLine("Found: ${other.found.trimEnd('.')}.")
                 told(history).forEach { appendLine(it) }
-                appendLine("What to do: ${other.advice}")
+                appendLine("What to do: ${adviceBelow(above, history, other)}")
                 historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
                 other.accept?.let { appendLine(it) }
+                above += history to other
             }
             established(found.first()).forEach { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
@@ -417,6 +419,17 @@ internal class WriteSearch<A>(
             append(notSearchedText(null))
         }
         return SearchReport(true, text, histories, cause = broken.cause, rule = broken.rule)
+    }
+
+    /** What to do about [other], which [history] broke, in a report with the findings [above] it: one cause has one repair. */
+    private fun adviceBelow(above: List<Pair<HistoryResult, Broken>>, history: HistoryResult, other: Broken): String {
+        val same = above.firstOrNull { (_, broken) -> broken.hidden != null && broken.hidden == other.hidden }
+        if (same != null) {
+            return "Nothing besides the repair for ${id(same.first)} above. Both times ${other.hidden?.commit} was carried out, its answer did not get out, and the " +
+                "repeat was told the same, so the cause is one. Run the test again after it."
+        }
+        if (above.none { (one, _) -> one === history }) return other.advice
+        return "${other.advice} The history is that of ${id(history)} above: repair that finding first and run the test again, as this one may be gone then."
     }
 
     private fun waitedFor(wait: WaitInVain): String =
