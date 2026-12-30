@@ -21,7 +21,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What a report says of a call that was cut and made again: what the repeat changed, and what to do about two commits in one call. */
+/** What a report says of a call that was cut and made again: what the repeat changed, and what to do about it, once for each cause. */
 class RepeatedCallTest {
     /** Adds a night to a booking and notes the request, both in one transaction or each in its own. */
     private class NightsDesk(private val bookings: DataSource, private val requests: DataSource = bookings, private val together: Boolean = false) {
@@ -131,6 +131,31 @@ class RepeatedCallTest {
 
         val once = found({ DeletingDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
         assertFalse("in one transaction, with one commit" in once.toDo(), once.toDo())
+    }
+
+    // ---- What a repeat can go by ----
+
+    /** Notes a visit of a guest. The call takes no id of the request, so nothing in it tells a repeat from a second visit. */
+    private class VisitDesk(private val database: DataSource) {
+        fun add(guest: String): String {
+            database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", guest) }
+            return "$guest: ${database.requests().count { it == guest }}"
+        }
+    }
+
+    @Test
+    fun `what a repeat can go by is said also for a call that takes no id`() = runTest {
+        val visits = found({ VisitDesk(database()) }, "stop-after@commit#1") { call("add a visit") { it.add("ann") } }
+        assertEquals(
+            "What to do: What the call did was committed before its answer got out, and the repeat does not know that it was done. The row it wrote is the " +
+                "record: look for it before writing again, by the values that each repeat sends, and answer from it. When the call takes no id of the request, " +
+                "these are the values of the row itself: a unique constraint on them refuses a second row, and also a second request that is meant, so decide " +
+                "whether there can be one. When that row does not show that the work was done, store that in the same transaction.",
+            visits.toDo(),
+        )
+        val updates = found({ FrankDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
+        assertContains(updates.toDo(), "look for it before writing again, by the values that each repeat sends, and answer from it. When that row does not show")
+        assertFalse("unique constraint" in updates.toDo(), "no row is added: ${updates.toDo()}")
     }
 
     // ---- What the repeat changed ----

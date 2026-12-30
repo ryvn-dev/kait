@@ -406,7 +406,7 @@ class VerifyEffectsTest {
                 return "noted"
             }
         }
-        val record = "the repeat does not know that it was done. The row it wrote is the record: look for it before writing again, by an id that each repeat sends"
+        val record = "the repeat does not know that it was done. The row it wrote is the record: look for it before writing again, by the values that each repeat sends"
         val deleted = "such as a status in place of a deleted row"
         val inserts = found({ NotingDesk(database()) }) { call("note") { it.note("r1") } }
         assertContains(inserts, "What to do: What the call did was committed before its answer got out, and $record")

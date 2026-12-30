@@ -1350,8 +1350,10 @@ internal class WriteHistory<A>(
         done.any { it.change.startsWith("DELETE FROM ") } ->
             "Store what was done where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
         done.any { rowWritten.containsMatchIn(it.change) } ->
-            "The row it wrote is the record: look for it before writing again, by an id that each repeat sends, and answer from it. When that row does not " +
-                "show that the work was done, store that in the same transaction."
+            "The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and answer from it. " +
+                (if (done.none { it.change.startsWith("INSERT INTO ") }) "" else "When the call takes no id of the request, these are the values of the row " +
+                    "itself: a unique constraint on them refuses a second row, and also a second request that is meant, so decide whether there can be one. ") +
+                "When that row does not show that the work was done, store that in the same transaction."
         else -> "Store what was done where the repeat finds it, in the same transaction as the change, and answer from there."
     }
 

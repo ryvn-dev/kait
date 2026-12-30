@@ -666,7 +666,7 @@ test/WriteHistory.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Wr
 test/WriteHistory.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt a7a5ba88dcdc not measured
 test/WriteHistory.usesWhatStopped agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt e2570c34d625 not measured
 test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 4aeeb81aa8ba not measured
-test/WriteHistory.whereToFindIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 93da473a4b1d not measured
+test/WriteHistory.whereToFindIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 75ad919c93ff not measured
 test/WriteHistory.withoutIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 879bf0ef91c0 not measured
 test/WriteKeys.WriteRequest agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 22f013d986c4 not measured
 test/WriteKeys.assertSameWriteKey agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 8f2959bab3ac not measured
