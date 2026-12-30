@@ -12,6 +12,7 @@ import java.io.File
 import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** The lines that README.md, docs/quickstart.md and site/home.md show of the test they begin with, before the repair and after it. */
@@ -23,19 +24,12 @@ class DeletedBookingTest {
                 call("cancel") { it.cancel("b1") }
             }
         }.message.orEmpty()
-        assertContains(report, "verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told.")
-        assertContains(
-            report,
-            """
-              1. The caller calls "cancel".
-              2. The database carries out commit#1 (DELETE FROM bookings).
-              3. The process stops right after commit#1 [stop-after@commit#1].
-              4. A new process starts.
-              5. The caller calls "cancel" again.
-              6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
-              7. "cancel" returns "There is no booking b1.".
-            """.replaceIndent("  "),
-        )
+        for (page in listOf("README.md", "docs/quickstart.md", "site/home.md")) {
+            val shown = shownIn(page, "  1. The caller calls \"cancel\".")
+            val (steps, head) = shown.partition { it.startsWith("  ") }
+            assertContains(report, steps.joinToString("\n", "\n", "\n"), message = page)
+            head.forEach { assertContains(report, it.removeSuffix(" [...]"), message = page) }
+        }
     }
 
     @Test
@@ -48,9 +42,15 @@ class DeletedBookingTest {
         } finally {
             System.setOut(before)
         }
-        assertContains(printed.toString(), "Without a fault the commits were: commit#1 (UPDATE bookings).")
-        assertContains(printed.toString(), "verifyEffects: no counterexample found in 26 histories of these kinds:")
+        val report = printed.toString().lines()
+        val shown = shownIn("docs/quickstart.md", "Without a fault the commits were: commit#1 (UPDATE bookings).")
+        assertContains(shown.last(), "no counterexample found in")
+        assertEquals(shown, report.filter { it in shown }, "docs/quickstart.md")
     }
+
+    /** The lines of the one block of [page] that has the line [holding], without what stands for lines left out. */
+    private fun shownIn(page: String, holding: String): List<String> =
+        File("../../$page").readText().split("```").map { it.lines().drop(1) }.single { holding in it }.filter { it.isNotBlank() && it != "[...]" }
 
     private fun newDatabase() = SQLiteDataSource().apply {
         url = "jdbc:sqlite:${File.createTempFile("desk", ".db")}"

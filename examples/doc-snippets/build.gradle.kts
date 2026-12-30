@@ -47,9 +47,9 @@ tasks.test {
     // The documented agents read their key from the environment and openAi refuses a missing one (KAIT-E225);
     // the tests only build them, so a placeholder stands in for it and no request is sent.
     environment("OPENAI_API_KEY", "placeholder-not-a-key")
-    // DocsPagesTest reads these pages from the repository root.
+    // DocsPagesTest and the tests of printed reports read these pages from the repository root.
     inputs.files(
-        rootProject.files("README.md", "AGENTS.md", "DESIGN.md", "llms.txt", "llms-full.txt", "examples/README.md"),
+        rootProject.files("README.md", "AGENTS.md", "DESIGN.md", "llms.txt", "llms-full.txt", "examples/README.md", "site/home.md"),
         rootProject.fileTree("docs") { include("**/*.md") },
         rootProject.fileTree(rootDir) { include("kait*/README.md") },
     ).withPropertyName("docPages").withPathSensitivity(PathSensitivity.RELATIVE)
