@@ -56,7 +56,7 @@ class HelloAgentTest {
 | [Script an error](#a-scripted-error-and-what-the-agent-sent) | `FakeStep.error` throws the exception you give it. |
 | [See what the agent sent](#a-scripted-error-and-what-the-agent-sent) | `requests` holds every request in order, the failed ones included. |
 | [Test a stored run](#start-and-resume-a-stored-run) | A resumed run asks the model only for the replies that are left. |
-| [Choose `runTest` or `runBlocking`](#runtest-or-runblocking) | The two searches need `runTest`; the SQL tools need `runBlocking`. |
+| [Choose `runTest` or `runBlocking`](#runtest-or-runblocking) | Searches belong in `runTest`; the SQL tools need `runBlocking`. |
 | [Test tools that write](#tools-that-write) | `verifyWrites` (experimental) stops the application at every change it stores. |
 | [Keep what a search found](#tools-that-write) | `keep(dir)` (experimental) plays it first in every run, and fails when an approval is taken out. |
 | [Test a store of your own](#a-store-of-your-own) | Run `ExecutionStoreContract` (experimental) against it. |
@@ -297,8 +297,8 @@ Use `byRound` for a run that stops while it waits for the model: the resumed run
 same reply. `ofSteps` in the same object would give it the next one. A middleware that takes assistant messages out of the
 request changes the count of `byRound`.
 
-A model that is asked past its last step throws `IllegalStateException`. `remainingSteps` counts for the first row only;
-for the others it is always 0.
+A model that is asked past its last step throws an `AssertionError`, so the test fails also where your code catches
+`Exception`. `remainingSteps` counts for the first row only; for the others it is always 0.
 
 ## `runTest` or `runBlocking`
 
@@ -308,6 +308,7 @@ still running.
 | The test | Use |
 |---|---|
 | [`verifyWrites`](verify.md) and [`searchMoves`](search-moves.md) | `runTest`, so that retries and leases take no time |
+| [`verifyEffects`](verify.md#stop-a-service-at-each-commit) | `runTest`, or `runBlocking` when the service works on threads of its own |
 | An agent with the [SQL tools](sql-tools.md#testing) | `runBlocking`: their queries run on real threads, and under `runTest` the agent's `timeout` passes too early (KAIT-E103) |
 | An agent with a scripted model and tools that do not wait | either |
 

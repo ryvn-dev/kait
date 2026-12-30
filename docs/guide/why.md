@@ -229,6 +229,9 @@ streaming, and structured output, with minimal dependencies. It fits chatbots, i
 extraction from LLM replies. Hosting Kait inside another framework is experimental and rests on one unpublished proof of
 concept, so do not pick Kait for that today.
 
+You can also use the test kit alone, for a service that has no agent: `verifyEffects` needs no line of Kait outside the test.
+It is experimental and comes with [the next release](#the-next-release).
+
 Do not use Kait yet if you need one of these:
 
 - a large catalog of prebuilt integrations (vector stores, document loaders, chains)
@@ -311,6 +314,33 @@ New in `0.3.0-alpha.1`, all experimental but the last two:
 
 The [changelog](../../CHANGELOG.md) begins with what to change when you upgrade.
 
+### The next release
+
+Not yet on Maven Central: `0.3.0-alpha.1` does not include these, the next release publishes them. All are experimental:
+
+- [a test for the service you already have](verify.md#stop-a-service-at-each-commit), with or without an agent:
+  `verifyEffects` in `kait-test` stops the service at each commit of its database, starts it again, and fails when a caller is
+  then told something else than without a stop. It also works in [Java](verify.md#from-java) and where
+  [a framework opens the connections](quarkus-spring-boot.md)
+- [files that a message carries](files.md#sending-files-with-a-message): `openAi(...)` sends pictures, PDFs and recordings to
+  the model
+- [tools over the text files of one folder](file-tools.md), in the new module `kait-tools-files`. They list, read and search;
+  they write only behind a check of yours
+- [a write of your own code kept on record](record-a-write.md), without an agent. A change in your own database can be stored
+  in one transaction with its record
+- [a list of the writes whose outcome is unknown](../production.md#when-a-write-can-run-twice). A turn of `start`, `resume` or
+  `streamTurn` does not send a write again while an earlier request for it is open, unless a person approved the call
+- [`recoverTurns`](../recipes/finish-stopped-runs.md), which goes on with the turns of a process that stopped
+- [metrics](tracing.md#metrics) for OpenTelemetry in `kait-otel`, beside the spans
+- [a codec for what the JDBC stores keep](encrypt-stored-text.md), so that you can encrypt it with a cipher of yours
+- [an `Idempotency-Key` on the turn routes](ktor.md#when-a-client-asks-twice): a client that sends its request again starts no
+  second turn
+- [found histories as files](verify.md#keep-a-found-history-as-a-test), which every later run of a search plays first
+- [one line in place of old tool results](old-tool-results.md) in the requests to the model
+
+Every new turn on a store with run leases then runs under a lease, which changes what a second `start` or `resume` of a turn
+at work gets. The [changelog](../../CHANGELOG.md) says what else to change.
+
 ### Models of the design
 
 Three TLA+ models of the design are checked in to the [verification folder](../../verification/README.md): one tool call
@@ -349,6 +379,10 @@ Kait is in alpha, and has been on Maven Central since `0.1.0-alpha.1`.
 ### Added in `0.3.0-alpha.1`
 
 The list is under [Status](#status).
+
+### Added in the next release
+
+Not yet on Maven Central. The list is under [The next release](#the-next-release).
 
 ### The TLA+ models
 

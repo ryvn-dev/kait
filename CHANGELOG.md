@@ -200,6 +200,17 @@ In production, with any store:
   then does a new run read the recorded answer or make the write again.
 - Two tenants whose writes have the same key hold each other up while
   one of the writes is open. Put the tenant in the key.
+- The error body of the `kait-ktor` routes can have two more fields,
+  `why` and `since`, for the types `unknown_outcome` and `step_running`.
+  A client that refuses JSON fields it does not know, as
+  kotlinx.serialization does unless told otherwise, has to allow them.
+- An approval that expires while its `approvers` rule is asked is no
+  longer used, so the call does not run. When your rule takes long, let
+  approvals live longer than that.
+- An agent with a write tool logs a WARN when it is built on a store
+  without run leases, such as a wrapper written as
+  `ExecutionStore by inner`. Forward `RunLeases` in the wrapper too
+  ([Wrapping a store](docs/stores.md#wrapping-a-store)).
 
 In tests:
 
@@ -231,6 +242,18 @@ In tests:
   pass of that test said little. Put every row back to its start inside
   `kept { }`: delete it and insert it again. Or give each history a
   database of its own.
+- A `replay` or a kept history from an earlier build of this version can
+  stop at another commit now, or fail because its commit is no longer
+  there. Two kinds of commits have no number any more: what `kept { }`
+  commits, and what a framework defines on each new connection, such as
+  with `CREATE EXTENSION IF NOT EXISTS vector`, once a connection has
+  begun with it. Take the old history out, run the search again, and
+  keep what it finds.
+- A test with `stopping(...)` that passed on an earlier build of this
+  version can fail at `lost@commit#1` or `unsent@commit#1`: the search
+  now also breaks the connection at each commit while the process goes
+  on. Read your own row again on a new connection before you answer
+  ([a commit that fails](docs/guide/verify.md#a-commit-that-fails)).
 - A test that compares one of the changed texts has to change. Compared
   with an earlier build of this version, a counterexample at
   `stopping(...)` has a line more after `Told at last`, and
