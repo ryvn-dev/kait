@@ -405,13 +405,17 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
     fun `a renewal that failed before one succeeded is no lost lease when the block ends on its own time limit`() = runBlocking {
         val failed = CompletableDeferred<Unit>()
         val store = storeWithOneFailedRenewal(failed)
+        var recovered = false
         val ended = runCatching {
             store.withRunLease("renewed") {
                 failed.await()
                 awaitRenewals("renewed")
+                recovered = true
                 withTimeout(1.milliseconds) { awaitCancellation() }
             }
         }.exceptionOrNull()
+        // The wait for the renewals has a time limit too, and ends with the same type.
+        assertTrue(recovered, "no renewal succeeded after the failed one: $ended")
         assertIs<TimeoutCancellationException>(ended)
         Unit
     }
