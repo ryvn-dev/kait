@@ -4,15 +4,13 @@ This page begins with a test for a service you already have. Then it goes from a
 Neither needs an account or an API key. After that come a real model, a first tool that reads, a streamed answer, and a test
 of a tool call. To build an agent, start at [your first agent](#your-first-agent).
 
-> **Note:** These pages describe `0.3.0-alpha.1`, which is on Maven Central. The API may change before 1.0. The
+> **Note:** These pages describe `0.4.0-alpha.1`, which is on Maven Central. The API may change before 1.0. The
 > [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Test the service you already have
 
 The test stops your service at each commit of its database, starts it again, and fails when a caller is then told something
 else than without a stop. The service keeps its framework and its code, and Kait is only in the test. It is experimental.
-
-> Not yet on Maven Central: `0.3.0-alpha.1` does not include `verifyEffects`, the next release publishes it.
 
 ### 1. Take a service
 
@@ -76,7 +74,7 @@ This is the whole `build.gradle.kts`. In a project of your own, `kait-test` and 
 plugins { kotlin("jvm") version "2.5.0" }
 repositories { mavenCentral() }
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
     testImplementation(kotlin("test"))
@@ -243,8 +241,8 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(kotlin("test"))
 }

@@ -46,7 +46,7 @@ servers. It speaks the OpenAI Responses API when you opt in with `api = OpenAiAp
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
 }
 ```
 

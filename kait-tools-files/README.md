@@ -9,7 +9,7 @@ user may see is your application's rule.
 
 ## Add it
 
-At the version of your other Kait modules. It is on Maven Central from the release after 0.3.0-alpha.1 and is not part of
+At the version of your other Kait modules. It is on Maven Central from 0.4.0-alpha.1 and is not part of
 `kait`. It brings no library of its own.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->

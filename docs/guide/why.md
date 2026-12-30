@@ -49,7 +49,7 @@ The whole program is in [Tools](tools.md#a-write-tool).
 | [Why Kait?](#why-kait) | AI features inside a Kotlin backend, without a whole new programming model. |
 | [How deep can I go?](#three-levels-one-capability-set) | Ready-to-use strategies, building blocks, or Kotlin execution primitives, in one runtime. |
 | [Should I use it?](#when-to-use-kait--and-when-not-to) | Kait is pre-release and not production-ready yet. |
-| [What is shipped?](#status) | `0.3.0-alpha.1` is on Maven Central. Its new features are experimental. |
+| [What is shipped?](#status) | `0.4.0-alpha.1` is on Maven Central. Its new features are experimental. |
 | [What is planned?](#roadmap) | Do not generate code using what is listed there as not shipped. |
 
 ## What Kait is
@@ -230,7 +230,7 @@ extraction from LLM replies. Hosting Kait inside another framework is experiment
 concept, so do not pick Kait for that today.
 
 You can also use the test kit alone, for a service that has no agent: `verifyEffects` needs no line of Kait outside the test.
-It is experimental and comes with [the next release](#the-next-release).
+It is experimental, and on Maven Central from `0.4.0-alpha.1`.
 
 Do not use Kait yet if you need one of these:
 
@@ -272,7 +272,7 @@ dominates end-to-end time regardless of framework.
 
 ## Status
 
-> **Note:** Kait is in alpha. `0.3.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
+> **Note:** Kait is in alpha. `0.4.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
 > change before 1.0.
 
 Feedback is welcome. Kait is an independent project.
@@ -314,9 +314,9 @@ New in `0.3.0-alpha.1`, all experimental but the last two:
 
 The [changelog](../../CHANGELOG.md) begins with what to change when you upgrade.
 
-### The next release
+### `0.4.0-alpha.1`
 
-Not yet on Maven Central: `0.3.0-alpha.1` does not include these, the next release publishes them. All are experimental:
+New in `0.4.0-alpha.1`, all experimental:
 
 - [a test for the service you already have](verify.md#stop-a-service-at-each-commit), with or without an agent:
   `verifyEffects` in `kait-test` stops the service at each commit of its database, starts it again, and fails when a caller is
@@ -338,7 +338,7 @@ Not yet on Maven Central: `0.3.0-alpha.1` does not include these, the next relea
 - [found histories as files](verify.md#keep-a-found-history-as-a-test), which every later run of a search plays first
 - [one line in place of old tool results](old-tool-results.md) in the requests to the model
 
-Every new turn on a store with run leases then runs under a lease, which changes what a second `start` or `resume` of a turn
+Every new turn on a store with run leases now runs under a lease, which changes what a second `start` or `resume` of a turn
 at work gets. The [changelog](../../CHANGELOG.md) says what else to change.
 
 ### Models of the design
@@ -380,9 +380,9 @@ Kait is in alpha, and has been on Maven Central since `0.1.0-alpha.1`.
 
 The list is under [Status](#status).
 
-### Added in the next release
+### Added in `0.4.0-alpha.1`
 
-Not yet on Maven Central. The list is under [The next release](#the-next-release).
+The list is under [Status](#status).
 
 ### The TLA+ models
 

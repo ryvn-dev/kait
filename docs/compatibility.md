@@ -63,7 +63,7 @@ it needs the network once):
 ```bash
 ./gradlew publishAllPublicationsToPreflightRepository
 ./gradlew -p preflight/kotlin-floor run \
-  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.3.0-alpha.1 \
+  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.4.0-alpha.1 \
   -PconsumerKotlin=<version>
 ```
 
@@ -137,7 +137,7 @@ and tests in `src/test/kotlin`; run it with `mvn test`. The first part of that p
     <version>1.0</version>
 
     <properties>
-        <kait.version>0.3.0-alpha.1</kait.version>
+        <kait.version>0.4.0-alpha.1</kait.version>
         <kotlin.version>2.5.0</kotlin.version>
         <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
         <maven.compiler.release>17</maven.compiler.release>
@@ -281,8 +281,8 @@ alone is enough to write a provider, middleware, store or runtime.
 
 Everything in an experimental module may change or be removed in a
 minor release. `kait-store-jdbc` is published from 0.2.0-alpha.2; the
-others and `kait-bom` from 0.3.0-alpha.1, `kait-tools-files` from the
-release after it. The POMs of `kait-store-jdbc`,
+others and `kait-bom` from 0.3.0-alpha.1, `kait-tools-files` from
+0.4.0-alpha.1. The POMs of `kait-store-jdbc`,
 `kait-tools-sheets` and `kait-tools-sql` name no JDBC driver, and that of
 `kait-otel` no OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable

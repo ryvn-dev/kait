@@ -4,7 +4,22 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
+## [0.4.0-alpha.1] - 2026-12-30
+
+`kait-tools-files`, experimental tools over the text files of one folder,
+is on Maven Central for the first time with this version. Over
+0.3.0-alpha.1 it also adds `verifyEffects` in `kait-test` for a service
+with or without an agent, files that a message carries, writes of your
+own code kept on record, `recoverTurns` for turns whose process stopped,
+metrics in `kait-otel` and a codec for stored content. `verifyEffects`
+works with a service on LangChain4j, Quarkus or Spring Boot. Its report
+shows the ways in which a rule of your test breaks, such as a refund
+that is missing and a refund that is made twice. The quickstart begins
+with a test of a service, for Gradle and for Maven.
+
+Every new turn on a store with run leases now runs under a lease, which
+changes what a second `start` or `resume` gets: read "Behaviour that
+changed" below. Tables of 0.3.0-alpha.1 need no migration.
 
 ### Upgrading
 
@@ -229,42 +244,9 @@ In tests:
 - A test that leaves a write open and then asks for it again under the
   same key in the same store has to settle the first write, or use a
   store of its own for each case.
-- A test with `stopping(...)` from an earlier build of this version can
-  now fail with "cannot search". `stopping(...)` is new in this version,
-  so a test from 0.3.0-alpha.1 is not affected. The report has the two
-  commits side by side:
-
-  ```text
-  verifyEffects cannot search: commit#1 did not do the same in two runs
-  without a fault, so a run with a stop has nothing to be compared with.
-  The first commit that differs:
-    first run:   commit#1 (DELETE FROM bookings: 1 row)
-    second run:  commit#1 (DELETE FROM bookings: 0 rows)
-  ```
-
-  Most often the second run met the rows as the first one left them, so a
-  pass of that test said little. Put every row back to its start inside
-  `kept { }`: delete it and insert it again. Or give each history a
-  database of its own.
-- A `replay` or a kept history from an earlier build of this version can
-  stop at another commit now, or fail because its commit is no longer
-  there. Two kinds of commits have no number any more: what `kept { }`
-  commits, and what a framework defines on each new connection, such as
-  with `CREATE EXTENSION IF NOT EXISTS vector`, once a connection has
-  begun with it. Take the old history out, run the search again, and
-  keep what it finds.
-- A test with `stopping(...)` that passed on an earlier build of this
-  version can fail at `lost@commit#1` or `unsent@commit#1`: the search
-  now also breaks the connection at each commit while the process goes
-  on. Read your own row again on a new connection before you answer
-  ([a commit that fails](docs/guide/verify.md#a-commit-that-fails)).
-- A test that compares one of the changed texts has to change. Compared
-  with an earlier build of this version, a counterexample at
-  `stopping(...)` has a line more after `Told at last`, and
-  `the kept history "..." is gone` is now
-  `the file of the kept history "..." is not there`. A rule of your test
-  that breaks with different messages has a finding for each, and what to
-  do under it can begin with other advice.
+- A test that compares one of the changed texts has to change. A rule of
+  your test that breaks with different messages has a finding for each,
+  and what to do under it can begin with other advice.
 - Only for an `AgentCalls` of your own: it has new members that take a
   `UserInput`. An implementation compiles as before and refuses them
   with KAIT-E219 until it overrides them.
@@ -420,9 +402,7 @@ In tests:
   sends, and a unique constraint on them.
 - What a framework defines on each new connection of `stopping(...)`,
   such as with `CREATE EXTENSION IF NOT EXISTS vector`, is no commit of a
-  call once a connection has begun with it; "Not searched" names it. A
-  `replay` or a kept history of an earlier build that counted such a
-  commit names a later one now.
+  call once a connection has begun with it; "Not searched" names it.
 - When a lost answer to a commit ends as the stop after it did, the
   report asks for one repair and not for two.
 - A pass says that a kept history breaks no rule of this search any more,
@@ -436,13 +416,11 @@ In tests:
   of `stopping(...)` while the process goes on: `lost@commit#1` after the
   database has carried the commit out, `unsent@commit#1` before it
   arrives. Both throw the same `SQLException`, with the state 08006, and
-  only a new connection works, as with the driver of PostgreSQL. A test
-  that passed on an earlier build can fail now, and that is right: its
-  service takes a failed commit for one that was not made, and tells a
-  caller so, or takes something back, although the change is stored. Read
-  your own row again on a new connection before you answer. A kept
-  `promises.txt` stays valid and says that the two faults are not in it
-  yet. See [a commit that fails](docs/guide/verify.md#a-commit-that-fails).
+  only a new connection works, as with the driver of PostgreSQL. This
+  finds a service that takes a failed commit for one that was not made,
+  and tells a caller so, or takes something back, although the change is
+  stored. Read your own row again on a new connection before you answer.
+  See [a commit that fails](docs/guide/verify.md#a-commit-that-fails).
 - A pass of `verifyEffects` begins with
   `verifyEffects: this pass may say little` when no call changed a row.
   When the answers of two runs without a fault differ, the pass shows
@@ -451,9 +429,7 @@ In tests:
 - `StoppingDriver` in `kait-test` (experimental) is a JDBC driver class
   that a framework names in its configuration, so that a test needs no
   class of its own to stop at the commits of the framework's connections.
-  What `kept { }` commits is no commit to stop at, and has no number: a
-  `replay` or a kept history of an earlier build that counted such a
-  commit names a later one now.
+  What `kept { }` commits is no commit to stop at, and has no number.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
   Its second case is a refund that is paid twice after a stop: a rule over
@@ -463,7 +439,8 @@ In tests:
   new process is on each, and what to do when the search cannot go on.
 - The README, the quickstart, the home page of the site and `llms.txt`
   begin with a test for a service you already have. The first agent comes
-  second. `docs/guide/coding-agents.md` has one prompt to paste.
+  second. The quickstart says what that test needs with Maven too.
+  `docs/guide/coding-agents.md` has one prompt to paste.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
   (experimental) wrap one call that your test makes, such as a payment,
   and return what it returns. `verifyEffects` and `verifyWrites` stop the
@@ -626,12 +603,11 @@ In tests:
 - `verifyEffects` and `verifyWrites` with `stopping(...)` (experimental)
   cannot search when a commit did something else in the second of two runs
   without a fault: another verb or table, or another number of rows.
-  On an earlier build such a test could pass although the service was
-  broken, because one database served every history and the rows of one
-  history met the next. The report shows the two commits side by side. Put
-  every row back to its start inside `kept { }`, or give each history a
-  database of its own. A seed with `ON CONFLICT DO NOTHING` does not put a
-  changed row back.
+  Most often one database serves every history then, and the second run
+  met the rows as the first one left them. The report shows the two
+  commits side by side. Put every row back to its start inside `kept { }`,
+  or give each history a database of its own. A seed with
+  `ON CONFLICT DO NOTHING` does not put a changed row back.
 - `FakeModel` throws an `AssertionError` for a request its script has no
   reply for; it threw an `IllegalStateException`. A test that expects an
   `IllegalStateException` of the application no longer passes because its

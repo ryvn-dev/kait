@@ -32,9 +32,6 @@ For a service that exists, on any framework, paste this in its project. It uses 
 > after "Found" and "What to do". Do not change the service before I have seen that. Then repair the service, not the test,
 > and keep the history with `keep(...)`.
 
-Not yet on Maven Central: `0.3.0-alpha.1` does not include `verifyEffects`, the next release publishes it, and these two
-addresses describe it from then on.
-
 To build an agent, paste this:
 
 > Add Kait (`io.github.ryvn-dev:kait`) to this Gradle project and write a first agent. Read

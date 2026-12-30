@@ -100,8 +100,8 @@ Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([code tool
 ### `kait-tools-files`
 
 Your application picks the folder on every call, and the model can read every file in it. It writes only with `allowWrite`.
-It is no sandbox against other programs that work in the same folder. Experimental. On Maven Central from the release after
-0.3.0-alpha.1, not in the default `kait` artifact ([file tools](guide/file-tools.md)).
+It is no sandbox against other programs that work in the same folder. Experimental. On Maven Central from 0.4.0-alpha.1,
+not in the default `kait` artifact ([file tools](guide/file-tools.md)).
 
 ### `kait-tools-sheets`
 

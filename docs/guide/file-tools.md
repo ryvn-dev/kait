@@ -19,7 +19,7 @@ dependencies {
 }
 ```
 
-> **Note:** It is on Maven Central from the release after 0.3.0-alpha.1.
+> **Note:** It is on Maven Central from 0.4.0-alpha.1.
 
 ### 2. Give the agent the tools
 
