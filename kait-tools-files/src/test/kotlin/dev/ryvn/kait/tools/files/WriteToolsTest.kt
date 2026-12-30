@@ -149,14 +149,27 @@ class WriteToolsTest {
         assertEquals("Edited \"list.txt\" at line 1.", kit.edit("list.txt", "apples\n", "apples\nplums\n"))
         val once = folder.snapshot()
         assertEquals(
-            "\"list.txt\" has newText already and no other oldText, so nothing was written now. To make the same change at another place, " +
-                "take in more of the lines around that place.",
+            "\"list.txt\" has newText already and no oldText outside it, so nothing was written now. $DONE_OR_MISTAKEN",
             kit.edit("list.txt", "apples\n", "apples\nplums\n"),
         )
         assertEquals("Edited \"list.txt\" at line 3.", kit.edit("list.txt", "pears\n", ""))
-        assertEquals("\"list.txt\" does not have oldText, so there was nothing to take out and nothing was written now.", kit.edit("list.txt", "pears\n", ""))
+        assertEquals("\"list.txt\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN", kit.edit("list.txt", "pears\n", ""))
         assertEquals("apples\nplums\n", folder.resolve("list.txt").readText())
         assertTrue(once != folder.snapshot())
+    }
+
+    @Test
+    fun `an edit with a mistaken old text is not told as made`() = runBlocking {
+        folder.text("count.md", "Stock: 7\r\nShelf: 2\r\n")
+        val before = folder.snapshot()
+        assertEquals(
+            "\"count.md\" has newText already and no oldText outside it, so nothing was written now. $DONE_OR_MISTAKEN",
+            writer().edit("count.md", "Stock: 9", "2"),
+        )
+        val ends = " Its lines end in \\r\\n, so write them so in oldText and newText."
+        assertEquals("\"count.md\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN$ends", writer().edit("count.md", "7\nShelf: 2", ""))
+        assertEquals("\"count.md\" does not have oldText, so nothing was written now. $DONE_OR_MISTAKEN", writer().edit("count.md", "9\r\nShelf: 2", ""))
+        assertEquals(before, folder.snapshot())
     }
 
     @Test
@@ -590,6 +603,11 @@ class WriteToolsTest {
     private fun agentWith(register: ToolsBuilder<Unit>.() -> Unit, vararg steps: FakeStep) = createAgent {
         model = FakeModel.byRound(*steps)
         tools(register)
+    }
+
+    private companion object {
+        const val DONE_OR_MISTAKEN = "Either the change is there already and nothing is left to do, or oldText is not what the file has at the " +
+            "place you mean: then read the file with file_read and copy that place exactly, with some of the lines around it."
     }
 
     /** What the model reads after it called [tool] with [arguments]. */

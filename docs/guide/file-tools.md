@@ -112,7 +112,9 @@ These rules hold for every write:
   model reads why and nothing changes.
 - **No surprise.** `file_write` replaces a file that is there only with `overwrite = true`.
 - **Once.** A write that the file shows already is not made again, so a line that was put in is not put in twice. For
-  the same reason a model that wants the same line a second time has to name the lines around it.
+  the same reason a model that wants the same line a second time has to name the lines around it. The file cannot tell an
+  edit that was made before from one with a mistaken `oldText` whose `newText` is there anyway, so the model reads that it
+  may be either, and what to do then.
 - **No lost change.** Two calls of these tools on one file, in one process, wait for each other.
 
 > **Warning:** A check that lists forbidden names misses the next one. Name the paths that may be written instead, and keep

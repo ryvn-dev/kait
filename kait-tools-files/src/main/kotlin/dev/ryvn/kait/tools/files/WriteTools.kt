@@ -139,19 +139,19 @@ private fun planOf(input: EditFileInput, name: String, path: Path, limits: Limit
     val new = input.newText.toByteArray()
     val oldPrint = Print.of(old)
     val newPrint = Print.of(new)
+    val feedsAlone = "\r\n" in text && '\n' in input.oldText.replace("\r\n", "")
+    val ends = if (feedsAlone) " Its lines end in \\r\\n, so write them so in oldText and newText." else ""
     return when (val edit = editIn(bytes, oldPrint, newPrint)) {
-        is Edit.Done -> Plan.Leave(
-            if (new.isEmpty()) {
-                "$name does not have oldText, so there was nothing to take out and nothing was written now."
-            } else {
-                "$name has newText already and no other oldText, so nothing was written now. To make the same change at another place, " +
-                    "take in more of the lines around that place."
-            },
-        )
-        is Edit.NotThere -> {
-            val ends = if ("\r\n" in text && '\n' in input.oldText) " Its lines end in \\r\\n, so write them so in oldText and newText." else ""
-            throw RefusedCall("oldText is not in $name.$ends Read the file with $read and copy the text exactly, without the line numbers.")
+        is Edit.Done -> {
+            val shown = if (new.isEmpty()) "$name does not have oldText" else "$name has newText already and no oldText outside it"
+            Plan.Leave(
+                "$shown, so nothing was written now. Either the change is there already and nothing is left to do, or oldText is not what " +
+                    "the file has at the place you mean: then read the file with $read and copy that place exactly, with some of the lines " +
+                    "around it.$ends",
+            )
         }
+        is Edit.NotThere ->
+            throw RefusedCall("oldText is not in $name.$ends Read the file with $read and copy the text exactly, without the line numbers.")
         is Edit.Several -> throw RefusedCall("oldText is in $name at ${edit.places}. Take in more of the lines around the one you mean.")
         is Edit.At -> {
             val after = bytes.copyOfRange(0, edit.start) + new + bytes.copyOfRange(edit.start + old.size, bytes.size)
