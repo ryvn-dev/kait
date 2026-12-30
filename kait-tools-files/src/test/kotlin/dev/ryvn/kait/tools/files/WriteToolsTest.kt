@@ -118,12 +118,20 @@ class WriteToolsTest {
     fun `an edit that names no place or more than one is refused`() = runBlocking {
         folder.text("a.txt", "one\r\ntwo\r\none\r\naaa")
         folder.resolve("b.bin").writeBytes(byteArrayOf(1, -1))
+        folder.text("mixed.txt", "one\r\ntwo\n")
         val before = folder.snapshot()
         val kit = writer()
         suspend fun refused(old: String, new: String, why: String, path: String = "a.txt") =
             assertEquals("Nothing was written: $why", kit.editRefusal(path, old, new))
         refused("four", "4", "oldText is not in \"a.txt\". Read the file with file_read and copy the text exactly, without the line numbers.")
         refused("one\ntwo", "1", "oldText is not in \"a.txt\". Its lines end in \\r\\n, so write them so in oldText and newText. Read the file with file_read and copy the text exactly, without the line numbers.")
+        refused(
+            "one\ntwo",
+            "1",
+            "oldText is not in \"mixed.txt\". Some of its lines end in \\r\\n, so write them so in oldText and newText. Read the file with " +
+                "file_read and copy the text exactly, without the line numbers.",
+            path = "mixed.txt",
+        )
         refused("one", "1", "oldText is in \"a.txt\" at 2 places. Take in more of the lines around the one you mean.")
         refused("aa", "b", "oldText is in \"a.txt\" at 2 places. Take in more of the lines around the one you mean.")
         assertEquals(

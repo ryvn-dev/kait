@@ -139,8 +139,8 @@ private fun planOf(input: EditFileInput, name: String, path: Path, limits: Limit
     val new = input.newText.toByteArray()
     val oldPrint = Print.of(old)
     val newPrint = Print.of(new)
-    val feedsAlone = "\r\n" in text && '\n' in input.oldText.replace("\r\n", "")
-    val ends = if (feedsAlone) " Its lines end in \\r\\n, so write them so in oldText and newText." else ""
+    val feedsAlone = '\n' in input.oldText.replace("\r\n", "")
+    val ends = lineEnds(text)?.takeIf { feedsAlone }?.let { " $it, so write them so in oldText and newText." }.orEmpty()
     return when (val edit = editIn(bytes, oldPrint, newPrint)) {
         is Edit.Done -> {
             val shown = if (new.isEmpty()) "$name does not have oldText" else "$name has newText already and no oldText outside it"

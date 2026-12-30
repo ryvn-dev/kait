@@ -60,6 +60,16 @@ internal fun whole(name: String, text: String): ByteArray {
     return ByteArray(bytes.remaining()).also(bytes::get)
 }
 
+/** Says that lines of [text] end in a carriage return too, which no read shows; null when none does. */
+internal fun lineEnds(text: String): String? {
+    val returned = text.indices.count { it > 0 && text[it] == '\n' && text[it - 1] == '\r' }
+    return when (returned) {
+        0 -> null
+        text.count { it == '\n' } -> "Its lines end in \\r\\n"
+        else -> "Some of its lines end in \\r\\n"
+    }
+}
+
 /** The lines of [text], without what ends them; a line end at the very end begins no further line. */
 internal fun linesOf(text: String): Sequence<String> = if (text.isEmpty()) emptySequence() else sequence {
     var at = 0

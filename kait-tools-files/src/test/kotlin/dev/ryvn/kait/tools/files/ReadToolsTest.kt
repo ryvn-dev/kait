@@ -162,6 +162,8 @@ class ReadToolsTest {
     fun `lines that end in a carriage return are shown without it and the answer says so`() = runBlocking {
         folder.text("dos.txt", "one\r\ntwo\r\n\r\n")
         assertEquals("3 lines, all there are. Its lines end in \\r\\n.\n1\tone\n2\ttwo\n3\t", kit(folder).read("dos.txt"))
+        folder.text("mixed.txt", "one\r\ntwo\n")
+        assertEquals("2 lines, all there are. Some of its lines end in \\r\\n.\n1\tone\n2\ttwo", kit(folder).read("mixed.txt"))
     }
 
     @Test

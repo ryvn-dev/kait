@@ -50,7 +50,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
             number++
             if (!page.add(cut = line.length > longestLine) { "$number\t${cutLine(line, longestLine)}" }) break
         }
-        val note = if ("\r\n" in text) " Its lines end in \\r\\n." else ""
+        val note = lineEnds(text)?.let { " $it." }.orEmpty()
         return page.status("line", "lines", "fromLine", page.cutLines(searchTool)) + note + page.lines()
     }
 
