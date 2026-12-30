@@ -735,11 +735,20 @@ repository checkout (its root directory), the clean copy in
     artifacts from Maven Central and has them store runs in every phase
     under `kait-store-jdbc/src/test/resources/released/<version>`;
     commit that directory and keep the older ones, which the tests also
-    read and continue. `kait-upgraded-from`, in the same file, is the
+    read and continue. Then run `./gradlew :kait-store-jdbc:test`. It
+    runs processes of `kait-released` beside this build, and processes
+    of `kait-released-earlier`, in the same file: an earlier release
+    whose processes may still run beside this version
+    (`docs/compatibility.md`). A test that now fails with
+    `kait-released` shows where the new release differs from the one
+    before. Keep that test for the release the docs name, as in
+    `EarlierReleaseTurnsTest`, and add a test of what the new release
+    does, as in `NewestReleaseTurnsTest`. `kait-upgraded-from` is the
     release whose processes `TwoVersionTest` runs beside this build and
-    against which `CompiledConsumerTest` is compiled. It stays as long as
+    against which `CompiledConsumerTest` is compiled. Both
+    `kait-released-earlier` and `kait-upgraded-from` stay as long as
     `docs/compatibility.md` tells how to upgrade from that release; move
-    it with that page and with the tests.
+    them with that page and with the tests.
 
 ## Version policy
 
