@@ -24,7 +24,7 @@ for the experimental parts.
 | `kait-tools-files` | File tools: the model lists, reads and searches the text files of one folder you pick, and writes there only when you pass a check. | experimental, [more](#kait-tools-files) |
 | `kait-tools-sheets` | Tools over a workbook or CSV file a user uploaded | experimental, [more](#kait-tools-sheets) |
 | `kait-tools-sql` | SQL tools for SQLite files only: the model lists the tables, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
-| `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |  |
+| `kait-test` | `FakeModel` to test an agent offline. Searches (experimental) that stop an agent, or a service without one, at each stored change: `verifyWrites`, `verifyEffects`. `ExecutionStoreContract` (opt-in) for authors of an execution store. |  |
 | `kait-bom` | The versions of all the other published modules in one place, no code ([below](#one-version-for-all-modules)). | [more](#kait-bom) |
 
 [Architecture](architecture.md) shows how they depend on each other.
