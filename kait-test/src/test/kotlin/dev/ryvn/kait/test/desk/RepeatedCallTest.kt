@@ -244,10 +244,10 @@ class RepeatedCallTest {
 
     // ---- One rule that breaks in more ways than one ----
 
-    /** Pays an order back and looks at the row when the commit fails, but not before it writes: a request that comes again pays again. */
-    private class PayingDesk(private val database: DataSource) {
+    /** Pays an order back and looks at the row when the commit fails. Unless it [looksFirst] too, a request that comes again pays again. */
+    private class PayingDesk(private val database: DataSource, private val looksFirst: Boolean = false) {
         fun refund(order: String): String = try {
-            database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", order) }
+            if (!looksFirst || order !in refunds()) database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", order) }
             "refunded"
         } catch (_: SQLException) {
             if (order in refunds()) "refunded" else "The refund did not work."
@@ -351,6 +351,13 @@ class RepeatedCallTest {
         }
         assertContains(searched({ PayingDesk(database()) }, atMostOnce), "Found: The process stopped right after commit#1 (INSERT INTO requests). 2 refunds.")
         assertEquals(2, files().size, "the refund that was made twice is kept once the rule is right")
+
+        suspend fun repaired() = search({ PayingDesk(database(), looksFirst = true) }, emptyList(), atMostOnce)
+        assertContains(repaired(), "no counterexample found")
+        val passed = files()
+        assertContains(passed.getValue("promises.txt"), "\nrule  \"an order is refunded once\"  searched\n")
+        assertContains(repaired(), "no counterexample found")
+        assertEquals(passed, files())
     }
 
     // ---- What the repeat changed ----
