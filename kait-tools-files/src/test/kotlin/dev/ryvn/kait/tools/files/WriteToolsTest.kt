@@ -454,10 +454,13 @@ class WriteToolsTest {
         val first = launch(Dispatchers.IO) { writer(disk.on(folder)).write("a.txt", "first") }
         withContext(Dispatchers.IO) { reached.await() }
         try {
-            assertEquals(
-                "Nothing was written: another write to \"a.txt\" was still going on after 100ms. Try again later.",
-                writer(timeout = 100.milliseconds).writeRefusal("a.txt", "second"),
-            )
+            // On some file systems the second name is the same file, so its write waits on every one.
+            for (name in listOf("a.txt", "A.txt")) {
+                assertEquals(
+                    "Nothing was written: the write to \"$name\" waited 100ms for another one, which was still going on. Try again later.",
+                    writer(timeout = 100.milliseconds).writeRefusal(name, "second"),
+                )
+            }
         } finally {
             answers.countDown()
         }
