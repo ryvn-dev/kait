@@ -43,6 +43,8 @@ apiTextModules.forEach { path ->
                 mainClass.set(apiTextTool)
                 inputs.files(fileTree("src/main/kotlin") { include("**/*.kt") }).withPropertyName("sources").withPathSensitivity(PathSensitivity.RELATIVE)
                 inputs.property("brings", brings)
+                // What an argument provider passes is no input by itself, and the first lines of the text name these.
+                inputs.property("header", listOf(project.version.toString(), (path in publishedPurposes).toString(), purpose))
                 outputs.file(output)
                 val fixed = listOf("write", rootDir.path, output.get().asFile.path, project.name, project.version.toString(), (path in publishedPurposes).toString(), purpose)
                 argumentProviders.add(CommandLineArgumentProvider { fixed + brings.get() })
