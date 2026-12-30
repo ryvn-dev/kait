@@ -8,6 +8,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.sqlite.SQLiteDataSource;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 class BookingDeskJavaTest {
     // region java
     @Test
@@ -15,6 +17,36 @@ class BookingDeskJavaTest {
         VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))
             .call("cancel", desk -> desk.cancel("b1"))
             .call("look", desk -> desk.status("b1"))
+            .run();
+    }
+    // endregion
+
+    private DataSource database;
+
+    // region rows
+    @Test
+    void aBookingHasOneRowWhereverTheDeskStops() {
+        VerifyEffects.of(process -> new BookingDesk(process.stopping(database = process.kept(() -> newDatabase()))))
+            .call("cancel", desk -> desk.cancel("b1"))
+            .invariant("a booking has one row", (process, desk) -> {
+                try (var connection = database.getConnection(); var statement = connection.createStatement();
+                        var rows = statement.executeQuery("SELECT COUNT(*) FROM bookings WHERE id = 'b1'")) {
+                    rows.next();
+                    assertEquals(1, rows.getInt(1));
+                }
+            })
+            .run();
+    }
+    // endregion
+
+    // region void
+    @Test
+    void aCallOfAVoidMethodReturnsWhatTheCallerIsTold() {
+        VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))
+            .call("cancel", desk -> {
+                desk.cancel("b1");
+                return "cancelled";
+            })
             .run();
     }
     // endregion

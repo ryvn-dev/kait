@@ -646,6 +646,29 @@ call. Once a connection of the history, or one that `kept { }` used, has begun w
 what it keeps only in memory counts too. To count a row for each write in `system.effects`, name the query that returns
 its key: `stopping(kept { newDatabase() }, rows = "SELECT id FROM refunds")`. Then a row that is there twice breaks a rule of Kait.
 
+A write that is made twice and answers the same both times breaks no rule of Kait: the caller is told the same. A second row
+of an insert is such a write. It needs a rule of yours over the rows, or `rows`. In Java the rule gets the process and the
+service, and may throw:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#rows -->
+```java
+@Test
+void aBookingHasOneRowWhereverTheDeskStops() {
+    VerifyEffects.of(process -> new BookingDesk(process.stopping(database = process.kept(() -> newDatabase()))))
+        .call("cancel", desk -> desk.cancel("b1"))
+        .invariant("a booking has one row", (process, desk) -> {
+            try (var connection = database.getConnection(); var statement = connection.createStatement();
+                    var rows = statement.executeQuery("SELECT COUNT(*) FROM bookings WHERE id = 'b1'")) {
+                rows.next();
+                assertEquals(1, rows.getInt(1));
+            }
+        })
+        .run();
+}
+```
+
+`database` is a field of the test. The rule reads over a connection of its own, which no stop touches.
+
 **How it starts again.** Without more, the block `app` is called again. When a start after a stop is another thing than the
 first one, such as closing the context of a framework and opening a new one, say it in the scenario with `restart { ... }`.
 It returns the new service, and calls `stopping(kept { ... })` again as `app` does. What neither block builds has outlived
@@ -870,7 +893,23 @@ void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
 ```
 
 `restart`, `invariant`, `recover`, `sameAnswer`, `keep`, `keyLifetime`, `replay` and `budget` are methods of it as well.
-A call without an answer returns `null`.
+A call returns what the caller is told, and the search compares it as text. A method that returns nothing has no answer of
+its own, so the lambda says one:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#void -->
+```java
+@Test
+void aCallOfAVoidMethodReturnsWhatTheCallerIsTold() {
+    VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))
+        .call("cancel", desk -> {
+            desk.cancel("b1");
+            return "cancelled";
+        })
+        .run();
+}
+```
+
+A lambda with a block has to return something. `return null;` stands for a call without an answer.
 `process.getSystem().actBlocking("refund o1 50", () -> payments.refund("o1", 50))` wraps a call that leaves the
 database. The report is the same, and what it asks you to add is Java, such as `.replay("stop-after@commit#1")`.
 

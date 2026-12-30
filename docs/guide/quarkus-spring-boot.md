@@ -39,6 +39,68 @@ class BookingDesk {
 
 The test needs `kait-test`, in the scope of the tests, and nothing else of Kait.
 
+## The build
+
+In Maven it is one dependency, on both frameworks. `kait.version` is the version of Kait that you use:
+
+```xml
+<dependency>
+    <groupId>io.github.ryvn-dev</groupId>
+    <artifactId>kait-test</artifactId>
+    <version>${kait.version}</version>
+    <scope>test</scope>
+</dependency>
+```
+
+On Quarkus the test also needs the test artifact of Quarkus, as every `@QuarkusTest` does. Its version comes from the BOM of
+Quarkus. It is `quarkus-junit`, and `quarkus-junit5` in older versions of Quarkus:
+
+```xml
+<dependency>
+    <groupId>io.quarkus</groupId>
+    <artifactId>quarkus-junit</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+Nothing else changes in the build. A Surefire plugin that runs your other tests runs this one.
+
+**The version of the coroutines.** `kait-test` needs the version of kotlinx-coroutines that the POM of `kait-api` names, or a
+newer one. A framework may manage that version, and when it sets an older one, name the version yourself. The sign of an
+older one is a `NoSuchMethodError` that names `kotlinx.coroutines` at the first call of the test. On Spring Boot it is a
+property, in Maven:
+
+```xml
+<properties>
+    <kotlin-coroutines.version>1.11.0</kotlin-coroutines.version>
+</properties>
+```
+
+or in Gradle with the plugin `io.spring.dependency-management`:
+
+```groovy
+ext['kotlin-coroutines.version'] = '1.11.0'
+```
+
+On Quarkus import the BOM of the coroutines before the BOM of Quarkus, so that it comes first:
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>kotlinx-coroutines-bom</artifactId>
+            <version>1.11.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+        <!-- the BOM of Quarkus follows here -->
+    </dependencies>
+</dependencyManagement>
+```
+
+When the build already resolves that version or a newer one, leave this out.
+
 ## Your service on Spring Boot
 
 The test starts the application itself, without `@SpringBootTest`:
@@ -99,21 +161,30 @@ ConfigurableApplicationContext open() {
 - **What fills the database at the start** commits too, and each of these commits is a point to stop at. When your
   application has a setting such as `spring.sql.init.mode=always`, set it to `never` for this test, and fill the database in
   `kept`.
+- **A call that adds a row** may add it twice and answer the same both times. No rule of Kait sees that. Give the test
+  [a rule of your own over the rows](#put-every-row-back).
 
-**The version of the coroutines.** Spring Boot manages the version of kotlinx-coroutines. `kait-test` needs the one that the
-POM of `kait-api` names, or a newer one. When Spring Boot sets an older one, name the version yourself, in Maven:
+**An application that reads its tables as it starts** needs them before the context is there, so `kept` comes before
+`open()`. It cannot ask the context for a connection then. It opens one of its own, with the URL of the database of the test:
 
-```xml
-<properties>
-    <kotlin-coroutines.version>1.11.0</kotlin-coroutines.version>
-</properties>
+<!-- illustrative: Spring Boot is no dependency of this build. -->
+```java
+BookingDesk start(HostProcess process) {
+    if (context != null) context.close();
+    process.kept(this::booked);
+    context = open();
+    return context.getBean(BookingDesk.class);
+}
+
+String booked() throws SQLException {
+    try (var connection = DriverManager.getConnection(url, user, password); var statement = connection.createStatement()) {
+        // create the tables when they are missing, and put every row back
+    }
+    return "booked";
+}
 ```
 
-or in Gradle with the plugin `io.spring.dependency-management`:
-
-```groovy
-ext['kotlin-coroutines.version'] = '1.11.0'
-```
+That connection is the test's own. Nothing that it commits is a point to stop at.
 
 ## Your service on Quarkus
 
@@ -132,6 +203,9 @@ may be in use at once. The third line raises it because that count lives as long
 statement of its own on each new connection. A stop that is played at that statement leaves the place of that connection
 counted as in use, although the connection is closed. After enough such stops no place is left, and a call fails with
 `Unable to acquire JDBC Connection`. Set the limit well above the number of histories that a pass reports.
+
+The file of the tests adds to `src/main/resources/application.properties` and does not replace it. Repeat nothing of the
+application's own configuration in it. Add only what the test changes, such as the database it runs on.
 
 The test is the one above with another `start`, which says what a new process is here:
 
@@ -166,6 +240,12 @@ class BookingDeskTest {
   what only a real restart loses.
 - **Returning the injected proxy is right.** The search looks at the bean behind it, and says so when it is still the same one.
 
+## A service with an agent
+
+The examples call a method of the service. When a model calls that method as a tool, search the call through the agent as
+well, with a stand-in for the model. A search of the method alone does not show what the model is told when the tool throws.
+[Search a service on LangChain4j](langchain4j.md) shows such a test.
+
 ## Put every row back
 
 On both frameworks the database lives longer than one history. `kept` is called once for each history, so put the rows back
@@ -176,6 +256,17 @@ cancelled for all later histories. When a commit then changes another number of 
 A service that only adds rows does the same in both runs, also when the rows of the last history are still there. When its
 answers differ, a pass shows them after `Two runs without a fault got different answers`. Read that line. An id or a time is
 fine there.
+
+**Keep generated ids out of the answers.** The search compares what a call returns as text. A sequence does not go back when
+an insert is rolled back, so the same row can get another id after a stop than without one. An answer with that id in it then
+differs although the service did right. Let the call return what the caller reads, without the id. When the method returns
+an entity, make a text of the fields that the caller reads.
+
+**A method that returns nothing** needs a lambda that says what the caller is told, such as
+`desk -> { desk.cancel("b1"); return "cancelled"; }`. [From Java](verify.md#from-java) has it as a test.
+
+**A row that is there twice** with the same answer breaks no rule of Kait. Add a rule of your own over the rows:
+[your own rules](verify.md#stop-a-service-at-each-commit) has one in Java.
 
 ## Find it
 
