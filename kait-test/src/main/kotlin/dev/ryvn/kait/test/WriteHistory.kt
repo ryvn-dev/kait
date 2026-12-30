@@ -948,14 +948,12 @@ internal class WriteHistory<A>(
     /** What the call that was cut changed when it was made again; null when it was not. */
     private fun changedByRepeat(): String? {
         val cut = cut?.takeIf { repeats.isNotEmpty() } ?: return null
-        return changedByRepeat(
-            cut.call,
-            repeats.size,
-            commitWork.filter { it.callNumber in repeats && it.stored },
-            commitWork.filter { it.callNumber == cut.callNumber && it.number in cut.stored },
-            made.count { !it.row && it.from.sentIn in repeats },
-        )
+        return changedByRepeat(cut.call, repeats.size, ofRepeats(), storedBefore(cut), made.count { !it.row && it.from.sentIn in repeats })
     }
+
+    private fun ofRepeats(): List<CommitWork> = commitWork.filter { it.callNumber in repeats && it.stored }
+
+    private fun storedBefore(cut: Cut): List<CommitWork> = commitWork.filter { it.callNumber == cut.callNumber && it.number in cut.stored }
 
     private fun ended(write: Write, end: String) {
         write.end = end
@@ -1394,13 +1392,17 @@ internal class WriteHistory<A>(
             if (which) ": ${stored.joinToString(" and ") { "${it.number} (${it.work})" }} was stored, and $after was not. A repeat then finds all of the work or none of it." else "."
     }
 
-    /** Where a repeat can see that [done] was done: in the row that was written, unless one was deleted or no row was. */
-    private fun whereToFindIt(done: List<Done>): String = when {
-        done.any { it.change.startsWith("DELETE FROM ") } ->
+    /** What to do about a repeat that made a change again which the call had stored when it was cut; null when none did. */
+    private fun lookFirst(): String? =
+        cut?.let { committedAgain(ofRepeats(), storedBefore(it)) }?.ifEmpty { null }?.let { "$DONE_AND_NOT_KNOWN ${whereToFindIt(it)}" }
+
+    /** Where a repeat can see that the changes [done] were made: in the row that was written, unless one was deleted or no row was. */
+    private fun whereToFindIt(done: List<String>): String = when {
+        done.any { it.startsWith("DELETE FROM ") } ->
             "Store what was done where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
-        done.any { rowWritten.containsMatchIn(it.change) } ->
+        done.any(rowWritten::containsMatchIn) ->
             "The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and answer from it. " +
-                (if (done.none { it.change.startsWith("INSERT INTO ") }) "" else "When the call takes no id of the request, these are the values of the row " +
+                (if (done.none { it.startsWith("INSERT INTO ") }) "" else "When the call takes no id of the request, these are the values of the row " +
                     "itself: a unique constraint on them refuses a second row, and also a second request that is meant, so decide whether there can be one. ") +
                 "When that row does not show that the work was done, store that in the same transaction."
         else -> "Store what was done where the repeat finds it, in the same transaction as the change, and answer from there."
@@ -1437,8 +1439,8 @@ internal class WriteHistory<A>(
             undone.isEmpty() && itself -> null
             undone.isEmpty() -> {
                 together = inOneTransaction(which = true)
-                (if (together == null) "What the call did was committed before its answer got out, and the repeat does not know that it was done. " else "") +
-                    whereToFindIt(clean?.work?.get(call).orEmpty().ifEmpty { usual }) +
+                (if (together == null) "$DONE_AND_NOT_KNOWN " else "") +
+                    whereToFindIt(clean?.work?.get(call).orEmpty().ifEmpty { usual }.map { it.change }) +
                     if (together == null) "" else " If something outside the database comes between the commits, wrap it in actBlocking, so that the search sees it."
             }
             else -> {
@@ -1725,7 +1727,8 @@ internal class WriteHistory<A>(
                 "Correct the application, or the rule if it is wrong."
             effects.size < usual.size -> answeredOtherwise() + "A call can fail to arrive and an approval can expire. Let the application " +
                 "make the write later, or let the rule allow a write that is missing when the caller was told so."
-            else -> inOneTransaction(which = true)?.let { "$it " }.orEmpty() + "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
+            else -> (inOneTransaction(which = true) ?: lookFirst())?.let { "$it " }.orEmpty() +
+                "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
         }
         broken += Broken(invariant.rule, afterCuts(found), advice, turn?.step ?: steps.size, rank = 2, said = said)
     }
@@ -1808,6 +1811,8 @@ internal class WriteHistory<A>(
 
         const val READ_AGAIN = "A commit that fails may have been carried out all the same, and the driver does not say which. Read your own row, or the " +
             "mark that the work was done, again on a new connection before anyone is told that it failed, and before anything is taken back or made again."
+
+        const val DONE_AND_NOT_KNOWN = "What the call did was committed before its answer got out, and the repeat does not know that it was done."
 
         const val CALLED_AGAIN = "The call was made again after a stop, a lost answer or a failed commit had hidden that it went through. Send the same idempotency key " +
             "each time, one made from the business id, or look at what is stored before the call: whether it was made, or was begun and " +

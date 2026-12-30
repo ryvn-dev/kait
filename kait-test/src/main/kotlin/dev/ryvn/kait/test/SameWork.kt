@@ -20,6 +20,10 @@ private const val BEFORE = 40
 private fun shown(commits: List<CommitWork>): String =
     commits.take(SHOWN).joinToString { it.besides(it) } + if (commits.size > SHOWN) " and ${commits.size - SHOWN} more" else ""
 
+/** The changes that [commits] of a repeat made to rows although the call had stored them [before], when it was cut; none of a commit for Kait alone. */
+internal fun committedAgain(commits: List<CommitWork>, before: List<CommitWork>): List<String> =
+    commits.filter { it.work.changedRows && !it.work.onlyKait }.flatMap { it.work.ownRowChanges }.distinct().filter { change -> before.any { change in it.work.changes } }
+
 /**
  * What [call] changed when it was made again, [times] times, after it had been cut: the [commits] that were stored then, as far
  * as their statements show, and the wrapped calls that took effect, of which there are [effects]. [before] is what the call had
@@ -28,7 +32,7 @@ private fun shown(commits: List<CommitWork>): String =
 internal fun changedByRepeat(call: String, times: Int, commits: List<CommitWork>, before: List<CommitWork>, effects: Int): String {
     val own = commits.filterNot { it.work.onlyKait }
     val changed = own.filter { it.work.changedRows }
-    val again = changed.flatMap { it.work.changes }.distinct().filter { change -> before.any { change in it.work.changes } }
+    val again = committedAgain(commits, before)
     val rows = when {
         changed.any { it.work.countedRows } -> shown(changed)
         changed.isNotEmpty() -> "maybe a row: ${shown(changed)}"

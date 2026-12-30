@@ -54,6 +54,9 @@ internal class SqlWork {
     /** The changes that may have touched a row, each once. */
     val changes: List<String> get() = changed.filterValues { !it.nothing }.keys.toList()
 
+    /** Those of [changes] that are to rows of the application itself: no definition, and nothing in a table of Kait. */
+    val ownRowChanges: List<String> get() = changes.filterNot { isDefinition(it) || kaitTable.containsMatchIn(it) }
+
     /** Each change with what a report says of its rows; null where it says nothing of them. */
     val did: Map<String, String?> get() = changed.mapValues { (change, touched) -> rowsOf(touched).takeIf { hasRows(change) } }
 

@@ -633,6 +633,7 @@ test/WriteFaults.FaultKind agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Wr
 test/WriteFaults.parseAll agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteFaults.kt 1d2628dccd2b not measured
 test/WriteHistory.AFTER_ANSWER agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 165759a4f8e3 not measured
 test/WriteHistory.CALLED_AGAIN agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 51a2a872cb28 not measured
+test/WriteHistory.DONE_AND_NOT_KNOWN agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt f011d301c9ab not measured
 test/WriteHistory.OUTSIDE_CALL agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 214dc01c4c53 not measured
 test/WriteHistory.READ_AGAIN agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 6fd3fc9d9569 not measured
 test/WriteHistory.TOO_EARLY agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt a30706169649 not measured
@@ -690,7 +691,7 @@ test/WriteHistory.thrown agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Writ
 test/WriteHistory.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 177ba3700f4d not measured
 test/WriteHistory.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt a7a5ba88dcdc not measured
 test/WriteHistory.usesWhatStopped agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt e2570c34d625 not measured
-test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 4aeeb81aa8ba not measured
+test/WriteHistory.whatWasLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 995aa8a2c505 not measured
 test/WriteHistory.whereToFindIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 75ad919c93ff not measured
 test/WriteHistory.withoutIt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteHistory.kt 879bf0ef91c0 not measured
 test/WriteKeys.WriteRequest agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteKeys.kt 22f013d986c4 not measured

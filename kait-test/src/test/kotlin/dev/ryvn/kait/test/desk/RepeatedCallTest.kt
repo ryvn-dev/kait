@@ -261,6 +261,12 @@ class RepeatedCallTest {
         invariant("an order is refunded once") { desk -> assertEquals(1, desk.refunds().size) }
     }
 
+    private val lookFirst = "What to do: This is a rule of your own test. What the call did was committed before its answer got out, and the repeat does not know that " +
+        "it was done. The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and answer from it. When the " +
+        "call takes no id of the request, these are the values of the row itself: a unique constraint on them refuses a second row, and also a second request " +
+        "that is meant, so decide whether there can be one. When that row does not show that the work was done, store that in the same transaction. Read in " +
+        "the history what the fault changed. Correct the application, or the rule if it may break then."
+
     @Test
     fun `a rule that wants exactly one row shows the refund that is missing and the one that was made twice`() = runTest {
         val report = searched({ PayingDesk(database()) }, refundedOnce)
@@ -285,9 +291,8 @@ class RepeatedCallTest {
             Found: The process stopped right after commit#1 (INSERT INTO requests). Expected: <1> but was: <2>.
             Told at last: "refund" was told "refunded".
             What the repeat of "refund" changed: commit#2 (INSERT INTO requests: 1 row). Committed before the repeat too: INSERT INTO requests.
-            """.trimIndent() + "\n" +
+            """.trimIndent() + "\n$lookFirst\n" +
                 """
-                What to do: This is a rule of your own test. Read in the history what the fault changed. Correct the application, or the rule if it may break then.
                 The history, stop-after@commit#1:
                   1. The caller calls "refund".
                   2. The database carries out commit#1 (INSERT INTO requests).
@@ -408,5 +413,13 @@ class RepeatedCallTest {
         val step = commit(4, "INSERT INTO kait_steps (id) VALUES (1)", 1)
         assertEquals("no row but those that Kait keeps.", changed(step))
         assertEquals("no row, as far as the statements show: commit#5 (UPDATE accounts: 0 rows).", changed(step, commit(5, "UPDATE accounts SET cents = 1", 0)))
+
+        fun refund(number: Int) = CommitWork(
+            "commit#$number", null, "pay", number,
+            SqlWork().apply { for (sql in listOf("UPDATE kait_run_leases SET until = 1", "INSERT INTO refunds VALUES (1)")) { runs(sql); ended(sql, 1) } },
+        )
+        val lease = commit(1, "UPDATE kait_run_leases SET until = 1", 1)
+        assertFalse("Committed before" in changedByRepeat("pay", 1, listOf(refund(2)), listOf(lease), 0), "a lease of Kait that moves on is no change made twice")
+        assertContains(changedByRepeat("pay", 1, listOf(refund(2)), listOf(refund(1)), 0), " Committed before the repeat too: INSERT INTO refunds.")
     }
 }
