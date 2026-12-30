@@ -299,10 +299,13 @@ tools-files/Reads.textAt.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/
 tools-files/Reads.textAt.4 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt df4bb909b475 not measured
 tools-files/Text.utf8 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Text.kt 90daf4f91565 not measured
 tools-files/Text.utf8.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Text.kt 9483013f5316 not measured
+tools-files/Walk.SUCH_A_GLOB model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt ceeb7dcd23f7 not measured
 tools-files/Walk.leftOut model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt 62adbafb6dd7 not measured
 tools-files/Walk.leftOut.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt a3c140f085c3 not measured
-tools-files/Walk.matcher model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt 84ca0c005012 not measured
-tools-files/Walk.matcher.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt dd7974545fc2 not measured
+tools-files/Walk.matchers model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt 84ca0c005012 not measured
+tools-files/Walk.matchers.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt 2eeff4e12246 not measured
+tools-files/Walk.matchers.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt 394634561e56 not measured
+tools-files/Walk.untilEnd model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Walk.kt cbf63d9bc57c not measured
 tools-files/WriteTools.EditFileInput model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/WriteTools.kt eba6c1874754 not measured
 tools-files/WriteTools.EditFileInput.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/WriteTools.kt 0d9054e008db not measured
 tools-files/WriteTools.EditFileInput.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/WriteTools.kt a440f9f0f350 not measured

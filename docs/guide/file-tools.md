@@ -168,7 +168,8 @@ Lines 1 to 500; more follow. For the next ones call again with the same argument
 ```
 
 A `glob` without a slash, such as `*.md`, fits a name at any depth. One with a slash, such as `2024/**/*.md`, fits the path
-from the listed folder on.
+from the listed folder on, also when only one of its choices in braces has the slash. `**/` stands for any number of folders,
+none included, so `{reports,drafts}/**/*.md` fits `reports/a.md` and `drafts/2024/b.md`.
 
 A list shows a link as `link`, and neither a list nor a search goes through one. A search says in its first line what it met
 and did not search: files that are not text, are too large or could not be read, links, and entries that are no regular
@@ -203,6 +204,7 @@ A value out of range throws KAIT-E216 when the agent is built.
 | the path of a link that leads out, or that leads nowhere | that these tools do not follow it |
 | a write to a path with any link in it | the same, also when the link stays in the folder |
 | a file that is not UTF-8 text | that it is not, with its size |
+| a `glob` that fits no path, such as `/reports/*.md`, or whose braces stand for more than 1,000 globs | which part of it fits nothing, or to use fewer braces |
 | `oldText` that is there twice | in how many places it is |
 | a name in other letters than on a disk that ignores case | the name as it is on the disk |
 
