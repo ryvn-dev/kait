@@ -186,6 +186,8 @@ internal class WriteHistory<A>(
     private val stopsMade = mutableListOf<String>()
     private val commitsMade = LinkedHashMap<String, String>()
     private val commitWork = mutableListOf<CommitWork>()
+    private val connections = OpenedConnections(clean?.ownDefinitions.orEmpty())
+    private val setUps = linkedSetOf<String>()
 
     /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
     private val commitsBroken = mutableListOf<String>()
@@ -303,7 +305,8 @@ internal class WriteHistory<A>(
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
-            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork, changedByRepeat(),
+            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork, changedByRepeat(), setUps,
+            connections.ofService(),
         )
     }
 
@@ -1146,6 +1149,10 @@ internal class WriteHistory<A>(
         sayRefused(sql?.let { changesIn(it).joinToString().ifEmpty { "a statement that reads" } } ?: "a statement", error)
     }
 
+    override fun opened(database: Any): OpenedConnections.Opened = connections.open(database)
+
+    override fun setsUp(work: SqlWork): Unit = synchronized(lock) { setUps += "$work" }
+
     private fun sayRefused(what: String, error: SQLException) {
         error.message?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.let { refusals += it.take(QUOTED) }
         say("The database refuses $what: ${thrown(error)}")
@@ -1336,7 +1343,7 @@ internal class WriteHistory<A>(
     private fun inOneTransaction(which: Boolean): String? {
         val cut = cut?.takeIf { it.first } ?: return null
         if (clean?.work?.get(cut.call).orEmpty().any { it.change == OUTSIDE_CALL }) return null
-        val commits = clean?.commitWork.orEmpty().filter { it.call == cut.call && it.work.changes.isNotEmpty() && !it.work.onlyKait }
+        val commits = clean?.commitWork.orEmpty().filter { it.call == cut.call && it.work.changedRows && !it.work.onlyKait }
         val (stored, missing) = commits.partition { it.number in cut.stored }
         if (stored.isEmpty() || missing.isEmpty() || commits.distinctBy { it.database }.size > 1) return null
         val before = stored.flatMap { it.work.changes }.distinct()
@@ -1350,8 +1357,10 @@ internal class WriteHistory<A>(
         done.any { it.change.startsWith("DELETE FROM ") } ->
             "Store what was done where the repeat finds it, such as a status in place of a deleted row, in the same transaction as the change, and answer from there."
         done.any { rowWritten.containsMatchIn(it.change) } ->
-            "The row it wrote is the record: look for it before writing again, by an id that each repeat sends, and answer from it. When that row does not " +
-                "show that the work was done, store that in the same transaction."
+            "The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and answer from it. " +
+                (if (done.none { it.change.startsWith("INSERT INTO ") }) "" else "When the call takes no id of the request, these are the values of the row " +
+                    "itself: a unique constraint on them refuses a second row, and also a second request that is meant, so decide whether there can be one. ") +
+                "When that row does not show that the work was done, store that in the same transaction."
         else -> "Store what was done where the repeat finds it, in the same transaction as the change, and answer from there."
     }
 
@@ -1363,7 +1372,8 @@ internal class WriteHistory<A>(
     private fun whatWasLost(call: String, last: String, refused: Boolean, error: Throwable? = null): String {
         val usual = plan.calls.map { it.name }.takeWhile { it != last }.plus(last).flatMap { clean?.work?.get(it).orEmpty() }
         val undone = undone(usual)
-        val part = usual - undone.toSet()
+        val done = usual - undone.toSet()
+        val part = done.filterNot { isDefinition(it.change) }.ifEmpty { done }
         val missing = undone.map { if (part.any { done -> done.change == it.change }) "another ${it.change}" else it.change }.distinct().joinToString(" and ")
         val broke = commitsBroken.isNotEmpty()
         val itself = !refused && answerLostIn == callNumber
@@ -1433,6 +1443,7 @@ internal class WriteHistory<A>(
             "After that \"$call\" was told ${brief(answer.said, LONG)}. $withoutIt it is told ${brief(usual.said, LONG)}",
             whatWasLost(call, call, refused = false),
             rank = 1,
+            hidden = hiddenCommit(call, answer.said),
         )
     }
 
@@ -1472,8 +1483,16 @@ internal class WriteHistory<A>(
                 whatWasLost(call.name, plan.calls.last().name, refused = true, error),
                 rank = 1,
                 cause = error,
+                hidden = hiddenCommit(call.name, thrown(error)),
             )
         }
+    }
+
+    /** What [call] was [told] when it was made again, if all that went wrong is that the answer of a commit of it did not get out. */
+    private fun hiddenCommit(call: String, told: String): HiddenCommit? {
+        val fault = fired.keys.singleOrNull()?.takeIf { it.event == PlannedFault.COMMIT && (it.kind == FaultKind.StopAfter || it.kind == FaultKind.Lost) }
+        if (fault == null || cut?.call != call || repeats.isEmpty()) return null
+        return HiddenCommit("${fault.event}#${fault.nth}", call, told, work.values.flatten().map { it.change }.toSet(), system.effects.toSet())
     }
 
     /** The calls that are still [open] at the end after an answer was lost: a caller who only gets errors takes the write for not done. */
@@ -1704,8 +1723,8 @@ internal class WriteHistory<A>(
         writes.lastOrNull { it.runId == conflict.runId && it.step == conflict.step }?.lease = until
     }
 
-    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null) {
-        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause)
+    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2, cause: Throwable? = null, hidden: HiddenCommit? = null) {
+        if (misuse == null && broken.none { it.rule == rule }) broken += Broken(rule, afterCuts(found), advice, steps.size, rank, cause, hidden)
     }
 
     /** [found] with the commit or answer at which the process stopped, or the connection broke, before it. */

@@ -13,6 +13,7 @@ import dev.ryvn.kait.test.changedByRepeat
 import dev.ryvn.kait.test.verifyEffectsIn
 import kotlinx.coroutines.test.runTest
 import java.sql.Connection
+import java.sql.SQLException
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -21,7 +22,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What a report says of a call that was cut and made again: what the repeat changed, and what to do about two commits in one call. */
+/** What a report says of a call that was cut and made again: what the repeat changed, and what to do about it, once for each cause. */
 class RepeatedCallTest {
     /** Adds a night to a booking and notes the request, both in one transaction or each in its own. */
     private class NightsDesk(private val bookings: DataSource, private val requests: DataSource = bookings, private val together: Boolean = false) {
@@ -131,6 +132,105 @@ class RepeatedCallTest {
 
         val once = found({ DeletingDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
         assertFalse("in one transaction, with one commit" in once.toDo(), once.toDo())
+    }
+
+    // ---- What a repeat can go by ----
+
+    /** Notes a visit of a guest. The call takes no id of the request, so nothing in it tells a repeat from a second visit. */
+    private class VisitDesk(private val database: DataSource) {
+        fun add(guest: String): String {
+            database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", guest) }
+            return "$guest: ${database.requests().count { it == guest }}"
+        }
+    }
+
+    @Test
+    fun `what a repeat can go by is said also for a call that takes no id`() = runTest {
+        val visits = found({ VisitDesk(database()) }, "stop-after@commit#1") { call("add a visit") { it.add("ann") } }
+        assertEquals(
+            "What to do: What the call did was committed before its answer got out, and the repeat does not know that it was done. The row it wrote is the " +
+                "record: look for it before writing again, by the values that each repeat sends, and answer from it. When the call takes no id of the request, " +
+                "these are the values of the row itself: a unique constraint on them refuses a second row, and also a second request that is meant, so decide " +
+                "whether there can be one. When that row does not show that the work was done, store that in the same transaction.",
+            visits.toDo(),
+        )
+        val updates = found({ FrankDesk(database()) }, "stop-after@commit#1") { call("cancel") { it.cancel("b1") } }
+        assertContains(updates.toDo(), "look for it before writing again, by the values that each repeat sends, and answer from it. When that row does not show")
+        assertFalse("unique constraint" in updates.toDo(), "no row is added: ${updates.toDo()}")
+    }
+
+    // ---- Two rules and one cause ----
+
+    private suspend fun <A> searched(app: suspend HostProcess.() -> A, scenario: EffectScenario<A>.() -> Unit): String =
+        assertFailsWith<AssertionError> { search(app, emptyList(), scenario) }.message.orEmpty()
+
+    private val again = "A commit that fails may have been carried out all the same"
+
+    @Test
+    fun `a lost answer that ends as the stop above did asks for no second repair`() = runTest {
+        val one = "What to do: Nothing besides the repair for stop-after@commit#1 above. Both times commit#1 was carried out, its answer did not get out, and the " +
+            "repeat was told the same, so the cause is one. Run the test again after it."
+        for (report in listOf(
+            searched({ DeletingDesk(database()) }) { call("cancel") { it.cancel("b1") } },
+            searched({ NightsDesk(database()) }) { call("add a night") { it.addNight("b1", "r1") } },
+            searched({ ClaimingDesk(database()) }) { call("cancel") { it.cancel("b1") } },
+        )) {
+            assertEquals(one, report.substringAfter("\nAlso broken, ").lines().toDo())
+            assertFalse(again in report, report)
+            assertContains(report, "Replay it with replay = listOf(\"lost@commit#1\")")
+        }
+        assertContains(found({ DeletingDesk(database()) }, "lost@commit#1") { call("cancel") { it.cancel("b1") } }.toDo(), again, message = "alone it has all of its advice")
+    }
+
+    @Test
+    fun `a lost answer that ends otherwise than the stop above keeps its own advice`() = runTest {
+        class BlamingDeleter(private val database: DataSource) {
+            fun cancel(id: String): String = try {
+                DeletingDesk(database).cancel(id)
+            } catch (_: SQLException) {
+                "That did not work. $id is not cancelled."
+            }
+        }
+        class RememberingDeleter(private val database: DataSource) {
+            private val failed = mutableSetOf<String>()
+
+            fun cancel(id: String): String = try {
+                DeletingDesk(database).cancel(id)
+            } catch (broken: SQLException) {
+                failed += id
+                throw broken
+            } catch (gone: NoSuchElementException) {
+                if (id in failed) "$id was gone already" else throw gone
+            }
+        }
+        for (report in listOf(
+            searched({ BlamingDeleter(database()) }) { call("cancel") { it.cancel("b1") } },
+            searched({ RememberingDeleter(database()) }) { call("cancel") { it.cancel("b1") } },
+        )) {
+            assertContains(report.lines().first(), "stop-after@commit#1")
+            assertContains(report.substringAfter("\nAlso broken, ").lines()[1], "replay = listOf(\"lost@commit#1\")", message = report)
+            assertTrue(report.substringAfter("\nAlso broken, ").lines().toDo().startsWith("What to do: $again"), report)
+        }
+    }
+
+    @Test
+    fun `a rule of the test that the same history breaks points to the finding above it`() = runTest {
+        class CountedDeleter(private val database: DataSource) {
+            fun cancel(id: String): String {
+                database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", id) }
+                return DeletingDesk(database).cancel(id)
+            }
+        }
+        val report = searched({ CountedDeleter(stopping(kept { newDatabase() }, rows = "SELECT id FROM requests")) }) {
+            call("cancel") { it.cancel("b1") }
+            invariant("a guest asks no more than two times") { assertTrue(system.effects.size < 3, "${system.effects.size} times") }
+        }
+        val others = report.substringAfter("\nAlso broken, ").lines().filter { it.startsWith("What to do: ") }
+        assertEquals(3, others.size, report)
+        val hint = " The history is that of stop-after@commit#2 above: repair that finding first and run the test again, as this one may be gone then."
+        assertFalse(hint in others.first(), others.first())
+        assertTrue(others[1].startsWith("What to do: This is a rule of your own test. ") && others[1].endsWith(hint), others[1])
+        assertTrue(others.last().startsWith("What to do: Nothing besides the repair for stop-after@commit#2 above. "), others.last())
     }
 
     // ---- What the repeat changed ----

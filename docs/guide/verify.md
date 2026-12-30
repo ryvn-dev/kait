@@ -102,7 +102,8 @@ The history, late@act#1:
 ```
 
 When the history breaks more rules than one, the report lists the others above the steps, and under them the rules that
-other histories break, each with its replay and its own shortest history.
+other histories break, each with its replay and its own shortest history. One that has the cause of a finding above it says so
+under "What to do", and needs no repair of its own.
 
 A store with run leases, such as the two of Kait, refuses step 9 with `StepRunning` until the lease of the write is over
 (`VerifyWritesTest`). What the outside system still does after that lease it cannot know, so the recovery has to
@@ -164,11 +165,12 @@ verifyWrites(
 
 A history that breaks a rule is then written to a file of its own, and the report names it. Every run plays the kept files
 first and searches after them. So the test fails until the application is repaired, and fails again when the fault
-comes back. Once it is repaired, the pass names each kept file that was played, with what the callers were told at last:
+comes back. Once it is repaired, the pass names each kept file that was played, with what the callers are told now. A search
+compares answers, and does not know which one is right: a test of its own has to say that.
 
 ```text
-The kept history was played first and breaks no rule any more: 43e76b14.txt (stop-after@commit#1): "cancel" was told
-"cancelled".
+The kept history was played first and breaks no rule of this search any more: 43e76b14.txt (stop-after@commit#1):
+"cancel" was told "cancelled". That is what the callers are told now; whether it is right, the search does not know.
 ```
 
 The file of a kept history:
@@ -624,7 +626,7 @@ Changes that the call had committed before the stop too are named after them: wh
 
 | Committed | The repeat | What to do |
 |---|---|---|
-| all that the call does | does not know that it was done | Look for the row that the call wrote before writing again, and answer from it. When the call deletes, store what was done, such as a status, in the same transaction. |
+| all that the call does | does not know that it was done | Look for the row that the call wrote before writing again, and answer from it: by the id of the request when the call takes one, else by the values of the row, which a unique constraint can hold. When the call deletes, store what was done, such as a status, in the same transaction. |
 | the first of two commits in one call | does the first part again | Make all changes of the call in one transaction, with one commit. The repeat then finds all of the work or none of it. |
 | only a part, such as a mark that the work has begun | is turned away, and the work is never done | The same: one transaction. When something outside the database comes between the two, let the start of the application or a time limit take the mark back. |
 | nothing | went another way all the same | Look for what outlived the stop: a static field, a file, another system. |
@@ -635,6 +637,10 @@ verb and the table: `commit#3 (INSERT INTO bookings, UPDATE rooms)`. No value of
 wrote nothing is `(only reads)`, and a change that met no row says `: 0 rows`. For a service with two databases give each a
 name, `stopping(kept { newDatabase() }, rows = null, name = "payments")`, and it is `commit#3 in payments (...)`. Without names
 the report takes both for one, and may tell you to put two commits into one transaction that no transaction can hold.
+
+What a framework defines on each connection that it opens, such as with `CREATE EXTENSION IF NOT EXISTS vector`, is no commit of a
+call. Once a connection of the history, or one that `kept { }` used, has begun with it, it gets no number and no fault. The list
+"Not searched" names what was left out. A commit that may have changed a row always counts.
 
 **Your own rules** over the rows go into `invariant`. It runs at the end of every history on the service that runs then, so
 what it keeps only in memory counts too. To count a row for each write in `system.effects`, name the query that returns

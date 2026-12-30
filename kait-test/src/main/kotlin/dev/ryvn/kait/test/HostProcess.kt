@@ -37,7 +37,8 @@ public open class HostProcess internal constructor(
      * [source], a database of the application, for this process. In [verifyEffects] and [verifyWrites] the process stops
      * before and after each commit through it, the event `commit`, and also after each call that was answered; and the
      * connection breaks at each commit while the process goes on. A statement in auto-commit mode is a commit, and so is a
-     * batch. Give the result to the application in place of [source]; its own code does not change:
+     * batch. A definition that every connection begins with, such as `CREATE EXTENSION IF NOT EXISTS vector`, is none after the first
+     * time. Give the result to the application in place of [source]; its own code does not change:
      *
      * `app = { BookingDesk(stopping(kept { newDatabase() })) }`
      *

@@ -1,8 +1,8 @@
 package dev.ryvn.kait.test
 
 /**
- * What the statements of one transaction do, by verb and table, such as `INSERT INTO bookings`. That is all it keeps of a
- * statement: no value that stands in its text gets into a report.
+ * What the statements of one transaction do, by verb and table, such as `INSERT INTO bookings`. That is all a report gets of a
+ * statement: no value that stands in its text.
  */
 internal class SqlWork {
     /** How many rows a change touched, how many of its statements did not say, and how many of those the database refused. */
@@ -15,10 +15,18 @@ internal class SqlWork {
     private val changed = LinkedHashMap<String, Touched>()
     private var ran = false
 
+    /** The statements that changed something, as long as each only defines; null once one does more. */
+    private var defining: List<String>? = emptyList()
+
+    /** The text of its definitions when it did nothing besides; null otherwise. It is there to be compared, and no report gets it. */
+    val definition: String? get() = defining?.ifEmpty { null }?.joinToString(";\n")
+
     /** Notes [sql] before it runs; it counts as a change until [ended] says that it touched no row. */
     fun runs(sql: String?) {
         ran = true
-        changesOf(sql).forEach { changed.getOrPut(it) { Touched() }.unsaid++ }
+        val changes = changesOf(sql)
+        changes.forEach { changed.getOrPut(it) { Touched() }.unsaid++ }
+        if (changes.isNotEmpty()) defining = if (sql != null && onlyDefines(sql)) defining?.plus(sql) else null
     }
 
     /** Notes that the database refused [sql]; one statement changed nothing then, and of several nobody knows. */
@@ -50,16 +58,16 @@ internal class SqlWork {
     val did: Map<String, String?> get() = changed.mapValues { (change, touched) -> rowsOf(touched).takeIf { hasRows(change) } }
 
     /** Whether a statement may have changed a row, as far as its text and the driver say; defining a table changes none. */
-    val changedRows: Boolean get() = changed.any { (change, touched) -> touched.some && !defines.containsMatchIn(change) }
+    val changedRows: Boolean get() = changed.any { (change, touched) -> touched.some && !isDefinition(change) }
 
     /** Whether the driver counted a row that a statement changed. */
-    val countedRows: Boolean get() = changed.any { (change, touched) -> touched.rows > 0 && !defines.containsMatchIn(change) }
+    val countedRows: Boolean get() = changed.any { (change, touched) -> touched.rows > 0 && !isDefinition(change) }
 
     /** Whether all that it did was in the tables that Kait makes under their usual names. */
     val onlyKait: Boolean get() = changed.isNotEmpty() && changed.keys.all(kaitTable::containsMatchIn)
 
     /** The changes for which the driver did not say how many rows they touched; defining a table touches none. */
-    val uncounted: List<String> get() = changed.filter { (change, touched) -> touched.uncounted && !defines.containsMatchIn(change) }.keys.toList()
+    val uncounted: List<String> get() = changed.filter { (change, touched) -> touched.uncounted && !isDefinition(change) }.keys.toList()
 
     /** As [toString], with the number of rows, and with each change that [other] does not have the same before the rest. */
     fun besides(other: SqlWork): String {
@@ -89,7 +97,6 @@ internal class SqlWork {
         const val SHOWN = 3
         const val SHOWN_BESIDES = 8
         val rowsCount = Regex("^(INSERT|UPDATE|DELETE|MERGE|REPLACE) ")
-        val defines = Regex("^(CREATE|ALTER|DROP) ")
         val kaitTable = Regex("[ .]kait_[^ .]*$")
         val leases = Regex("UPDATE (?:.*\\.)?kait_run_leases")
     }
@@ -146,5 +153,20 @@ private fun changeIn(statement: String): String? {
     }
     return known ?: verb.takeIf { it !in changeNothing }
 }
+
+private val defines = Regex("^(CREATE|ALTER|DROP) ")
+
+/** Whether [change], a verb and a name, is that of a definition. */
+internal fun isDefinition(change: String): Boolean = defines.containsMatchIn(change)
+
+/** The definitions that can take no row away, which a DROP and an ALTER TABLE can. */
+private val takesNothing = Regex("^(CREATE|ALTER SESSION) ")
+
+/** A table that is replaced, or that a query fills. */
+private val movesRows = words("\\bOR REPLACE (?:[a-z]+ )?TABLE\\b|\\b(?:TABLE|MATERIALIZED VIEW) .*\\b(?:AS|SELECT)\\b")
+
+/** Whether the statements in [sql] that change something only define, and leave every row as it is. */
+internal fun onlyDefines(sql: String): Boolean =
+    changesIn(sql).all(takesNothing::containsMatchIn) && !movesRows.containsMatchIn(noise.replace(sql, " ").replace(Regex("\\s+"), " "))
 
 private fun bareName(name: String): String = name.replace(Regex("[\"`\\[\\]]"), "").replace(Regex("\\s*\\.\\s*"), ".")

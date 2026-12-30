@@ -187,6 +187,12 @@ public class CountingSystem {
         override fun refused(sql: String?, error: SQLException) {
             watch?.commits?.refused(sql, error)
         }
+
+        override fun opened(database: Any): OpenedConnections.Opened? = watch?.commits?.opened(database)
+
+        override fun setsUp(work: SqlWork) {
+            watch?.commits?.setsUp(work)
+        }
     }
 
     internal fun firstAnswer(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }

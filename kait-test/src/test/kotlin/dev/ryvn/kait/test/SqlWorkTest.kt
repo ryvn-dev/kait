@@ -57,6 +57,22 @@ class SqlWorkTest {
     }
 
     @Test
+    fun `a definition is known only when no row can come or go with it`() {
+        val only = listOf(
+            "CREATE EXTENSION IF NOT EXISTS vector", "CREATE TEMP TABLE marks (id INT)", "create schema if not exists app", "ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY'",
+            "CREATE VIEW v AS SELECT 1",
+        )
+        assertEquals(only, only.map { "${work("SELECT 1" to true, it to false).definition}" })
+        val more = listOf(
+            "DROP TABLE marks", "ALTER TABLE marks DROP COLUMN n", "CREATE OR REPLACE TABLE marks (id INT)", "CREATE TABLE marks AS SELECT * FROM a",
+            "CREATE TABLE marks SELECT * FROM a", "CREATE MATERIALIZED VIEW v AS SELECT 1", "CREATE EXTENSION vector; DELETE FROM a", "SELECT 1", "INSERT INTO a VALUES (1)",
+        )
+        assertEquals(more.associateWith { null }, more.associateWith { work(it to false).definition })
+        assertEquals("CREATE SCHEMA a;\nCREATE SCHEMA b", work("CREATE SCHEMA a" to false, "CREATE SCHEMA b" to false).definition)
+        assertEquals(null, work("CREATE SCHEMA a" to false, "DELETE FROM b" to 0, "CREATE SCHEMA b" to false).definition)
+    }
+
+    @Test
     fun `the count of a WITH is that of its change only when it has one`() {
         assertEquals("DELETE FROM a", "${work("WITH gone AS (DELETE FROM a RETURNING *) INSERT INTO b SELECT * FROM gone" to 0)}")
         assertEquals("INSERT INTO b: 0 rows", "${work("WITH old AS (SELECT * FROM a) INSERT INTO b SELECT * FROM old" to 0)}")

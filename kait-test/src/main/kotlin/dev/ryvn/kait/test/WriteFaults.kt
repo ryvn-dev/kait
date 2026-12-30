@@ -67,10 +67,26 @@ internal class Candidate(val fault: PlannedFault, val position: Int, val sameAsB
  * One rule that a history broke. [advice] says what usually causes it and what to do; [after] counts the steps until
  * then; the report shows the rule with the lowest [rank] first.
  */
-internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int, val cause: Throwable? = null) {
+internal class Broken(
+    val rule: String,
+    val found: String,
+    val advice: String,
+    val after: Int,
+    val rank: Int,
+    val cause: Throwable? = null,
+    /** What the repeat came to when the only fault hid a commit that was carried out; null for any other finding. */
+    val hidden: HiddenCommit? = null,
+) {
     /** How the test says that what was found is no fault; null when what is known of it says that it is one. */
     var accept: String? = null
 }
+
+/**
+ * The answer of [commit] did not get out, and [call], made again, was [told] this, when the calls had [done] this and had made
+ * [effects]. Two findings of which all of this is the same have one cause, also when the process stopped in one and went on in the other.
+ * How often something was done is not compared: a caller whose process went on asks one time less.
+ */
+internal data class HiddenCommit(val commit: String, val call: String, val told: String, val done: Set<String>, val effects: Set<String>)
 
 /** The configuration documents of a history's runs, or [unread], the reason there are none. */
 internal class Configurations(val documents: List<JsonObject>?, val unread: String?)
@@ -143,6 +159,10 @@ internal class HistoryResult(
     val commitWork: List<CommitWork> = emptyList(),
     /** What the call that was cut changed when it was made again, in a sentence; null when it was not made again. */
     val changedByRepeat: String? = null,
+    /** What the set-up of its connections did, which is no commit and in no step. */
+    val setUps: Set<String> = emptySet(),
+    /** The definitions of the history that are work of the service, see [OpenedConnections.ofService]. */
+    val ownDefinitions: Set<String> = emptySet(),
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

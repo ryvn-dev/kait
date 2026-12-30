@@ -28,6 +28,12 @@ internal interface CommitWatch {
 
     /** The database refused [sql] with [error], and the application goes on from there. */
     fun refused(sql: String?, error: SQLException) {}
+
+    /** The application opened a connection to [database]; what this returns tells its set-up from its work. Null when all is work. */
+    fun opened(database: Any): OpenedConnections.Opened? = null
+
+    /** [work] is committed as the set-up of a connection, and is no commit to stop at. */
+    fun setsUp(work: SqlWork) {}
 }
 
 /**
@@ -77,6 +83,8 @@ internal class CountedRows(private val rows: String, source: DataSource) {
  * that a pool has handed to the next process.
  *
  * A connection that [watch] breaks at a commit ends too, and only that one: a new connection works.
+ *
+ * What each connection defines first, as [OpenedConnections] sees it, is carried out and is no commit to stop at.
  */
 internal class CountedDatabase(
     private val source: DataSource,
@@ -88,6 +96,9 @@ internal class CountedDatabase(
 ) {
     private val open = ConcurrentHashMap.newKeySet<Session>()
     private val refusals = AtomicInteger()
+
+    /** What tells this database from another one, also in the next process. */
+    private val database: Any = (source as? DriverSource)?.id ?: source
 
     init {
         process?.whenStopped { open.forEach { it.end(State.Ended) } }
@@ -124,6 +135,8 @@ internal class CountedDatabase(
 
         /** Whether the last statement was a batch, of which a part may have run when the database refuses it. */
         private var batch = false
+
+        private val opened = if (every) watch.opened(database) else null
 
         val self: Connection = proxy(Connection::class.java, ::call)
 
@@ -189,14 +202,24 @@ internal class CountedDatabase(
             }
         }
 
-        /** Makes a commit of [work] with [carryOut] where the process can stop and the connection can break, unless the test prepares. */
+        /**
+         * Makes a commit of [work] with [carryOut] where the process can stop and the connection can break, unless the test prepares or
+         * the connection sets itself up.
+         */
         private fun stopPoint(work: SqlWork, carryOut: () -> List<String>) {
+            val setsUp = opened?.setsUpWith(work) == true
+            val carriedOut = { carryOut().also { opened?.carriedOut(work) } }
             if (process?.prepares == true) {
-                carryOut()
+                carriedOut()
+                return
+            }
+            if (setsUp) {
+                watch.setsUp(work)
+                answered(work.definition) { carriedOut() }
                 return
             }
             try {
-                watch.stopPoint(work, name, carryOut)
+                watch.stopPoint(work, name, carriedOut)
             } catch (failed: SQLException) {
                 if (failed.message == CONNECTION_BROKE) end(State.Broken)
                 throw failed
@@ -255,6 +278,7 @@ internal class CountedDatabase(
 
         private fun execute(sql: String?, call: String, run: () -> Any?): Any? {
             process?.checkAlive()
+            opened?.runs()
             countLast = {}
             batch = call.endsWith("Batch")
             if (!connection.autoCommit) {

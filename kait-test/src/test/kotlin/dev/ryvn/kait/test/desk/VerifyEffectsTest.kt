@@ -342,7 +342,11 @@ class VerifyEffectsTest {
         val pass = search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario)
         assertContains(pass, ", 1 kept in $dir")
         val file = dir.resolve("histories").listDirectoryEntries().single().fileName
-        assertContains(pass, "\nThe kept history was played first and breaks no rule any more: $file (stop-after@act#1): \"refund\" was told \"")
+        assertContains(
+            pass,
+            "\nThe kept history was played first and breaks no rule of this search any more: $file (stop-after@act#1): \"refund\" was told " +
+                "\"refunded\". That is what the callers are told now; whether it is right, the search does not know.\n",
+        )
         val promises = dir.resolve("promises.txt").readText()
         assertContains(promises, "fault  lost  searched")
         assertContains(promises, "rule  \"$refusedRule\"  searched")
@@ -406,7 +410,7 @@ class VerifyEffectsTest {
                 return "noted"
             }
         }
-        val record = "the repeat does not know that it was done. The row it wrote is the record: look for it before writing again, by an id that each repeat sends"
+        val record = "the repeat does not know that it was done. The row it wrote is the record: look for it before writing again, by the values that each repeat sends"
         val deleted = "such as a status in place of a deleted row"
         val inserts = found({ NotingDesk(database()) }) { call("note") { it.note("r1") } }
         assertContains(inserts, "What to do: What the call did was committed before its answer got out, and $record")
