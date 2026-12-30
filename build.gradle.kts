@@ -204,7 +204,7 @@ configure(subprojects.filter { it.path in publishedArtifacts }) {
         it.name == "publishToMavenCentral" || it.name == "publishAndReleaseToMavenCentral" ||
             it.name.endsWith("ToMavenCentralRepository")
     }.configureEach {
-        dependsOn(":releaseGuard", ":requirePostgresSuite")
+        dependsOn(":releaseGuard", ":checkPostgresRecord")
     }
 }
 
@@ -490,41 +490,45 @@ tasks.register<JavaExec>("correctnessReport") {
 /** The published modules with tests on the database of KAIT_TEST_POSTGRES_URL, each in a class whose name starts with Postgres. */
 val postgresModules = listOf(":kait-store-jdbc", ":kait-strategies", ":kait-ktor")
 
+val postgresSuiteStarted = layout.buildDirectory.file("postgres-suite/started.txt")
+
+fun JavaExec.postgresRecord(vararg arguments: String) {
+    classpath = releaseGuardClasspath
+    mainClass.set("dev.ryvn.kait.release.PostgresRecordKt")
+    args(*arguments)
+    workingDir = rootDir
+    outputs.upToDateWhen { false }
+}
+
+/** requirePostgresSuite fails when it cannot write the record; in preflight, a run without a database only says so. */
+fun recordMode(): String = if (gradle.taskGraph.hasTask(":requirePostgresSuite")) "strict" else "lenient"
+
+val startPostgresRecord = tasks.register<JavaExec>("startPostgresRecord") {
+    description = "Notes the commit that the PostgreSQL tests are about to run on; before requirePostgresSuite it stops a run without a database or on a dirty tree."
+    postgresRecord("start", postgresSuiteStarted.get().asFile.path)
+    doFirst { args(recordMode()) }
+}
+postgresModules.forEach { project(it).tasks.configureEach { mustRunAfter(startPostgresRecord) } }
+
+val recordPostgresSuite = tasks.register<JavaExec>("recordPostgresSuite") {
+    description = "Writes release-records/<commit>.properties when the PostgreSQL tests of kait-store-jdbc, kait-strategies and kait-ktor ran with none skipped on a clean commit."
+    dependsOn(startPostgresRecord)
+    dependsOn(postgresModules.map { "$it:test" })
+    postgresRecord("record", postgresSuiteStarted.get().asFile.path)
+    val results = postgresModules.map { "${it.removePrefix(":")}=${project(it).layout.buildDirectory.dir("test-results/test").get().asFile.path}" }
+    doFirst { args(listOf(recordMode()) + results) }
+}
+
 tasks.register("requirePostgresSuite") {
     group = "publishing"
-    description = "Runs the tests of kait-store-jdbc, kait-strategies and kait-ktor and fails unless the PostgreSQL tests of each ran with none skipped (KAIT_TEST_POSTGRES_URL set); every Central upload task runs it first. Not part of preflight."
-    dependsOn(postgresModules.map { "$it:test" })
-    val results = postgresModules.map { it.removePrefix(":") to project(it).layout.buildDirectory.dir("test-results/test") }
-    val databaseUrl = providers.environmentVariable("KAIT_TEST_POSTGRES_URL")
-    outputs.upToDateWhen { false }
-    doLast {
-        val fix = "Nothing was uploaded. Start PostgreSQL, set KAIT_TEST_POSTGRES_URL in this shell to its JDBC URL " +
-            "with credentials, and run the upload again (RELEASING.md step 7)."
-        if (databaseUrl.orNull.isNullOrBlank()) {
-            throw GradleException("KAIT_TEST_POSTGRES_URL is not set, so the PostgreSQL tests of ${results.joinToString { it.first }} were skipped. $fix")
-        }
-        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
-            setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        }
-        val ranByModule = results.map { (module, directory) ->
-            val suites = directory.get().asFile
-                .listFiles { file -> file.name.startsWith("TEST-") && ".Postgres" in file.name && file.name.endsWith(".xml") }
-                .orEmpty()
-                .map { factory.newDocumentBuilder().parse(it).documentElement }
-            val ran = suites.sumOf { it.getAttribute("tests").toInt() }
-            val skipped = suites.filter { it.getAttribute("skipped").toInt() > 0 }.map { it.getAttribute("name").substringAfterLast('.') }
-            if (ran == 0 || skipped.isNotEmpty()) {
-                val what = if (ran == 0) "no PostgreSQL test results" else "skipped PostgreSQL tests in ${skipped.joinToString()}"
-                throw GradleException("$module reported $what, so the PostgreSQL suite did not run in full. $fix")
-            }
-            Triple(module, ran, suites.size)
-        }
-        logger.lifecycle(
-            "PostgreSQL suite: ${ranByModule.sumOf { it.second }} tests in ${ranByModule.sumOf { it.third }} classes, none skipped " +
-                "(${ranByModule.joinToString { (module, ran) -> "$module $ran" }}).",
-        )
-    }
+    description = "Runs the tests of kait-store-jdbc, kait-strategies and kait-ktor on the database of KAIT_TEST_POSTGRES_URL and writes the record that an upload of this commit needs; fails when a PostgreSQL test was skipped or the tree is dirty. Run once for a commit, not by the upload."
+    dependsOn(recordPostgresSuite)
+}
+
+tasks.register<JavaExec>("checkPostgresRecord") {
+    group = "publishing"
+    description = "Refuses an upload unless release-records has a record of a full PostgreSQL run on exactly the commit at HEAD, with a clean tree; every Central upload task runs it first. Runs no test."
+    postgresRecord("check", *postgresModules.map { it.removePrefix(":") }.toTypedArray())
 }
 
 extra["publishedModuleDescriptions"] = publishedModules
@@ -556,6 +560,7 @@ tasks.register("preflight") {
     // The report tasks run inside preflight, after the tests they read, so a test class that gradle/reliability-scenarios.txt
     // does not map fails preflight; the PostgreSQL line below stays the last thing it prints.
     dependsOn("scorecard", "reliabilityTable")
+    dependsOn(recordPostgresSuite)
     val postgresResults = postgresModules.map { it.removePrefix(":") to project(it).layout.buildDirectory.dir("test-results/test") }
     val dockerResults = listOf(":kait-tools-code", ":examples:code-chart", ":examples:sheet-chat").map { project(it).layout.buildDirectory.dir("test-results/test") }
     doLast {
@@ -577,7 +582,7 @@ tasks.register("preflight") {
             without.isNotEmpty() -> "PostgreSQL: no PostgreSQL test results of ${without.joinToString()} found; " +
                 "requirePostgresSuite is required before a release (RELEASING.md step 7)."
             skipped == 0 -> "PostgreSQL: 0 of $tests PostgreSQL tests skipped ($modules); " +
-                "requirePostgresSuite is still required before a release (RELEASING.md step 7)."
+                "recordPostgresSuite says above whether it wrote the record that an upload needs (RELEASING.md step 7)."
             else -> "PostgreSQL: $skipped of $tests PostgreSQL tests SKIPPED ($modules; KAIT_TEST_POSTGRES_URL not set), " +
                 "so this preflight says nothing about the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
         }

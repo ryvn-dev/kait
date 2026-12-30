@@ -852,10 +852,11 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   Two of the 23 are `DockerChartTest` (`examples/code-chart`) and `DockerSheetChartTest` (`examples/sheet-chat`), in
   which a tool without `onFile` keeps the program's files for the run. The checks that no container is left give one
   in the state `removing` thirty seconds, since the daemon finishes a removal after the run has returned.
-- PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
-  gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
-  many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first
-  (`requirePostgresSuite`, step 7) and stops when any was skipped.
+- PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, so a green local run without a
+  database says nothing about them. `preflight` ends with a line that says how many were skipped and that
+  `requirePostgresSuite` is required before a release. The gate of RELEASING.md step 3 runs them on PostgreSQL 17 and
+  leaves a record of the commit, the number of tests and that none was skipped. The Central upload runs no test: it stops
+  unless there is such a record of exactly its commit (`checkPostgresRecord`, step 7). It trusts that file.
 - Without that variable, `PostgresStructuredOutputRaceTest` and `PostgresIdempotencyKeyRoutesTest` in `kait-ktor` and
   `PostgresReadChildrenTest` and `PostgresTurnStepTest` in `kait-strategies` are assumption-skipped too, and
   `requirePostgresSuite` reads their results as it reads those of `kait-store-jdbc`. The PostgreSQL test of

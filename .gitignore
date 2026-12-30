@@ -7,6 +7,9 @@ build/
 out/
 .kotlin/
 
+# Records of green PostgreSQL runs, one for each commit (RELEASING.md step 7)
+release-records/
+
 # IDE
 .idea/
 *.iml

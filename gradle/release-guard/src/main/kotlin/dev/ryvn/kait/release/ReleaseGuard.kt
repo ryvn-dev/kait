@@ -63,11 +63,11 @@ fun guard(state: RepositoryState): GuardReport {
     return GuardReport(lines, passed)
 }
 
-private fun git(directory: File, vararg arguments: String): String {
+internal fun git(directory: File, vararg arguments: String): String {
     val process = try {
         ProcessBuilder(listOf("git") + arguments).directory(directory).redirectErrorStream(true).start()
     } catch (exception: java.io.IOException) {
-        throw IllegalStateException("releaseGuard needs git on the PATH: ${exception.message}")
+        throw IllegalStateException("the release checks need git on the PATH: ${exception.message}")
     }
     val output = process.inputStream.bufferedReader().readText()
     if (!process.waitFor(2, TimeUnit.MINUTES)) {
@@ -80,6 +80,9 @@ private fun git(directory: File, vararg arguments: String): String {
     return output
 }
 
+internal fun uncommitted(directory: File): List<String> =
+    git(directory, "status", "--porcelain").lines().filter { it.isNotBlank() }.map { it.trim() }
+
 fun runReleaseGuard(directory: File, version: String): GuardReport =
     try {
         git(directory, "fetch", "--quiet", "--tags", "origin", "main")
@@ -87,7 +90,7 @@ fun runReleaseGuard(directory: File, version: String): GuardReport =
         guard(
             RepositoryState(
                 version = version,
-                uncommitted = git(directory, "status", "--porcelain").lines().filter { it.isNotBlank() }.map { it.trim() },
+                uncommitted = uncommitted(directory),
                 head = git(directory, "rev-parse", "HEAD").trim(),
                 originMain = originMain,
                 tags = git(directory, "tag", "--list", "v*").lines().map { it.trim() }.filter { it.isNotEmpty() },

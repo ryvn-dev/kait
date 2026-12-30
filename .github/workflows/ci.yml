@@ -1,6 +1,7 @@
 # The Linux gate from RELEASING.md ("Every release", step 3).
-# The same gate is also run by hand before every push to main.
-# This workflow needs no secrets and publishes nothing.
+# The same gate is also run by hand on every release commit, before it reaches main.
+# This workflow needs no secrets and publishes nothing. Its reports hold the record of the PostgreSQL tests that an upload
+# of the same commit needs (release-records/).
 name: CI
 
 on:
@@ -20,7 +21,8 @@ jobs:
   gate:
     name: gate (JDK ${{ matrix.java }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Ends a hung job. The gate takes about 40 minutes on a fast machine and longer on a hosted runner.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +64,7 @@ jobs:
           path: |
             build/reports/scorecard.md
             build/reports/reliability.md
+            release-records/
             build/preflight-consumer/test-results/test/
             build/preflight-api-consumer/test-results/test/
             build/preflight-bom-consumer/test-results/test/

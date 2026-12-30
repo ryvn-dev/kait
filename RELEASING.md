@@ -16,9 +16,10 @@ Linux gate: on `ubuntu-latest` with JDK 17 and JDK 21, it runs
 with a PostgreSQL service container and `KAIT_TEST_POSTGRES_URL` set,
 so the PostgreSQL store contract in `kait-store-jdbc` runs instead of
 being skipped. It reads the repository only, needs no secrets, and
-never publishes. To run that contract by hand, set
-`KAIT_TEST_POSTGRES_URL` to a JDBC URL that carries the credentials,
-for example `jdbc:postgresql://localhost:5432/kait?user=kait&password=kait`.
+never publishes. The reports of a run hold the record of the PostgreSQL
+tests on its commit, which an upload needs (step 7). To run that
+contract by hand, set `KAIT_TEST_POSTGRES_URL` to a JDBC URL that
+carries the credentials, for example `jdbc:postgresql://localhost:5432/kait?user=kait&password=kait`.
 
 Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
@@ -46,12 +47,14 @@ Credentials are never stored in the repository, in `gradle.properties`
 inside the repository, or in shell history files. Supply them at run
 time as environment variables in the shell session you publish from.
 
-Only the owner does these: the Central Portal account and namespace,
-the user token, the signing key, putting credentials in a shell,
-the signing dry run, the upload, **Publish**, the tag, the
-documentation site, the npm account, `npm publish`, and the hosted
-documentation server. Everything else on this page needs no credentials
-and uploads nothing.
+Only the owner does what needs his credentials: the Central Portal
+account and namespace, the user token, the signing key, putting
+credentials in a shell, the signing dry run, the upload, **Publish**,
+the npm account and `npm publish`. The push to `main`, the tag and the
+documentation site need a GitHub login that may push, and the hosted
+documentation server a token for it; the owner can leave these to
+whoever prepares the release. Everything else on this page needs no
+credentials and uploads nothing.
 
 ## One-time setup (owner only)
 
@@ -87,14 +90,16 @@ and uploads nothing.
 ## Every release
 
 Steps 1 to 4 are the pre-tag sequence; they need no publishing
-credentials. Steps 2 and 4 to 13 are owner only. Each step says where
-its commands run: the repository checkout (its root directory), the
-clean copy in `/tmp/kait-release`, or a Windows machine.
+credentials. Steps 5 to 9 and 12 are owner only. The tests of a commit
+run once, in step 3: the upload in step 7 runs no test and asks for the
+record of that run. Each step says where its commands run: the
+repository checkout (its root directory), the clean copy in
+`/tmp/kait-release`, or a Windows machine.
 
 1. In the repository checkout, start from a clean checkout of the
    commit you want to release: `git status` shows nothing to commit
    and `HEAD` is `origin/main`.
-2. Owner, in the repository checkout: make the release commit locally
+2. In the repository checkout, make the release commit locally
    and do not push it yet. Set the release version in
    `build.gradle.kts` (`version = "..."`) and copy it to the npm
    package, which writes its `package.json` and `package-lock.json`
@@ -152,29 +157,45 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       rm -rf /tmp/kait-release && mkdir /tmp/kait-release
       git archive HEAD | tar -x -C /tmp/kait-release
       cd /tmp/kait-release
-      docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
+      docker network create kait-gate
+      docker run -d --name kait-gate-pg --network kait-gate \
+        -e POSTGRES_USER=kait -e POSTGRES_PASSWORD=kait -e POSTGRES_DB=kait postgres:17
+      docker run --rm --network kait-gate -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w \
+        -e KAIT_TEST_POSTGRES_URL='jdbc:postgresql://kait-gate-pg:5432/kait?user=kait&password=kait' eclipse-temurin:21-jdk \
         ./gradlew --console=plain preflight scorecard reliabilityTable --rerun-tasks
+      docker rm -f -v kait-gate-pg && docker network rm kait-gate
       docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:17-jdk \
         ./gradlew --console=plain rehearseRelease --rerun-tasks
+      mkdir -p "$OLDPWD/release-records" && cp release-records/*.properties "$OLDPWD/release-records/"
       ```
 
-      The first command is the gate on JDK 21; the second repeats the
-      release rehearsal on JDK 17, the oldest JDK Kait supports.
+      The first Gradle command is the gate on JDK 21; the second repeats
+      the release rehearsal on JDK 17, the oldest JDK Kait supports. The
+      last line brings the record of the PostgreSQL tests into the
+      repository checkout, where the upload looks for it (step 7).
+      The copy has no `.git`; `git archive` writes the hash of the
+      commit into `gradle/release-guard/commit.txt`, and the record takes
+      it from there. The gate may run on another machine: bring its file
+      in `release-records/` over in the same way.
 
       It needs network access for Maven Central and the Gradle plugin
       portal (the consumer project resolves its plugins there).
    2. Read what the gates checked; each is part of `preflight`:
       - Tests: every module is cleaned, built, and tested, including
         the README and `docs/production.md` example contract tests in
-        `kait-test` and `kait-ktor`. Without `KAIT_TEST_POSTGRES_URL`
-        the PostgreSQL tests of `kait-store-jdbc`, `kait-strategies`
-        and `kait-ktor` are skipped, and `preflight` ends with
+        `kait-test` and `kait-ktor`. With `KAIT_TEST_POSTGRES_URL` set,
+        as in step 1, `preflight` prints `PostgreSQL record:
+        release-records/<commit>.properties`, or why it wrote none.
+        Without it the PostgreSQL tests of `kait-store-jdbc`,
+        `kait-strategies` and `kait-ktor` are skipped, and `preflight`
+        ends with
         `PostgreSQL: <n> of <m> PostgreSQL tests SKIPPED ...;
         requirePostgresSuite is required before a release`: a green
-        preflight then says nothing about the PostgreSQL store, which
-        step 7 checks. The tests of `kait-tools-code` that start
-        containers are skipped where no Docker daemon can start one, so
-        also in the Linux gate, whose container has none; the line
+        preflight then says nothing about the PostgreSQL store, and the
+        upload in step 7 refuses the commit. The tests of
+        `kait-tools-code` that start containers are skipped where no
+        Docker daemon can start one, so also in the Linux gate, whose
+        container has none; the line
         `Docker: ...` of `preflight` counts them. When
         `kait-tools-code/src/main` changed since the commit that [code
         tools](docs/guide/code-tools.md#state-of-the-evidence) names,
@@ -354,10 +375,10 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       plugins. A fresh local repository (`/tmp/m2` inside the
       container) makes sure no earlier rehearsal's jars are reused.
 
-   4. `releaseGuard`'s git steps, in `/tmp/kait-release`: the Docker
-      image has no git, so
-      `ReleaseGuardGitTest` skips there with a message. Run it with git
-      installed in the same container:
+   4. The git steps of `releaseGuard` and of the PostgreSQL record, in
+      `/tmp/kait-release`: the Docker image has no git, so
+      `ReleaseGuardGitTest` and `PostgresRecordGitTest` skip there with a
+      message. Run them with git installed in the same container:
 
       ```bash
       docker run --rm -v "$PWD":/w -v kait-gradle-cache:/root/.gradle -w /w eclipse-temurin:21-jdk \
@@ -367,8 +388,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       It builds a temporary origin and checkout and checks that a dirty
       tree, a `HEAD` ahead of or behind `origin/main`, and a version not
       newer than the latest `v*` tag on origin are refused, and that a
-      clean release prints the tag command. Its 5 tests must not be
-      skipped (`gradle/release-guard/build/test-results/test`).
+      clean release prints the tag command. It also checks that a record
+      counts for its own commit only, that none is written when the tree
+      was dirty or `HEAD` moved during the tests, and that one made in a
+      `git archive` copy is accepted in the checkout. The 12 tests of the
+      two classes must not be skipped
+      (`gradle/release-guard/build/test-results/test`).
 
    5. Windows gate, recommended, on a Windows machine (also run once
       per batch of changes, not only before a release). To get the
@@ -450,7 +475,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       nothing. It must end with
       `The pages are those of Kait <version>`, and `git status` must
       still show nothing to commit.
-4. Owner, back in the repository checkout (`cd` to its root; the
+4. Back in the repository checkout (`cd` to its root; the
    `/tmp/kait-release` copy has no `.git`, so nothing below works
    there): push the release commit to `main` (`git push origin
    HEAD:main`) and run the release guard:
@@ -466,9 +491,11 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    latest `v*` tag by semantic-version order (`0.1.0-alpha.1` <
    `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
    line is the exact tag command for step 11. Every Central upload task
-   (step 7) runs it again first, with `requirePostgresSuite`, and stops
-   when either fails. Steps 5 to 9 and
-   11 to 13 run in the repository checkout.
+   (step 7) runs it again first, with `checkPostgresRecord`, and stops
+   when either fails. Run `./gradlew checkPostgresRecord` here too: it
+   needs no credentials, and it says now whether the upload will accept
+   the record of step 3. Steps 5 to 9 and 11 to 13 run in the
+   repository checkout.
 5. Open a new terminal for the credentials, so they disappear when it
    closes, and `cd` to the repository root in it. PowerShell:
 
@@ -509,10 +536,30 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `build/preflight-repo/io/github/ryvn-dev/` must now have a matching
    `.asc` file. Verify one: `gpg --verify <file>.pom.asc <file>.pom`.
 7. Upload to the Central Portal as a deployment that is not released
-   yet. The upload first runs the tests of three modules and needs a
-   PostgreSQL database for them, so in the same terminal start one and
-   point the tests at it (Docker; stop it after the upload with
-   `docker stop kait-release-pg`):
+   yet:
+
+   ```
+   gradlew.bat publishToMavenCentral
+   ./gradlew publishToMavenCentral
+   ```
+
+   The build runs `releaseGuard` and `checkPostgresRecord` first, and no
+   test. `checkPostgresRecord` stops the upload unless
+   `release-records/<commit>.properties` says that the `Postgres*` test
+   classes of `kait-store-jdbc`, `kait-strategies` and `kait-ktor` ran
+   with none skipped on exactly the commit at `HEAD`, and the working
+   tree is clean. The gate of step 3 made that file. It trusts the file:
+   it holds the commit, the time, the JDK and the number of tests of
+   each module, and nothing stops a person from writing one by hand.
+
+   Without a record of this commit, make one before you open the
+   terminal of step 5, once. It takes as long as the tests of three
+   modules (30 minutes and more). `requirePostgresSuite` runs them, writes
+   the record and prints `PostgreSQL suite: <n> tests, none skipped` with
+   the number of each module; it stops before the tests when
+   `KAIT_TEST_POSTGRES_URL` is not set or the tree is dirty, and after
+   them when one was skipped. It needs a PostgreSQL database (Docker;
+   stop it afterwards with `docker stop kait-release-pg`):
 
    ```
    docker run -d --rm --name kait-release-pg -p 5432:5432 -e POSTGRES_USER=kait -e POSTGRES_PASSWORD=kait -e POSTGRES_DB=kait postgres:17
@@ -522,23 +569,18 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `$env:KAIT_TEST_POSTGRES_URL = "jdbc:postgresql://localhost:5432/kait?user=kait&password=kait"`;
    macOS/Linux:
    `export KAIT_TEST_POSTGRES_URL='jdbc:postgresql://localhost:5432/kait?user=kait&password=kait'`.
-   Then upload:
+   Then:
 
    ```
-   gradlew.bat publishToMavenCentral
-   ./gradlew publishToMavenCentral
+   gradlew.bat requirePostgresSuite
+   ./gradlew requirePostgresSuite
    ```
 
-   The build runs `releaseGuard` and `requirePostgresSuite` first.
-   `requirePostgresSuite` runs the tests of `kait-store-jdbc`,
-   `kait-strategies` and `kait-ktor` and stops the upload unless
-   `KAIT_TEST_POSTGRES_URL` is set and the `Postgres*` test classes of
-   each reported results with none skipped; it prints `PostgreSQL
-   suite: <n> tests in <m> classes, none skipped` and the number of
-   each module.
-   The everyday `preflight` and the gates in step 3 still skip those
-   tests without a database, and `preflight` says so in its last line. Then the build uploads the deployment
-   and ends. It does not wait for the Portal to validate it, and prints
+   The everyday `preflight` skips those tests without a database, writes
+   no record, and says so in its last lines.
+
+   The upload sends the deployment to the Portal and ends. It does not
+   wait for the Portal to validate it, and prints
    `Skipping deployment validation!`; it never releases it
    (`automaticRelease = false` in `build.gradle.kts`, which no Gradle
    property overrides).
@@ -591,8 +633,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
     (`git tag v<version> <commit>`), then `git push origin v<version>`.
     Then publish the documentation site from that commit, as
     [site/README.md](site/README.md#publish-it) says.
-12. Publish the npm package of the documentation server from the same
-    commit, once its site is up: the package holds the pages of that
+12. Owner: publish the npm package of the documentation server from the
+    same commit, once its site is up: the package holds the pages of that
     site, and its search returns their addresses. The commands run in
     `site/docs-server`.
 

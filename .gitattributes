@@ -2,3 +2,4 @@
 gradlew text eol=lf
 *.api text eol=lf
 **/stored-bytes/*.txt text eol=lf
+gradle/release-guard/commit.txt export-subst
