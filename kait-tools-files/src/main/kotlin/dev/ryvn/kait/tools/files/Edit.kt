@@ -11,12 +11,11 @@ internal class Print private constructor(val length: Int, private val rolling: L
         repeat(length - 1) { leaving *= BASE }
         val starts = mutableListOf<Int>()
         var hash = rollingOf(bytes, length)
-        var tried = 0
         for (start in 0..bytes.size - length) {
             if (start > 0) hash = (hash - bytes[start - 1] * leaving) * BASE + bytes[start + length - 1]
-            if (hash != rolling) continue
-            if (++tried > MOST_PLACES) return Places(starts, more = true)
-            if (sha256(bytes, start, length) == sha) starts += start
+            if (hash != rolling || sha256(bytes, start, length) != sha) continue
+            if (starts.size == MOST_PLACES) return Places(starts, more = true)
+            starts += start
         }
         return Places(starts, more = false)
     }
@@ -41,11 +40,11 @@ internal class Print private constructor(val length: Int, private val rolling: L
         }
 
         private const val BASE = 1_099_511_628_211L
-
-        /** Beyond so many places an edit is refused anyway; it bounds the work on a file made of one repeated text. */
-        private const val MOST_PLACES = 1_000
     }
 }
+
+/** Beyond so many places an edit is refused anyway; it bounds the work on a file made of one repeated text. */
+private const val MOST_PLACES = 1_000
 
 internal val SHA_256 = Regex("[0-9a-f]{64}")
 
@@ -54,7 +53,7 @@ internal fun sha256(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size)
 
 internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
-/** Where a text is; [more] when it may be at further places too. */
+/** Where a text is; [more] when it is at further places too. */
 internal class Places(val starts: List<Int>, val more: Boolean)
 
 /** What an edit is to do in a file as it is. */
@@ -76,9 +75,11 @@ internal sealed interface Edit {
  */
 internal fun editIn(bytes: ByteArray, old: Print, new: Print): Edit {
     val olds = old.placesIn(bytes)
+    if (olds.more) return Edit.Several("more than $MOST_PLACES places")
     val news = new.placesIn(bytes)
-    if (olds.more || news.more) return Edit.Several("more places than these tools count")
-    val own = olds.starts.filterNot { start -> news.starts.any { it <= start && start + old.length <= it + new.length } }
+    // Were the old text a part of the new one, it would be there at least as often: so when there are more new ones, it is not.
+    fun inNew(start: Int) = !news.more && news.starts.any { it <= start && start + old.length <= it + new.length }
+    val own = olds.starts.filterNot(::inNew)
     return when {
         own.isEmpty() -> if (news.starts.isNotEmpty() || new.length == 0) Edit.Done else Edit.NotThere
         olds.starts.size == 1 -> Edit.At(own.single())

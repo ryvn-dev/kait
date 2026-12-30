@@ -170,6 +170,32 @@ class WriteToolsTest {
     }
 
     @Test
+    fun `an old text is counted up to 1000 places, and told as more only when there are more`() = runBlocking {
+        for ((times, places) in listOf(999 to "999 places", 1_000 to "1000 places", 1_001 to "more than 1000 places")) {
+            for (file in listOf("open;\n".repeat(times), "open;\n".repeat(times) + "shut;\n".repeat(1_200))) {
+                folder.text("a.txt", file)
+                assertEquals(
+                    "Nothing was written: oldText is in \"a.txt\" at $places. Take in more of the lines around the one you mean.",
+                    writer().editRefusal("a.txt", "open", "shut"),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `an old text that is there once is replaced however often the new one stands in the file`() = runBlocking {
+        val key = writer().declaredKey("file_edit", """{"path":"a.txt","oldText":"opne","newText":"open"}""")
+        for (times in listOf(998, 999, 1_000, 1_001, 1_200)) {
+            folder.text("a.txt", "open;\n".repeat(times) + "opne;\n")
+            assertFalse(fileWriteLanded(folder, key))
+            assertEquals("Edited \"a.txt\" at line ${times + 1}.", writer().edit("a.txt", "opne", "open"), "$times")
+            assertEquals("open;\n".repeat(times + 1), folder.resolve("a.txt").readText())
+            assertTrue(fileWriteLanded(folder, key), "$times")
+            assertContains(writer().edit("a.txt", "opne", "open"), "so nothing was written now.")
+        }
+    }
+
+    @Test
     fun `every edit of small files is found done when it is asked again, unless its old text is left elsewhere`() {
         val texts = (0..4).flatMap { length -> strings("ab", length) }
         var done = 0

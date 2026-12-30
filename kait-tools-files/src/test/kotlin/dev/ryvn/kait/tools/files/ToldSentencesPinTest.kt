@@ -110,7 +110,7 @@ class ToldSentencesPinTest {
             refused("one ("),
         )
         assertEquals(
-            "Nothing was written: oldText is in \"a.txt\" at more places than these tools count. Take in more of the lines around the one you mean.",
+            "Nothing was written: oldText is in \"a.txt\" at more than 1000 places. Take in more of the lines around the one you mean.",
             kit().editRefusal("a.txt", "one", "1"),
         )
     }

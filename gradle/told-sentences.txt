@@ -242,7 +242,7 @@ tools-code/Texts.result.6 model kait-tools-code/src/main/kotlin/dev/ryvn/kait/to
 tools-code/Texts.result.7 model kait-tools-code/src/main/kotlin/dev/ryvn/kait/tools/code/Texts.kt 3c0f18e7e38e not measured
 tools-code/Texts.result.8 model kait-tools-code/src/main/kotlin/dev/ryvn/kait/tools/code/Texts.kt bf8a2e3c21bf not measured
 tools-code/Texts.result.9 model kait-tools-code/src/main/kotlin/dev/ryvn/kait/tools/code/Texts.kt 493221997478 not measured
-tools-files/Edit.editIn model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Edit.kt 3011b2bd7ec0 not measured
+tools-files/Edit.editIn model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Edit.kt 26242858dec5 not measured
 tools-files/FileTools.FILES_ARE_DATA model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt e44c8bdf4e7b not measured
 tools-files/FileTools.ListFilesInput model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt ad82046dbad2 not measured
 tools-files/FileTools.ListFilesInput.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 2f05540f13be not measured
