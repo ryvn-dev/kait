@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,6 +30,7 @@ class DoubleRefundTest {
             })
             .call("refund", desk -> desk.chat("Please refund my booking b1."))
             .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund())
+            .keep(Path.of("src/test/resources/kait/refund-booking")) // commit this folder
             .run();
     }
 
@@ -47,6 +49,16 @@ class DoubleRefundTest {
         assertTrue(report.contains("Broken rule: a booking is refunded at most once. This is your rule."), report);
         assertTrue(report.contains("There are 2 refunds of b1"), report);
         assertTrue(report.contains("Told at last: \"refund\" was told \"Booking b1 is refunded.\"."), report);
+        assertTrue(report.contains(TWICE), report);
+    }
+
+    @Test
+    void theKeptHistoryFailsWhenTheFaultComesBack() throws IOException {
+        var kept = Path.of("src/test/resources/kait/refund-booking");
+        var copy = Files.createDirectories(folder.resolve("refund-booking/histories")).getParent(); // a folder belongs to one test
+        for (var file : List.of("promises.txt", "histories/1faf4a1c.txt", "histories/685bcc6e.txt")) Files.copy(kept.resolve(file), copy.resolve(file));
+        var report = reportOf(searchOfTheFirstTool().keep(copy));
+        assertTrue(report.contains("It was played first, as every kept history is"), report);
         assertTrue(report.contains(TWICE), report);
     }
 
