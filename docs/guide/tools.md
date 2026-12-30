@@ -408,9 +408,10 @@ The key is stable only as far as your function is deterministic for the same log
 or run id in the key: the same write asked again in a new request then runs twice.
 
 A turn of `start`, `resume` or `streamTurn` (experimental) also uses this key to see that an earlier request is still
-unsettled. It then does not send the write, whatever the other arguments are, and the model reads that the earlier request
-is being checked ([after an unknown outcome](../durable-steps.md#reconciling-a-started-step)). So put the tenant in the key:
-equal keys of two tenants hold each other up.
+unsettled. It then does not send the write, whatever the other arguments are, unless a person approved this call. The model
+reads that the earlier request is being checked
+([after an unknown outcome](../durable-steps.md#reconciling-a-started-step)). So put the tenant in the key: equal keys of two
+tenants hold each other up.
 
 Under `repeat = WriteRepeat.NewWrite`, the key is the operation id `runId:step:index`: the run id, the model step (from
 0) and the call's position in that step (from 0). In the run id, `%`, `:` and `@` are written `%25`, `%3A` and `%40`, so

@@ -266,7 +266,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   a turn of `start`, `resume` or `streamTurn`, a write that is still
   unsettled (same tool, and the same arguments earlier in the run or
   the same declared key earlier in the run or in another run) until
-  `reconcileCompleted` or `reconcileFailed`; `invoke` and `stream` send it again.
+  `reconcileCompleted` or `reconcileFailed`; a call that a person approved is sent,
+  and `invoke` and `stream` send it again.
   The model then tells the user that the earlier request is being checked.
   Kait checks nothing itself, so make that true: `onToolRejected` gets a
   `ToolDeniedException` whose `reason` names the run, step and version,

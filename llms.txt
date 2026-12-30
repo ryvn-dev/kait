@@ -378,7 +378,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   a turn of `start`, `resume` or `streamTurn`, a write that is still
   unsettled (same tool, and the same arguments earlier in the run or
   the same declared key earlier in the run or in another run) until
-  `reconcileCompleted` or `reconcileFailed`; `invoke` and `stream` send it again. Under
+  `reconcileCompleted` or `reconcileFailed`; a call that a person approved is sent,
+  and `invoke` and `stream` send it again. Under
   `WriteRepeat.NewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
   from 0; `runId:<step id>@<version>:step:index` inside the
