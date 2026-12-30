@@ -342,7 +342,11 @@ class VerifyEffectsTest {
         val pass = search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario)
         assertContains(pass, ", 1 kept in $dir")
         val file = dir.resolve("histories").listDirectoryEntries().single().fileName
-        assertContains(pass, "\nThe kept history was played first and breaks no rule any more: $file (stop-after@act#1): \"refund\" was told \"")
+        assertContains(
+            pass,
+            "\nThe kept history was played first and breaks no rule of this search any more: $file (stop-after@act#1): \"refund\" was told " +
+                "\"refunded\". That is what the callers are told now; whether it is right, the search does not know.\n",
+        )
         val promises = dir.resolve("promises.txt").readText()
         assertContains(promises, "fault  lost  searched")
         assertContains(promises, "rule  \"$refusedRule\"  searched")

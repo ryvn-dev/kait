@@ -66,6 +66,7 @@ internal class WriteSearch<A>(
 
     /** The kept histories that were played and broke no rule, each with what its callers were told at last. */
     private val keptThatHold = mutableListOf<String>()
+    private var keptWasTold = false
     private var cleanConfigurations: Configurations? = null
 
     /** What the set-up of connections did, which no history shows. */
@@ -129,6 +130,7 @@ internal class WriteSearch<A>(
             if (faults.first() !in result.fired) return unusable(cannotBegin(one, faults, clean))
             if (result.broken.isNotEmpty()) return counterexample(listOf(result), "It was played first, as every kept history is; nothing else was searched.")
             replayed += result
+            keptWasTold = keptWasTold || result.told.isNotEmpty()
             keptThatHold += "${one.file.fileName} (${one.replay})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
             faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
         }
@@ -470,7 +472,10 @@ internal class WriteSearch<A>(
             }
             if (keptThatHold.isNotEmpty()) {
                 val one = keptThatHold.size == 1
-                appendLine("The kept ${if (one) "history was" else "histories were"} played first and ${if (one) "breaks" else "break"} no rule any more: ${keptThatHold.joinToString("; ")}.")
+                appendLine(
+                    "The kept ${if (one) "history was" else "histories were"} played first and ${if (one) "breaks" else "break"} no rule of this search any more: " +
+                        "${keptThatHold.joinToString("; ")}." + if (keptWasTold) TOLD_NOW else "",
+                )
             }
             differentAnswers?.let { appendLine(it) }
             rowsNotCompared(clean)?.let { appendLine(it) }
@@ -679,6 +684,7 @@ internal class WriteSearch<A>(
         val PROBE = 40.milliseconds
         const val OTHER_ORDERS = "Other orders of calls: searchMoves."
         const val COMMIT_NOT_PLAYED = "a commit that the database refuses"
+        const val TOLD_NOW = " That is what the callers are told now; whether it is right, the search does not know."
         const val SHOWN = 8
         const val LONGEST_TOLD = 300
         val answered = Regex(", which (returns|throws) .*")
