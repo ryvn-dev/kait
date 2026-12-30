@@ -206,6 +206,20 @@ class CumulativeApprovalTest {
     }
 
     @Test
+    fun `an approval given for a later call stays valid when an approver raises an earlier amount`() = runBlocking {
+        val script = TurnScript(calls(refund("a", 150), refund("b", 60)))
+        val (first, second) = waiting(start(script))
+        assertEquals("210 in total", second.because)
+        assertEquals(listOf(first.approvalId), agent(script).decide("r1", aliceOwner, approve(second)).map { it.approvalId })
+
+        val turn = resume(script, approve(first, amount = 190))
+
+        assertIs<Turn.Completed>(turn)
+        assertEquals(listOf(190, 60), ran)
+        assertEquals(listOf(first.approvalId, second.approvalId), store.loadRun("r1")!!.approvals.map { it.approvalId })
+    }
+
+    @Test
     fun `a rule asked again on a resume never takes a person away`() = runBlocking {
         val script = TurnScript(calls(refund("a", 60), refund("b", 60)))
         val pending = waiting(start(script)).single()

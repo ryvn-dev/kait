@@ -16,6 +16,7 @@ import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
@@ -151,6 +152,22 @@ abstract class JdbcApprovalResumeTest {
             assertEquals(ExecutionConflictReason.StepOutcomeUnknown, refused.reason)
             assertEquals(0, desk.bookings.get())
         }
+    }
+
+    @Test
+    fun `a step started without an owner and a lease, as 0_1_0-alpha_1 recorded it, is an unknown outcome at once`(): Unit = runBlocking {
+        approved()
+        val intent = buildJsonObject {
+            put("v", 1)
+            put("idempotencyKey", "$RUN:book@1")
+        }
+        process().startStep(RUN, BOOK, intent, process().loadRun(RUN)!!.run.version)
+
+        val unknown = assertFailsWith<ExecutionConflictException> { run(process()) }
+
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertIs<StepRecord.Started>(process().loadRun(RUN)!!.stepRecord(BOOK))
+        assertEquals(0, desk.bookings.get())
     }
 
     @Test
