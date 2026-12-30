@@ -90,9 +90,23 @@ tasks.test {
 
 `settings.gradle.kts` needs one line: `rootProject.name = "booking-desk"`.
 
+With Maven, start from [this `pom.xml`](compatibility.md#with-maven). It has `kait-test`, the coroutines test library and the
+JUnit one. The test needs one more dependency, the JDBC driver of its database, here SQLite:
+
+```xml
+<dependency>
+    <groupId>org.xerial</groupId>
+    <artifactId>sqlite-jdbc</artifactId>
+    <version>3.55.0.0</version>
+    <scope>test</scope>
+</dependency>
+```
+
+The dependency `kait` and the serialization plugin of that `pom.xml` are for the agent further down. This part needs neither.
+
 ### 3. Run it and read the story
 
-Run `gradle test`. The test fails, and the report says what a caller goes through:
+Run `gradle test`, or `mvn test`. The test fails, and the report says what a caller goes through:
 
 ```text
 verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. [...]

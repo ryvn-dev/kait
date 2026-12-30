@@ -242,6 +242,17 @@ class DocsChecksTest {
         assertContains(checkOverclaims(root).single(), "permits nothing")
     }
 
+    @Test
+    fun `an overclaim in the README of an example or in the KDoc of a module is found`() {
+        write("examples/shop/README.md", "# Shop\n\nA test kit for proving the boundary holds.\n")
+        write("kait-api/src/main/kotlin/Store.kt", "/**\n * Holds every\n * guarantee. Prove it with a test.\n */\npublic interface Store\n")
+        write("kait-api/src/test/kotlin/StoreTest.kt", "// Says that it is proven.\n")
+        assertEquals(
+            listOf("examples/shop/README.md:3: \"proving\"", "kait-api/src/main/kotlin/Store.kt:3: \"prove\"", "kait-api/src/main/kotlin/Store.kt:2: \"every guarantee\""),
+            checkOverclaims(root).problems.map { it.substringBefore(" claims") },
+        )
+    }
+
     private fun firstScreen(page: String) = write("page.md", page).let { checkFirstScreen(root, listOf("page.md")) }
 
     @Test

@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * Experimental: where the bytes of files live, each under the run that owns it and the hash of its bytes. Kait's own
- * are `InMemoryFileStore` and `JdbcFileStore`; write one over object storage and prove it with `FileStoreContract` of
+ * are `InMemoryFileStore` and `JdbcFileStore`; write one over object storage and test it with `FileStoreContract` of
  * kait-test. Run ids and file ids are data: an implementation never builds a path or a statement from their text. A
  * failure of the storage is an exception from any of the four functions, never a null and never a file cut short.
  */

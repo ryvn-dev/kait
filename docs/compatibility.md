@@ -122,7 +122,8 @@ within 1.x, so a newer 1.x in your build is fine.
 ### With Maven
 
 This is a whole `pom.xml` for the agent and test of the [quickstart](quickstart.md), with sources in `src/main/kotlin`
-and tests in `src/test/kotlin`; run it with `mvn test`:
+and tests in `src/test/kotlin`; run it with `mvn test`. The first part of that page, the test of a service, needs
+[one more dependency](quickstart.md#2-write-the-test), the JDBC driver:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -248,7 +249,10 @@ version by itself and needs nothing here.
   uses neither. That `pom.xml` was run once by hand, on 2026-12-28 with
   Maven 3.10.3 on JDK 21: `mvn test` took 0.3.0-alpha.1 from Maven
   Central, compiled the program of the quickstart and passed two of
-  its tests. The program itself was not run.
+  its tests. The program itself was not run. Nor was the first part of
+  the quickstart run with that `pom.xml`: 0.3.0-alpha.1 has no
+  `verifyEffects`. `preflight/maven-project` runs the test of that part
+  with the same added dependencies, against the artifacts of the release.
 - Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.
