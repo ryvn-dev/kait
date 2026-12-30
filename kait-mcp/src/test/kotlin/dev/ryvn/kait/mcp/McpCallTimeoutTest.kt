@@ -202,8 +202,9 @@ class McpCallTimeoutTest {
         try {
             coroutineScope { block(Site("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp", asked, gateway)) }
         } finally {
-            // Off the dispatcher of the calls under test: a stop blocks its thread, and as many at once as there are cores wait
-            // for a thread to end the server on until Ktor gives up after 5 seconds, and every call with them.
+            // Not stop(): it blocks its thread, and servers that stop at once can then hold every thread that the calls under test
+            // and the end of the servers themselves need. stopSuspend() does that blocking on the IO dispatcher and suspends here.
+            // NonCancellable: the server is stopped also when this call was cancelled.
             withContext(NonCancellable) { http.stopSuspend(0, 0) }
         }
     }
