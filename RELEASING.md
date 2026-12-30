@@ -538,7 +538,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    each module.
    The everyday `preflight` and the gates in step 3 still skip those
    tests without a database, and `preflight` says so in its last line. Then the build uploads the deployment
-   and waits until the Portal has validated it; it never releases it
+   and ends. It does not wait for the Portal to validate it, and prints
+   `Skipping deployment validation!`; it never releases it
    (`automaticRelease = false` in `build.gradle.kts`, which no Gradle
    property overrides).
 8. Open **Deployments** on <https://central.sonatype.com>. Wait for the
