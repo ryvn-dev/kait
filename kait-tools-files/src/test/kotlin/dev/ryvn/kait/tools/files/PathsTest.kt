@@ -99,12 +99,16 @@ class PathsTest {
     }
 
     @Test
-    fun `a link that stays in the folder can be read when the path names it`() = runBlocking {
+    fun `a link that the path names is followed when it stays in the folder, and one met on the way is not`() = runBlocking {
         folder.text("2024/q3.md", "third")
+        folder.text("2023/q3.md", "third too")
         folder.link("latest", folder.resolve("2024"))
+        folder.link("2024/before", folder.resolve("2023"))
         val kit = kit(folder)
         assertEquals("1 line, all there is.\n1\tthird", kit.read("latest/q3.md"))
-        assertEquals("1 entry, all there is.\n[\"2024/q3.md\",\"file\",5]", kit.list("latest"))
+        assertEquals("2 entries, all there are.\n[\"2024/before\",\"link\",null]\n[\"2024/q3.md\",\"file\",5]", kit.list("latest", depth = 9))
+        assertEquals("1 matching line. Not searched: 1 link.\n[\"2024/q3.md\",1,\"third\"]", kit.search("third", "latest"))
+        assertEquals("1 matching line, all there is.\n[\"2023/q3.md\",1,\"third too\"]", kit.search("third", "latest/before"))
     }
 
     @Test
