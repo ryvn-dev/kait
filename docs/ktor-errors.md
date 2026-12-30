@@ -81,9 +81,14 @@ retryable, because sending it again fails the same way.
 | `budgetMiddleware(maxTokens, key)`: the tokens of every run with the same key | KAIT-E102 | limit_exceeded |
 | `budgetMiddleware(maxTokens, maxCost, pricing)` of one run, or a `withBudget` block | KAIT-E111 | budget_exceeded |
 
-The body of every `limit_exceeded` says "Simplify the request.", also when a total over runs is used up. A simpler request
-is refused then too, until the next period of the key. The body does not tell the two cases apart; the message of the
-exception does, which names the limit: `budgetTotalTokens#1` for such a total. For an answer of your own, compare
+The body of KAIT-E101 says "Simplify the request.". KAIT-E102 stands for a limit of one run and for a total over runs, and
+its body says what to do about each:
+
+> The agent reached a configured limit. If it is a limit of one run, simplify the request. If it is a total over several
+> runs, the total is used up: a simpler request is refused too, until the total's next period.
+
+The body does not tell the two cases apart. The message of the exception does. It names the limit: `budgetTotalTokens#1`
+for a total. The next period begins when your `key` function gives another key. For an answer of your own, compare
 `store.limitTotal(key).used` with your `maxTokens` before the run
 ([A limit over every run](production.md#a-limit-over-every-run)).
 

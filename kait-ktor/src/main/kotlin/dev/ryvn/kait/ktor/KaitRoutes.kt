@@ -644,8 +644,15 @@ private fun kaitErrorByCode(
         "tool_timeout", "A tool timed out. Retry or simplify the request.",
         retryable = true, code = code,
     )
-    "KAIT-E101", "KAIT-E102" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+    "KAIT-E101" -> HttpStatusCode.UnprocessableEntity to errorResponse(
         "limit_exceeded", "The agent exceeded its configured limit. Simplify the request.",
+        retryable = false, code = code,
+    )
+    // One code for a limit of one run and for a total over runs, so the sentence has to be true of both.
+    "KAIT-E102" -> HttpStatusCode.UnprocessableEntity to errorResponse(
+        "limit_exceeded",
+        "The agent reached a configured limit. If it is a limit of one run, simplify the request. If it is a total over " +
+            "several runs, the total is used up: a simpler request is refused too, until the total's next period.",
         retryable = false, code = code,
     )
     "KAIT-E123" -> HttpStatusCode.Conflict to errorResponse(

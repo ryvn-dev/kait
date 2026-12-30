@@ -5,11 +5,13 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -89,6 +91,21 @@ class KtorErrorTableTest {
         }
         assertEquals(listOf(typeOf(null), typeOf(StepKey("book", 1))), rows.map { it[2] })
         assertEquals(listOf("turn_running", "step_running"), rows.map { it[2] })
+    }
+
+    @Test
+    fun `KAIT-E102 says what to do about a limit of one run and about a total that is used up, as the page quotes it`() {
+        val message = kaitHttpError(LimitExceededException("probe")).second.error.message
+        assertEquals(
+            "The agent reached a configured limit. If it is a limit of one run, simplify the request. If it is a total over " +
+                "several runs, the total is used up: a simpler request is refused too, until the total's next period.",
+            message,
+        )
+        assertContains(docLines().joinToString(" ") { it.removePrefix("> ") }, message)
+        assertEquals(
+            "The agent exceeded its configured limit. Simplify the request.",
+            kaitHttpError(KaitConfigurationException("KAIT-E101", "probe")).second.error.message,
+        )
     }
 
     @Test

@@ -204,6 +204,10 @@ In production, with any store:
   `why` and `since`, for the types `unknown_outcome` and `step_running`.
   A client that refuses JSON fields it does not know, as
   kotlinx.serialization does unless told otherwise, has to allow them.
+- The error body of the `kait-ktor` routes has another `message` for
+  KAIT-E102. It now also says what to do when a total over several runs
+  is used up. Status, type and code are as before. A client that compares
+  the text has to change.
 - An approval that expires while its `approvers` rule is asked is no
   longer used, so the call does not run. When your rule takes long, let
   approvals live longer than that.
