@@ -121,7 +121,10 @@ internal class ListFilesInput(
         "Lists only what fits, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the listed folder on.",
     )
     val glob: String? = null,
-    @Description("How many levels of folders to list. Leave it out for 1, which is the folder alone, or for all of them with a glob.")
+    @Description(
+        "Number of levels of folders to list, counted from 1, which is the folder alone. Leave it out for 1, or for every level when you " +
+            "give a glob.",
+    )
     val depth: Int? = null,
     @Description("Number of the first entry to return, counted from 1. Leave it out for the first page.")
     val fromEntry: Long = 1,

@@ -54,7 +54,8 @@ class ToldSentencesPinTest {
             "file_list" to mapOf(
                 "path" to "The folder to list, such as \"reports\". Leave it out for the whole folder you work in.",
                 "glob" to "Lists only what fits, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the listed folder on.",
-                "depth" to "How many levels of folders to list. Leave it out for 1, which is the folder alone, or for all of them with a glob.",
+                "depth" to "Number of levels of folders to list, counted from 1, which is the folder alone. Leave it out for 1, or for every level when " +
+                    "you give a glob.",
                 "fromEntry" to "Number of the first entry to return, counted from 1. Leave it out for the first page.",
             ),
             "file_read" to mapOf(
