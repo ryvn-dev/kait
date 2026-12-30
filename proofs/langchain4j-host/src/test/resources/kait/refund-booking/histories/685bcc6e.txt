@@ -1,0 +1,9 @@
+# A history that broke a rule, kept by verifyEffects. Commit this file: the test plays it first in every run, before it searches.
+# Broken rule: A commit that reports a failure misleads no caller
+verifyEffects  lost@commit#1
+
+The history, lost@commit#1:
+  1. The caller calls "refund".
+  2. The database carries out commit#1 (INSERT INTO refunds).
+  3. The answer to commit#1 is lost: the application sees an SQLException, and the process goes on [lost@commit#1].
+  4. "refund" returns "The connection to the database broke during the commit.".

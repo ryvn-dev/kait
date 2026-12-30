@@ -1,0 +1,14 @@
+# The promises of this application. A test compares these lines and never changes them. To accept a change, run the test once with KAIT_VERIFY_ACCEPT set to the reason.
+kait-promises 2
+fault  lost  searched
+fault  stop-after  searched
+fault  stop-after-answer  searched
+fault  stop-before  searched
+fault  unsent  searched
+history  1faf4a1c  kept
+history  685bcc6e  kept
+rule  "A commit that reports a failure misleads no caller"  searched
+rule  "A stop changes nothing that a caller is told"  searched
+rule  "One idempotency key takes effect once"  searched
+rule  "The same business write is not made under two keys"  searched
+rule  "a booking is refunded at most once"  searched

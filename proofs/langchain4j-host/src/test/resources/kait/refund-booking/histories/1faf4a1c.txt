@@ -1,0 +1,12 @@
+# A history that broke a rule, kept by verifyEffects. Commit this file: the test plays it first in every run, before it searches.
+# Broken rule: a booking is refunded at most once
+verifyEffects  stop-after@commit#1
+
+The history, stop-after@commit#1:
+  1. The caller calls "refund".
+  2. The database carries out commit#1 (INSERT INTO refunds).
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "refund" again.
+  6. The database carries out commit#2 (INSERT INTO refunds).
+  7. "refund" returns "Booking b1 is refunded.".
