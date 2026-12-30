@@ -87,6 +87,7 @@ uploaded to the provider's file storage.
 | `audio/wav`, `audio/mpeg` (mp3) | `input_audio` | `input_audio` |
 | any other type | refused | refused |
 
+- `image/jpg`, `audio/x-wav`, `audio/wave` and `audio/mp3` are taken for the type in the table that they mean.
 - A type that is not in the table is [KAIT-E212](../errors.md#kait-e212) before anything is sent. Convert the file, or
   put its text into the message.
 - Whether the model can look at a picture or listen to a recording is up to the model you name. A server that refuses

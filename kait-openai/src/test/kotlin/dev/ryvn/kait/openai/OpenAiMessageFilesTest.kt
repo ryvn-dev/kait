@@ -106,6 +106,7 @@ class OpenAiMessageFilesTest {
             InputFile.of(pdf, name = "bill.pdf"), InputFile.of(pdf + 1), InputFile.of(wav), InputFile.of(mp3),
             InputFile.of(png, mediaType = "image/jpg"), InputFile.of(png + 1, mediaType = "IMAGE/WebP; q=1"), InputFile.of(png + 2, mediaType = "image/gif"),
             InputFile.of(wav + 1, mediaType = "audio/x-wav"), InputFile.of(mp3 + 1, mediaType = "audio/mp3"),
+            InputFile.of(wav + 2, mediaType = "audio/wave"),
         )
         createAgent(model()) {}.invoke(UserInput("", files))
         createAgent(model(OpenAiApi.Responses)) {}.invoke(UserInput("", files))
@@ -122,6 +123,7 @@ class OpenAiMessageFilesTest {
             chat("image_url", """"url":"${url("image/gif", png + 2)}""""),
             chat("input_audio", """"data":"${base64(wav + 1)}","format":"wav""""),
             chat("input_audio", """"data":"${base64(mp3 + 1)}","format":"mp3""""),
+            chat("input_audio", """"data":"${base64(wav + 2)}","format":"wav""""),
         )
         val responsesParts = listOf(
             """{"type":"input_file","filename":"bill.pdf","file_data":"${url("application/pdf", pdf)}"}""",
@@ -133,6 +135,7 @@ class OpenAiMessageFilesTest {
             """{"type":"input_image","image_url":"${url("image/gif", png + 2)}"}""",
             """{"type":"input_audio","audio_url":"${url("audio/wav", wav + 1)}"}""",
             """{"type":"input_audio","audio_url":"${url("audio/mpeg", mp3 + 1)}"}""",
+            """{"type":"input_audio","audio_url":"${url("audio/wav", wav + 2)}"}""",
         ).map(::json)
         assertEquals(chatParts, users(0).single().jsonObject.getValue("content").jsonArray.toList(), "no text part for an empty text")
         assertEquals(responsesParts, users(1).single().jsonObject.getValue("content").jsonArray.toList())
