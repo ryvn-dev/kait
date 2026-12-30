@@ -56,7 +56,7 @@ import kotlin.time.toJavaDuration
 
 /**
  * A [Worker] process whose application uses what 0.3.0-alpha.1 added: stops, limits over every run, files and read steps.
- * The same source is compiled against the newest release and against this build.
+ * The same source is compiled against that release, the newest one and this build.
  */
 object UpgradeWorker {
     /**

@@ -118,6 +118,21 @@ internal object ReleasedRuns {
 }
 
 /**
+ * A released version whose processes the tests run beside this build on tables of the same version, named by its entry in
+ * gradle/libs.versions.toml.
+ */
+internal enum class ReleaseBeside(private val classpathProperty: String, val leasesEveryTurn: Boolean) {
+    /** `kait-released-earlier`, 0.3.0-alpha.1, which leases only the turns of an agent with child agents. */
+    Earlier("kait.released.earlier.classpath", leasesEveryTurn = false),
+
+    /** `kait-released`, the newest release. */
+    Newest("kait.released.newest.classpath", leasesEveryTurn = true),
+    ;
+
+    val classpath: String get() = File(System.getProperty(classpathProperty)).readText()
+}
+
+/**
  * Whose jars a worker process runs on, and the newest format of a stored turn those read and write. Released is
  * `kait-upgraded-from` in gradle/libs.versions.toml.
  */

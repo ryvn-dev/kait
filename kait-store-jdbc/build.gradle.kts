@@ -18,6 +18,7 @@ java {
 // Where the released modules and the worker compiled against them lie, for the tests that start a JVM on them.
 val releasedClasspath = configurations.create("releasedClasspath") { isCanBeConsumed = false }
 val newestReleasedClasspath = configurations.create("newestReleasedClasspath") { isCanBeConsumed = false }
+val earlierReleasedClasspath = configurations.create("earlierReleasedClasspath") { isCanBeConsumed = false }
 
 dependencies {
     api(project(":kait-api"))
@@ -34,6 +35,7 @@ dependencies {
     testImplementation(libs.postgresql)
     releasedClasspath(project(path = ":released-version", configuration = "releasedClasspath"))
     newestReleasedClasspath(project(path = ":released-version", configuration = "newestReleasedClasspath"))
+    earlierReleasedClasspath(project(path = ":released-version", configuration = "earlierReleasedClasspath"))
 }
 
 // The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
@@ -45,7 +47,7 @@ kotlin.sourceSets.named("test") {
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-contract/kotlin"))
     // The worker of :released-version, compiled here against this build: each version runs what was compiled for it.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/released-version/src/main/kotlin"))
-    // Writes plain content with this build's store, as the newest release does in a process of its own.
+    // Writes plain content with this build's store, as a release does in a process of its own.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/released-version/src/newest/kotlin"))
 }
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
@@ -98,6 +100,8 @@ tasks.test {
     systemProperty("kait.released.classpath", "../gradle/released-version/build/released-classpath.txt")
     inputs.files(newestReleasedClasspath).withPropertyName("newestReleasedClasspath").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("kait.released.newest.classpath", "../gradle/released-version/build/newest-released-classpath.txt")
+    inputs.files(earlierReleasedClasspath).withPropertyName("earlierReleasedClasspath").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("kait.released.earlier.classpath", "../gradle/released-version/build/earlier-released-classpath.txt")
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),

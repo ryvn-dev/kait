@@ -21,11 +21,9 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DynamicTest
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
-import java.io.File
 import java.sql.Connection
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
@@ -82,7 +80,7 @@ internal object TransactionStepWorker {
     }
 }
 
-/** A step in the application's transaction, among processes: one that is killed, and one on the newest release. */
+/** A step in the application's transaction, among processes: one that is killed, and one on each release that runs beside this build. */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class TransactionStepProcessesTest {
@@ -91,16 +89,16 @@ abstract class TransactionStepProcessesTest {
     protected open fun prepareStorage() {}
 
     private lateinit var storage: WorkerDatabase
-    private lateinit var released: WorkerProcess
+    private lateinit var released: Map<ReleaseBeside, WorkerProcess>
     private val table get() = "${storage.database.prefix}app_changes"
 
     @BeforeAll
     fun createTables() {
         prepareStorage()
         storage = WorkerDatabase(dialect)
-        released = storage.process(File(System.getProperty("kait.released.newest.classpath")).readText(), "released")
-        released.must("createSchema")
-        released.must("createOutside")
+        released = ReleaseBeside.entries.associateWith { storage.process(it.classpath, it.name) }
+        released.getValue(ReleaseBeside.Earlier).must("createSchema")
+        released.getValue(ReleaseBeside.Earlier).must("createOutside")
         runBlocking {
             storage.store().migrateSchema()
             storage.store().createSchema()
@@ -135,22 +133,25 @@ abstract class TransactionStepProcessesTest {
             }
         }
 
-    @Test
-    fun theNewestReleaseReadsTheStepAsItsOwn() {
-        runBlocking { storage.store().transactionStep("made-here", "reserve", "a") { "reserved a" } }
-        assertEquals("reserved a", released.must("scope", "made-here").text("scope"))
-        assertEquals(emptyList(), arrivals("made-here"), "its block did not run")
+    @TestFactory
+    fun aReleaseReadsTheStepAsItsOwn() = withEachRelease { release, name ->
+        val run = "made-here-$name"
+        runBlocking { storage.store().transactionStep(run, "reserve", "a") { "reserved a" } }
+        assertEquals("reserved a", release.must("scope", run).text("scope"))
+        assertEquals(emptyList(), arrivals(run), "its block did not run")
     }
 
-    @Test
-    fun aStepOfTheNewestReleaseIsNotMadeAgain() {
-        released.must("scope", "made-there")
-        assertEquals(1, arrivals("made-there").size)
-        val outcome = runBlocking {
-            storage.store().transactionStep<String>("made-there", "reserve", "a") { error("This step is done.") }
-        }
+    @TestFactory
+    fun aStepOfAReleaseIsNotMadeAgain() = withEachRelease { release, name ->
+        val run = "made-there-$name"
+        release.must("scope", run)
+        assertEquals(1, arrivals(run).size)
+        val outcome = runBlocking { storage.store().transactionStep<String>(run, "reserve", "a") { error("This step is done.") } }
         assertEquals("reserved a" to true, (outcome as WriteOutcome.Done).let { it.value to it.repeated })
     }
+
+    private fun withEachRelease(test: (WorkerProcess, String) -> Unit): List<DynamicTest> =
+        released.map { (release, worker) -> DynamicTest.dynamicTest("$release") { test(worker, release.name) } }
 
     private fun process(name: String): WorkerProcess = storage.process(Current, name, mainClass = TransactionStepWorker::class.java.name)
 

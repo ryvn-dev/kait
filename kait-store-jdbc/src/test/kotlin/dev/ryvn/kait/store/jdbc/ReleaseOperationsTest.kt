@@ -8,8 +8,9 @@ import dev.ryvn.kait.released.Outside
 import dev.ryvn.kait.released.UpgradeDesk
 import dev.ryvn.kait.released.UpgradeWorker
 import dev.ryvn.kait.released.WorkerProcess
-import dev.ryvn.kait.store.jdbc.NewestReleaseOperationsTest.Side.Release
-import dev.ryvn.kait.store.jdbc.NewestReleaseOperationsTest.Side.ThisBuild
+import dev.ryvn.kait.store.jdbc.ReleaseOperationsTest.Side.Release
+import dev.ryvn.kait.store.jdbc.ReleaseOperationsTest.Side.ThisBuild
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -26,7 +27,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -34,13 +34,18 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * A process on the newest release (`kait-released`) and one on this build work on one database for an application that has
- * child agents, stops, limits over every run, files and read steps: what one began, the other goes on with, stops, counts
- * or reads. The Upgrading part of CHANGELOG.md tells it to users.
+ * A process on [release] and one on this build work on one database for an application that has child agents, stops, limits
+ * over every run, files and read steps: what one began, the other goes on with, stops, counts or reads. What only one of
+ * the releases does is in [EarlierReleaseOperationsTest], which the Upgrading part of CHANGELOG.md tells to users, and in
+ * [NewestReleaseOperationsTest]. [unknownToItsModel] is how the release tells its model that the outcome of a write is
+ * unknown.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-abstract class NewestReleaseOperationsTest {
+abstract class ReleaseOperationsTest internal constructor(
+    private val release: ReleaseBeside,
+    private val unknownToItsModel: String,
+) {
 
     protected abstract val dialect: JdbcDialect
 
@@ -58,9 +63,9 @@ abstract class NewestReleaseOperationsTest {
     fun startAProcessOnEachVersion() {
         prepareStorage()
         storage = WorkerDatabase(dialect)
-        workers = Side.entries.associateWith { storage.process(it.classpath, it.name, mainClass = WORKER) }
-        behind = Side.entries.associateWith { storage.process(it.classpath, "${it.name}-behind", behindSeconds = 3_600, mainClass = WORKER) }
-        victims = Side.entries.associateWith { storage.victims(it.classpath, WORKER) }
+        workers = Side.entries.associateWith { storage.process(classpathOf(it), it.name, mainClass = WORKER) }
+        behind = Side.entries.associateWith { storage.process(classpathOf(it), "${it.name}-behind", behindSeconds = 3_600, mainClass = WORKER) }
+        victims = Side.entries.associateWith { storage.victims(classpathOf(it), WORKER) }
         worker(Release).must("createSchema")
         worker(Release).must("createOutside")
         worker(ThisBuild).must("migrateSchema")
@@ -344,78 +349,17 @@ abstract class NewestReleaseOperationsTest {
     }
 
     @Test
-    fun theReleaseSettlesNoTurnOfThisBuildOutsideItsLeaseAndDamagesNothing() {
-        val paused = Turn(Errand.Payment)
-        val asked = paused.pausedBy(ThisBuild)
-        paused.assertRefusedToTheRelease("finishWithoutLease")
-        paused.must(ThisBuild, "resume", "approve" to asked)
-        paused.assertFinished("done: paid a", "pay:${paused.run}:a")
-        val given = Turn(Errand.Payment)
-        given.pausedBy(ThisBuild)
-        given.must(Release, "finish")
-        assertEquals("RunFinished", given.ask(ThisBuild, "resume").text("reason"), "under the lease the release finishes it")
-
-        for (settles in Side.entries) for (found in listOf("found", null)) {
-            val turn = Turn(Errand.Payment)
-            turn.killedIn(ThisBuild, "after a", "resume", "approve" to turn.pausedBy(ThisBuild))
-            for (what in listOf("completeWithoutLease", "failWithoutLease", "finishWithoutLease")) turn.assertRefusedToTheRelease(what)
-            turn.assertTotal("paid", used = 0, held = 900)
-
-            // The release takes the lease here because its application does; this build's calls take it themselves.
-            when (settles) {
-                Release -> turn.must(Release, "reconcile", "found" to found)
-                ThisBuild -> turn.must(ThisBuild, if (found == null) "failWithoutLease" else "completeWithoutLease")
-            }
-            turn.must(settles, "resume")
-            turn.assertFinished("done: ${found ?: "never arrived"}", "pay:${turn.run}:a")
-        }
-    }
-
-    @Test
-    fun beforeAWritesOwnLeaseIsOverTheReleaseSettlesItNeitherWayAndThisBuildOnlyAsDone() {
-        val turn = Turn(Errand.Note)
-        storage.process(ThisBuild.classpath, "victim-in-time", mainClass = WORKER)
-            .use { it.killAt("after a", "start", turn.run, "errand" to turn.errand) }
-        storage.database.endLeases()
-        // The record gets the leases each try takes.
-        fun stored() = turn.must(ThisBuild, "view") - "record"
-        val before = stored()
-
-        for (found in listOf("found", null)) assertEquals("StepRunning", turn.ask(Release, "reconcile", "found" to found).text("reason"))
-        assertEquals("StepRunning", turn.ask(ThisBuild, "failWithoutLease").text("reason"))
-        assertEquals(before, stored(), "a refused answer changes nothing but the record")
-
-        turn.must(ThisBuild, "completeWithoutLease")
-        turn.must(Release, "resume")
-        turn.assertFinished("done: found", "note:${turn.run}:a")
-    }
-
-    @Test
-    fun thisBuildSettlesAndFinishesTurnsOfTheReleaseWithoutBeingGivenALease() {
-        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
-            val turn = Turn(errand)
-            turn.pausedBy(Release)
-            turn.must(ThisBuild, "finishWithoutLease")
-            assertEquals("RunFinished", turn.ask(Release, "resume").text("reason"))
-        }
-        for (what in listOf("completeWithoutLease", "failWithoutLease")) {
-            val turn = Turn(Errand.Payment)
-            turn.killedIn(Release, "after a", "resume", "approve" to turn.pausedBy(Release))
-            turn.must(ThisBuild, what)
-            turn.must(Release, "resume")
-            turn.assertFinished(if (what == "failWithoutLease") "done: never arrived" else "done: found", "pay:${turn.run}:a")
-        }
-    }
+    fun thisBuildSettlesAndFinishesTurnsOfTheReleaseWithoutBeingGivenALease() = assertSettlesWithoutBeingGivenALease(Release, ThisBuild)
 
     @Test
     fun theReleaseLeavesNoRecordThisBuildRefusesWhereverItStops() {
-        val release = storage.process(Release.classpath, UpgradeWorker.EACH_COMMIT, mainClass = WORKER)
+        val walker = storage.process(release.classpath, UpgradeWorker.EACH_COMMIT, mainClass = WORKER)
         var commits = 0
 
         fun walk(turn: Turn, what: String, vararg fields: Pair<String, Any?>): JsonObject {
-            release.send(what, turn.run, "errand" to turn.errand, *fields)
+            walker.send(what, turn.run, "errand" to turn.errand, *fields)
             while (true) {
-                val answer = release.answer()
+                val answer = walker.answer()
                 val commit = answer["commit"] ?: return answer
                 commits++
                 // Its first commit may be the lease of a run that is not stored yet.
@@ -423,7 +367,7 @@ abstract class NewestReleaseOperationsTest {
                     val record = view.getValue("record").jsonObject
                     assertEquals(null, record.text("refused"), "after commit $commit of $what ${turn.errand}")
                 }
-                release.send("go on")
+                walker.send("go on")
             }
         }
 
@@ -436,40 +380,56 @@ abstract class NewestReleaseOperationsTest {
         assertTrue(commits > 100, "$commits commits")
     }
 
-    @Test
-    fun aRecordWhoseLastEventsWereDeletedIsAShorterOneToTheReleaseAndRefusedByThisBuildWhichGoesOnWithTheTurn() {
+    /** Turns that [began] left paused or killed in a write are finished and settled by [settles], whose caller takes no lease. */
+    protected fun assertSettlesWithoutBeingGivenALease(began: Side, settles: Side) {
+        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
+            val turn = Turn(errand)
+            turn.pausedBy(began)
+            turn.must(settles, "finishWithoutLease")
+            assertEquals("RunFinished", turn.ask(began, "resume").text("reason"))
+        }
+        for (what in listOf("completeWithoutLease", "failWithoutLease")) {
+            val turn = Turn(Errand.Payment)
+            turn.killedIn(began, "after a", "resume", "approve" to turn.pausedBy(began))
+            turn.must(settles, what)
+            turn.must(began, "resume")
+            turn.assertFinished(if (what == "failWithoutLease") "done: never arrived" else "done: found", "pay:${turn.run}:a")
+        }
+    }
+
+    /**
+     * The turn that [began] paused loses the last event of its record. [read] is told all its events and what the release reads
+     * then; this build refuses the record. [goesOn] ends the turn, and after that both refuse it.
+     */
+    protected fun assertGoesOnWithoutTheLastEvent(began: Side, goesOn: Side, read: (whole: JsonArray, record: JsonObject) -> Unit) {
         WorkerDatabase(dialect).use { own ->
-            val sides = Side.entries.associateWith { own.process(it.classpath, it.name, mainClass = WORKER) }
-            val release = sides.getValue(Release)
-            val current = sides.getValue(ThisBuild)
-            release.must("createSchema")
-            release.must("createOutside")
-            val asked = release.must("start", "cut", "errand" to Errand.Payment).approvalIds()
-            val whole = release.must("view", "cut").getValue("record").jsonObject.getValue("events").jsonArray
+            val sides = Side.entries.associateWith { own.process(classpathOf(it), it.name, mainClass = WORKER) }
+            sides.getValue(Release).must("createSchema")
+            sides.getValue(Release).must("createOutside")
+            fun recordTo(side: Side) = sides.getValue(side).must("view", "cut").getValue("record").jsonObject
+            val asked = sides.getValue(began).must("start", "cut", "errand" to Errand.Payment).approvalIds()
+            val whole = recordTo(began).getValue("events").jsonArray
             own.database.update(
                 "DELETE FROM ${own.database.prefix}run_record_events WHERE run_id = ? AND seq = ${whole.size - 1}", "cut",
             )
 
-            val shorter = release.must("view", "cut").getValue("record").jsonObject
-            assertEquals(whole.dropLast(1), shorter.getValue("events").jsonArray.toList())
-            assertEquals("KAIT-E228", current.must("view", "cut").getValue("record").jsonObject.text("refused"))
+            read(whole, recordTo(Release))
+            assertEquals("KAIT-E228", recordTo(ThisBuild).text("refused"))
 
-            assertEquals("completed", current.must("resume", "cut", "errand" to Errand.Payment, "approve" to asked).text("turn"))
-            for (worker in sides.values) {
-                assertEquals("KAIT-E228", worker.must("view", "cut").getValue("record").jsonObject.text("refused"), "a hole now")
-            }
+            assertEquals("completed", sides.getValue(goesOn).must("resume", "cut", "errand" to Errand.Payment, "approve" to asked).text("turn"))
+            for (side in Side.entries) assertEquals("KAIT-E228", recordTo(side).text("refused"), "a hole now")
             assertEquals(listOf("pay:cut:a"), Outside(own.database).arrivals("cut"))
         }
     }
 
-    private fun bothWays(does: String, other: String, test: (Side, Side) -> Unit): List<DynamicTest> =
+    protected fun bothWays(does: String, other: String, test: (Side, Side) -> Unit): List<DynamicTest> =
         Side.entries.map { one ->
             val another = Side.entries.single { it != one }
             DynamicTest.dynamicTest("$one $does, $another $other") { test(one, another) }
         }
 
     /** One run of [errand], which processes of both versions work on in turn. */
-    private inner class Turn(val errand: Errand, name: String = "turn") {
+    protected inner class Turn(val errand: Errand, name: String = "turn") {
         val run = "$name-${++turns}"
 
         fun ask(side: Side, what: String, vararg fields: Pair<String, Any?>): JsonObject = worker(side).ask(what, run, "errand" to errand, *fields)
@@ -487,7 +447,7 @@ abstract class NewestReleaseOperationsTest {
         fun toldUnknownBy(side: Side): List<String> {
             val asked = behind.getValue(side).must("start", run, "errand" to errand).approvalIds()
             val view = generateSequence(must(ThisBuild, "view")) { it["child"]?.jsonObject }.last()
-            val text = if (side == Release) "outcome is unknown for intent" else "It is not known whether this was done"
+            val text = if (side == Release) unknownToItsModel else UNKNOWN_TO_THE_MODEL
             assertContains(view.getValue("run").jsonObject.getValue("state").toString(), text, message = "what its model read")
             assertEquals(listOf("pay:$run:a", "pay:$run:b"), arrivals())
             return asked
@@ -507,14 +467,6 @@ abstract class NewestReleaseOperationsTest {
                 check(System.nanoTime() < until) { "No write of $run arrived." }
                 Thread.sleep(20)
             }
-        }
-
-        /** The release cannot do [what] to this turn, and all either version reads of it is as before. */
-        fun assertRefusedToTheRelease(what: String) {
-            val before = Side.entries.map { must(it, "view") }
-            val refused = ask(Release, what)
-            assertEquals("KAIT-E126" to "StaleVersion", refused.text("refused") to refused.text("reason"), what)
-            assertEquals(before, Side.entries.map { must(it, "view") }, "a refused $what changes nothing")
         }
 
         fun assertTotal(of: String, used: Long, held: Long) {
@@ -538,9 +490,18 @@ abstract class NewestReleaseOperationsTest {
         }
     }
 
+    /** Kills [side] in its write "a" of [turn] with a clock that is right, and ends the lease of the run, but not that of the write. */
+    protected fun killInTime(side: Side, turn: Turn) {
+        storage.process(classpathOf(side), "victim-in-time", mainClass = WORKER)
+            .use { it.killAt("after a", "start", turn.run, "errand" to turn.errand) }
+        storage.database.endLeases()
+    }
+
     private fun worker(side: Side): WorkerProcess = workers.getValue(side)
 
-    private fun JsonObject.text(key: String): String? = get(key)?.takeIf { it != JsonNull }?.jsonPrimitive?.contentOrNull
+    private fun classpathOf(side: Side): String = if (side == Release) release.classpath else Build.Current.classpath
+
+    protected fun JsonObject.text(key: String): String? = get(key)?.takeIf { it != JsonNull }?.jsonPrimitive?.contentOrNull
 
     private fun JsonObject.flag(key: String): Boolean = getValue(key).jsonPrimitive.boolean
 
@@ -550,22 +511,125 @@ abstract class NewestReleaseOperationsTest {
         checkNotNull(get("pending")) { "Not a paused turn: $this" }.jsonArray.map { it.jsonObject.text("approvalId")!! }
 
     /** Whose jars a worker process runs on. */
-    enum class Side {
-        Release,
-        ThisBuild,
-        ;
+    enum class Side { Release, ThisBuild }
 
-        val classpath: String
-            get() = when (this) {
-                Release -> File(System.getProperty("kait.released.newest.classpath")).readText()
-                ThisBuild -> System.getProperty("java.class.path")
+    internal companion object {
+        /** What this build has a model read of a write whose outcome is unknown. */
+        const val UNKNOWN_TO_THE_MODEL = "It is not known whether this was done"
+        private val WORKER: String = UpgradeWorker::class.java.name
+        private val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    }
+}
+
+/**
+ * Beside 0.3.0-alpha.1, whose `reconcileCompleted`, `reconcileFailed` and `finishRun` take no lease themselves, and which
+ * does not notice that a record lost its last events.
+ */
+abstract class EarlierReleaseOperationsTest : ReleaseOperationsTest(ReleaseBeside.Earlier, unknownToItsModel = "outcome is unknown for intent") {
+
+    @Test
+    fun theReleaseSettlesNoTurnOfThisBuildOutsideItsLeaseAndDamagesNothing() {
+        val paused = Turn(Errand.Payment)
+        val asked = paused.pausedBy(ThisBuild)
+        assertRefusedToTheRelease(paused, "finishWithoutLease")
+        paused.must(ThisBuild, "resume", "approve" to asked)
+        paused.assertFinished("done: paid a", "pay:${paused.run}:a")
+        val given = Turn(Errand.Payment)
+        given.pausedBy(ThisBuild)
+        given.must(Release, "finish")
+        assertEquals("RunFinished", given.ask(ThisBuild, "resume").text("reason"), "under the lease the release finishes it")
+
+        for (settles in Side.entries) for (found in listOf("found", null)) {
+            val turn = Turn(Errand.Payment)
+            turn.killedIn(ThisBuild, "after a", "resume", "approve" to turn.pausedBy(ThisBuild))
+            for (what in listOf("completeWithoutLease", "failWithoutLease", "finishWithoutLease")) assertRefusedToTheRelease(turn, what)
+            turn.assertTotal("paid", used = 0, held = 900)
+
+            // The release takes the lease here because its application does; this build's calls take it themselves.
+            when (settles) {
+                Release -> turn.must(Release, "reconcile", "found" to found)
+                ThisBuild -> turn.must(ThisBuild, if (found == null) "failWithoutLease" else "completeWithoutLease")
             }
+            turn.must(settles, "resume")
+            turn.assertFinished("done: ${found ?: "never arrived"}", "pay:${turn.run}:a")
+        }
     }
 
-    private companion object {
-        val WORKER: String = UpgradeWorker::class.java.name
-        val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+    @Test
+    fun beforeAWritesOwnLeaseIsOverTheReleaseSettlesItNeitherWayAndThisBuildOnlyAsDone() {
+        val turn = Turn(Errand.Note)
+        killInTime(ThisBuild, turn)
+        // The record gets the leases each try takes.
+        fun stored() = turn.must(ThisBuild, "view") - "record"
+        val before = stored()
+
+        for (found in listOf("found", null)) assertEquals("StepRunning", turn.ask(Release, "reconcile", "found" to found).text("reason"))
+        assertEquals("StepRunning", turn.ask(ThisBuild, "failWithoutLease").text("reason"))
+        assertEquals(before, stored(), "a refused answer changes nothing but the record")
+
+        turn.must(ThisBuild, "completeWithoutLease")
+        turn.must(Release, "resume")
+        turn.assertFinished("done: found", "note:${turn.run}:a")
     }
+
+    @Test
+    fun aRecordWhoseLastEventsWereDeletedIsAShorterOneToTheReleaseAndRefusedByThisBuildWhichGoesOnWithTheTurn() =
+        assertGoesOnWithoutTheLastEvent(began = Release, goesOn = ThisBuild) { whole, record ->
+            assertEquals(whole.dropLast(1), record.getValue("events").jsonArray.toList())
+        }
+
+    /** The release cannot do [what] to [turn], and all either version reads of it is as before. */
+    private fun assertRefusedToTheRelease(turn: Turn, what: String) {
+        val before = Side.entries.map { turn.must(it, "view") }
+        val refused = turn.ask(Release, what)
+        assertEquals("KAIT-E126" to "StaleVersion", refused.text("refused") to refused.text("reason"), what)
+        assertEquals(before, Side.entries.map { turn.must(it, "view") }, "a refused $what changes nothing")
+    }
+}
+
+/** Beside the newest release, which leases, settles and reads what this build began as this build does what the release began. */
+abstract class NewestReleaseOperationsTest : ReleaseOperationsTest(ReleaseBeside.Newest, unknownToItsModel = UNKNOWN_TO_THE_MODEL) {
+
+    @Test
+    fun aWriteOfThisBuildReconciledBeforeAnotherStepOfItsRunIsReadAsRecordedByTheRelease() {
+        val turn = Turn(Errand.Installments)
+        val asked = turn.toldUnknownBy(ThisBuild)
+        turn.assertReadAsRecordedAfterAnotherStep(asked, goesOn = Release)
+    }
+
+    @Test
+    fun theReleaseSettlesAndFinishesTurnsOfThisBuildWithoutBeingGivenALease() = assertSettlesWithoutBeingGivenALease(ThisBuild, Release)
+
+    @TestFactory
+    fun beforeAWritesOwnLeaseIsOverItIsSettledAsDoneByTheOtherAndByNeitherAsNotDone() = bothWays("is killed in a write", "settles it") { killed, settles ->
+        val turn = Turn(Errand.Note)
+        killInTime(killed, turn)
+        // The record gets the leases each try takes.
+        fun stored() = turn.must(ThisBuild, "view") - "record"
+        val before = stored()
+
+        for (side in Side.entries) assertEquals("StepRunning", turn.ask(side, "failWithoutLease").text("reason"), "$side")
+        assertEquals(before, stored(), "a refused answer changes nothing but the record")
+
+        turn.must(settles, "completeWithoutLease")
+        turn.must(killed, "resume")
+        turn.assertFinished("done: found", "note:${turn.run}:a")
+    }
+
+    @TestFactory
+    fun aRecordWhoseLastEventsWereDeletedIsRefusedByBothAndTheTurnGoesOnInTheOther() = bothWays("pauses", "goes on") { pauses, goesOn ->
+        assertGoesOnWithoutTheLastEvent(pauses, goesOn) { _, record -> assertEquals("KAIT-E228", record.text("refused")) }
+    }
+}
+
+class SqliteEarlierReleaseOperationsTest : EarlierReleaseOperationsTest() {
+    override val dialect = JdbcDialect.Sqlite
+}
+
+class PostgresEarlierReleaseOperationsTest : EarlierReleaseOperationsTest() {
+    override val dialect = JdbcDialect.PostgreSql
+
+    override fun prepareStorage() = PostgresTestDatabase.assumeAvailable("0.3.0-alpha.1 on one database")
 }
 
 class SqliteNewestReleaseOperationsTest : NewestReleaseOperationsTest() {

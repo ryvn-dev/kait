@@ -31,7 +31,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContentEquals
@@ -40,12 +39,12 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** A message with a file on one database: which table holds what, and what a process of the newest release does with the turn. */
+/** A message with a file on one database: which table holds what, and what a process of each release does with the turn. */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 class MessageFilesOnDiskTest {
     private lateinit var storage: WorkerDatabase
     private val picture = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A) + "unmistakable".repeat(50).toByteArray()
-    private val input = UserInput("What did I pay?", listOf(InputFile.of(picture, name = "receipt.png")))
+    private val receipt = listOf(InputFile.of(picture, name = "receipt.png"))
     private val owner = TurnOwner(Desk.PRINCIPAL, Desk.TENANT)
     private val looked = CopyOnWriteArrayList<List<ByteArray?>>()
 
@@ -72,9 +71,9 @@ class MessageFilesOnDiskTest {
         checkpointer = ConversationStoreCheckpointer(storage.database.conversations(storage.database.dataSource()))
     }
 
-    private suspend fun startAndStop(runId: String) {
+    private suspend fun startAndStop(runId: String, text: String = "What did I pay?") {
         val stopping = FaultyStore(storage.store()).apply { stopAfter(StorePoint.RunSave) }
-        assertFailsWith<ProcessStopped> { agent(stopping).start(input, Desk.PRINCIPAL, runId, "conversation-$runId", owner) }
+        assertFailsWith<ProcessStopped> { agent(stopping).start(UserInput(text, receipt), Desk.PRINCIPAL, runId, "conversation-$runId", owner) }
     }
 
     @Test
@@ -95,9 +94,9 @@ class MessageFilesOnDiskTest {
     }
 
     @Test
-    fun `the newest release refuses a turn whose file it would drop, and this build goes on with it`() = runBlocking {
+    fun `the earlier release refuses a turn whose file it would drop, and this build goes on with it`() = runBlocking {
         startAndStop("r1")
-        val released = storage.process(File(System.getProperty("kait.released.newest.classpath")).readText(), "released")
+        val released = storage.process(ReleaseBeside.Earlier.classpath, "released")
         released.must("createOutside")
 
         val answer = released.ask("resume", "r1", "errand" to Errand.Note)
@@ -108,5 +107,18 @@ class MessageFilesOnDiskTest {
         // From the conversation on it reads the reference as any other part of a message.
         val story = released.must("story", "r1")
         assertTrue("receipt.png" in story.getValue("conversation").toString(), "$story")
+    }
+
+    @Test
+    fun `the newest release ends a turn whose message has a file, and this build sends the file again in the next one`() = runBlocking {
+        startAndStop("r1", Errand.Note.message("r1"))
+        val released = storage.process(ReleaseBeside.Newest.classpath, "released")
+        released.must("createOutside")
+
+        val answer = released.must("resume", "r1", "errand" to Errand.Note)
+
+        assertEquals("done: noted a", answer["text"]?.jsonPrimitive?.contentOrNull, "$answer")
+        assertIs<Turn.Completed>(agent().start("And the date?", Desk.PRINCIPAL, "r2", "conversation-r1", owner))
+        assertContentEquals(picture, looked.single().single())
     }
 }

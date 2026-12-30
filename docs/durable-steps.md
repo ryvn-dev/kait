@@ -1277,7 +1277,7 @@ In `settled`, `at` is always there, on the store's time and as text such
 as `2026-01-05T10:00:00Z`; `by` and `note` are there when they were
 given. An end that was settled without either has no `settled`, and is
 byte for byte what earlier versions record. 0.3.0-alpha.1 reads an end
-with it as one without it (`SettledStepsNewestReleaseTest`).
+with it as one without it (`SettledStepsEarlierReleaseTest`).
 
 Only the exceptions that say nothing took effect are recorded
 ([When the block throws](#when-the-block-throws)), so the message is

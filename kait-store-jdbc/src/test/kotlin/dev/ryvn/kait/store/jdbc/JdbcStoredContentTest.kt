@@ -579,9 +579,8 @@ abstract class JdbcStoredContentTest {
         assertEquals(JsonPrimitive("r2"), store.loadRun("r2")!!.run.state)
     }
 
-    private fun last(name: String): WorkerProcess = storage.process(
-        File(System.getProperty("kait.released.newest.classpath")).readText(), name, mainClass = PlainContent::class.java.name,
-    )
+    private fun plain(release: ReleaseBeside): WorkerProcess =
+        storage.process(release.classpath, release.name, mainClass = PlainContent::class.java.name)
 
     /** What [run] left in the columns of content, but for the time and the random id of its stop request. */
     private fun kept(run: String): Map<String, String> = listOf(
@@ -603,7 +602,7 @@ abstract class JdbcStoredContentTest {
 
     private val refusal = "KAIT-E259"
 
-    /** [text] as the last release and this one store it, read and loaded: [prefixed] are the columns this one writes `kait-codec::` in. */
+    /** [text] as the earlier release and this build store it, read and loaded: [prefixed] are the columns this build writes `kait-codec::` in. */
     private class Case(val text: String, val prefixed: Set<String>, val before: JsonObject)
 
     private val texts = setOf("approvals.note", "steps.output")
@@ -616,18 +615,18 @@ abstract class JdbcStoredContentTest {
     )
 
     @Test
-    fun `without a codec content is written as the last release does it, but for a prefix where it looks encoded, and read back exactly`(): Unit = runBlocking {
-        val last = last("last")
+    fun `without a codec content is written as the earlier release does it, but for a prefix where it looks encoded, and read back exactly`(): Unit = runBlocking {
+        val earlier = plain(ReleaseBeside.Earlier)
         for ((index, case) in cases.withIndex()) {
             val text = case.text
             val file = PlainContent.sha256(text)
-            last.must("write", "old-$index", "note" to text, "text" to text)
+            earlier.must("write", "old-$index", "note" to text, "text" to text)
             PlainContent.write(executions(null), storage.database, "new-$index", text, text)
             val asBefore = kept("old-$index").mapValues { (column, value) -> if (column in case.prefixed) "kait-codec::$value" else value }
             assertEquals(asBefore, kept("new-$index"), text)
             fun seen(column: String) = if (column in case.prefixed) "kait-codec::$text" else text
-            val byTheLast = answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes"))
-            assertEquals(byTheLast, last.must("read", "new-$index", "file" to file), text)
+            val byTheEarlier = answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes"))
+            assertEquals(byTheEarlier, earlier.must("read", "new-$index", "file" to file), text)
             for (reader in listOf(executions(null), executions(codec), executions(leaving("other")))) {
                 assertEquals(answers(text), PlainContent.read(reader, "new-$index", file), text)
                 val loaded = reader.loadRun("new-$index")!!
@@ -639,12 +638,26 @@ abstract class JdbcStoredContentTest {
     }
 
     @Test
-    fun `rows of the last release are read as they are, but for what looks encoded, which its prefix makes readable`(): Unit = runBlocking {
-        val last = last("last")
+    fun `without a codec the newest release stores the same content as this build, and each reads the other's exactly`(): Unit = runBlocking {
+        val newest = plain(ReleaseBeside.Newest)
+        for ((index, case) in cases.withIndex()) {
+            val text = case.text
+            val file = PlainContent.sha256(text)
+            newest.must("write", "old-$index", "note" to text, "text" to text)
+            PlainContent.write(executions(null), storage.database, "new-$index", text, text)
+            assertEquals(kept("old-$index"), kept("new-$index"), text)
+            assertEquals(answers(text), newest.must("read", "new-$index", "file" to file), text)
+            assertEquals(answers(text), PlainContent.read(executions(null), "old-$index", file), text)
+        }
+    }
+
+    @Test
+    fun `rows of the earlier release are read as they are, but for what looks encoded, which its prefix makes readable`(): Unit = runBlocking {
+        val earlier = plain(ReleaseBeside.Earlier)
         for ((index, case) in cases.withIndex()) {
             val run = "old-$index"
             val file = PlainContent.sha256(case.text)
-            last.must("write", run, "note" to case.text, "text" to case.text)
+            earlier.must("write", run, "note" to case.text, "text" to case.text)
             for (reader in listOf(executions(null), executions(codec))) {
                 assertEquals(case.before, PlainContent.read(reader, run, file), case.text)
                 // A run is loaded with its notes.
@@ -677,15 +690,15 @@ abstract class JdbcStoredContentTest {
     }
 
     @Test
-    fun `what a codec leaves as it is reads the same to the last release, to a store without a codec and to one with it`(): Unit = runBlocking {
-        val last = last("last")
+    fun `what a codec leaves as it is reads the same to the earlier release, to a store without a codec and to one with it`(): Unit = runBlocking {
+        val earlier = plain(ReleaseBeside.Earlier)
         for ((index, case) in cases.withIndex()) {
             val text = case.text
             val run = "left-$index"
             val file = PlainContent.sha256(text)
             PlainContent.write(executions(leaving("scrambled")), storage.database, run, text, text)
             fun seen(column: String) = if (column in case.prefixed) "kait-codec::$text" else text
-            assertEquals(answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes")), last.must("read", run, "file" to file), text)
+            assertEquals(answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes")), earlier.must("read", run, "file" to file), text)
             for (reader in listOf(executions(null), executions(codec))) {
                 assertEquals(answers(text), PlainContent.read(reader, run, file), text)
                 assertEquals(text, (reader.loadRun(run)!!.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
@@ -695,10 +708,10 @@ abstract class JdbcStoredContentTest {
     }
 
     @Test
-    fun `the last release reads encrypted outputs and files as they are, and refuses the rest`(): Unit = runBlocking {
-        val last = last("last")
+    fun `the earlier release reads encrypted outputs and files as they are, and refuses the rest`(): Unit = runBlocking {
+        val earlier = plain(ReleaseBeside.Earlier)
         PlainContent.write(executions(codec), storage.database, "sealed", "secret", "secret")
-        val answer = last.must("read", "sealed", "file" to PlainContent.sha256("secret"))
+        val answer = earlier.must("read", "sealed", "file" to PlainContent.sha256("secret"))
         assertEquals("KAIT-E217", answer.text("note"))
         for (field in listOf("output", "file")) assertTrue(answer.text(field)!!.startsWith("kait-codec:scrambled:"), "$answer")
     }
@@ -773,18 +786,22 @@ abstract class JdbcStoredContentTest {
     }
 
     @Test
-    fun `a worker of the last release and one without the codec refuse what was written through it`(): Unit = runBlocking {
+    fun `a worker of each release and one of this build without the codec refuse what was written through it`(): Unit = runBlocking {
         Outside(storage.database).create()
         val asked = desk(codec).start(Errand.Payment, "sealed")
-        val plain = desk(null).start(Errand.Payment, "plain")
-        val released = storage.process(File(System.getProperty("kait.released.newest.classpath")).readText(), "released")
-        for ((worker, code) in listOf(released to "KAIT-E217", storage.process(Build.Current, "without") to "KAIT-E259")) {
+        val earlier = storage.process(ReleaseBeside.Earlier.classpath, "earlier")
+        val newest = storage.process(ReleaseBeside.Newest.classpath, "newest")
+        val without = storage.process(Build.Current, "without")
+        for ((worker, code) in listOf(earlier to "KAIT-E217", newest to "KAIT-E259", without to "KAIT-E259")) {
             assertEquals(code, worker.refusal("resume", "sealed", "errand" to Errand.Payment), worker.log())
             assertEquals(code, worker.refusal("decide", "sealed", "errand" to Errand.Payment, "approve" to approvalIds(asked)))
             assertEquals(code, worker.refusal("story", "sealed"))
         }
         assertEquals(emptyList(), Outside(storage.database).arrivals("sealed"))
-        assertEquals("completed", released.must("resume", "plain", "errand" to Errand.Payment, "approve" to approvalIds(plain)).text("turn"))
+        for ((run, released) in mapOf("plain-1" to earlier, "plain-2" to newest)) {
+            val plain = approvalIds(desk(null).start(Errand.Payment, run))
+            assertEquals("completed", released.must("resume", run, "errand" to Errand.Payment, "approve" to plain).text("turn"))
+        }
         assertIs<Turn.Completed>(desk(codec).resume(Errand.Payment, "sealed", *approved(asked)))
         assertEquals(listOf("pay:sealed:a"), Outside(storage.database).arrivals("sealed"))
     }

@@ -16,8 +16,11 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-/** The newest release, which writes the stored runs. */
-val released: String = libs.versions.kait.released.get()
+/** The newest release, which writes the stored runs and whose processes the tests run beside this build. */
+val released: String = libs.versions.kait.released.asProvider().get()
+
+/** An earlier release whose processes may still run beside this build, as docs/compatibility.md tells it; the tests run them too. */
+val releasedEarlier: String = libs.versions.kait.released.earlier.get()
 
 /** The release whose processes and compiled applications the tests run beside this build, as docs/compatibility.md tells it. */
 val upgradedFrom: String = libs.versions.kait.upgraded.from.get()
@@ -36,15 +39,18 @@ fun publishedAt(version: String): List<String> = rootProject.file("gradle/module
     .map { it[0] }
     .filter { it != "kait-bom" && it !in firstPublishedAfter[version].orEmpty() }
 
-// The same worker and writer, compiled against the newest release.
+// The same worker and writer, compiled against the newest release, and all of it once more against the earlier one.
 val newest: SourceSet = sourceSets.create("newest") { kotlin.srcDir("src/main/kotlin") }
+val earlier: SourceSet = sourceSets.create("earlier") { kotlin.srcDirs("src/main/kotlin", "src/newest/kotlin") }
 
 dependencies {
     publishedAt(upgradedFrom).forEach { implementation("io.github.ryvn-dev:$it:$upgradedFrom") }
-    publishedAt(released).forEach { "newestImplementation"("io.github.ryvn-dev:$it:$released") }
-    "newestImplementation"(libs.kotlinx.serialization.json)
-    "newestImplementation"(libs.sqlite.jdbc)
-    "newestImplementation"(libs.postgresql)
+    for ((name, version) in listOf("newestImplementation" to released, "earlierImplementation" to releasedEarlier)) {
+        publishedAt(version).forEach { name("io.github.ryvn-dev:$it:$version") }
+        name(libs.kotlinx.serialization.json)
+        name(libs.sqlite.jdbc)
+        name(libs.postgresql)
+    }
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.sqlite.jdbc)
     implementation(libs.postgresql)
@@ -85,8 +91,8 @@ tasks.test {
 
 val checkReleasedModules = tasks.register("checkReleasedModules") {
     group = "verification"
-    description = "Checks that every module of the two released versions (kait-released and kait-upgraded-from in gradle/libs.versions.toml) resolves from Maven Central at its version and that no module of this build takes its place."
-    val versions = mapOf(upgradedFrom to sourceSets.main.get(), released to newest).map { (version, compiled) ->
+    description = "Checks that every module of the three released versions (kait-released, kait-released-earlier and kait-upgraded-from in gradle/libs.versions.toml) resolves from Maven Central at its version and that no module of this build takes its place."
+    val versions = mapOf(upgradedFrom to sourceSets.main.get(), releasedEarlier to earlier, released to newest).map { (version, compiled) ->
         val artifacts = configurations.named(compiled.runtimeClasspathConfigurationName).flatMap { it.incoming.artifacts.resolvedArtifacts }
         Triple(version, publishedAt(version).map { "io.github.ryvn-dev:$it:$version" }.toSet(), artifacts)
     }
@@ -119,16 +125,18 @@ val writeReleasedClasspath = tasks.register("writeReleasedClasspath") {
 val releasedClasspath = configurations.consumable("releasedClasspath")
 artifacts { add(releasedClasspath.name, writeReleasedClasspath) }
 
-// The same for the newest release.
-val writeNewestReleasedClasspath = tasks.register("writeNewestReleasedClasspath") {
-    val classpath = files(newest.runtimeClasspath)
-    val list = layout.buildDirectory.file("newest-released-classpath.txt")
-    inputs.files(classpath).withPropertyName("classpath").withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.file(list)
-    doLast { list.get().asFile.writeText(classpath.asPath) }
+// The same for the newest release and for the earlier one.
+for (compiled in listOf(newest, earlier)) {
+    val write = tasks.register("write${compiled.name.replaceFirstChar(Char::uppercase)}ReleasedClasspath") {
+        val classpath = files(compiled.runtimeClasspath)
+        val list = layout.buildDirectory.file("${compiled.name}-released-classpath.txt")
+        inputs.files(classpath).withPropertyName("classpath").withPathSensitivity(PathSensitivity.ABSOLUTE)
+        outputs.file(list)
+        doLast { list.get().asFile.writeText(classpath.asPath) }
+    }
+    val given = configurations.consumable("${compiled.name}ReleasedClasspath")
+    artifacts { add(given.name, write) }
 }
-val newestReleasedClasspath = configurations.consumable("newestReleasedClasspath")
-artifacts { add(newestReleasedClasspath.name, writeNewestReleasedClasspath) }
 
 tasks.register<JavaExec>("writeStoredRuns") {
     group = "verification"

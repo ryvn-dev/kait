@@ -23,7 +23,6 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,12 +30,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Writes a killed process of the newest release left unknown: this build lists them and records who settled them, and the
- * release reads each end it recorded as an end without that, in the three forms such an end has.
+ * Writes a killed process of [release] left unknown: this build lists them and records who settled them, and the release
+ * reads each end it recorded as an end without that, in the three forms such an end has. Behind a codec it refuses them
+ * with [refusalOfEncoded].
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-abstract class SettledStepsNewestReleaseTest {
+abstract class SettledStepsReleaseTest internal constructor(private val release: ReleaseBeside, private val refusalOfEncoded: String) {
     protected abstract val dialect: JdbcDialect
 
     protected open fun prepareStorage() {}
@@ -56,13 +56,13 @@ abstract class SettledStepsNewestReleaseTest {
 
     /** A process of the release on this database, whose tables it made and this build then moved. */
     private fun WorkerDatabase.onBothVersions(): WorkerProcess {
-        val release = releasedProcess("released")
-        release.must("createSchema")
-        release.must("createOutside")
+        val made = process(release.classpath, "released")
+        made.must("createSchema")
+        made.must("createOutside")
         val current = process(Build.Current, "current")
         current.must("migrateSchema")
         current.must("createSchema")
-        return release
+        return made
     }
 
     @AfterEach
@@ -127,16 +127,24 @@ abstract class SettledStepsNewestReleaseTest {
                 assertEquals(BY to NOTE, settled.by to settled.note)
                 val stored = own.database.rows("SELECT * FROM ${own.database.prefix}steps WHERE run_id = ?", run).flatten().filterNotNull()
                 assertFalse(stored.any { BY in it || NOTE in it }, "$stored")
-                assertEquals("KAIT-E217", release.ask("view", run).text("refused"))
+                assertEquals(refusalOfEncoded, release.ask("view", run).text("refused"))
             }
         }
     }
 
-    /** Two runs of the release, killed at [place] of their one write: the turn [name]-turn and the run scope [name]-scope. */
+    /**
+     * Two runs of the release, killed at [place] of their one write: the turn [name]-turn and the run scope [name]-scope. Where
+     * the release leases a turn, that lease is over.
+     */
     private fun leaveUnknown(name: String, place: String, on: WorkerDatabase = storage) {
-        on.releasedProcess("$name-turn").killAt(place, "start", "$name-turn", "errand" to Errand.Note)
-        on.releasedProcess("$name-scope").killAt(place, "scope", "$name-scope")
+        on.victim("$name-turn").killAt(place, "start", "$name-turn", "errand" to Errand.Note)
+        on.victim("$name-scope").killAt(place, "scope", "$name-scope")
+        if (release.leasesEveryTurn) on.database.endLeases()
     }
+
+    /** A process to be killed in a write. Where the release leases a turn its clock is behind, so that the lease the write itself has is over. */
+    private fun WorkerDatabase.victim(name: String): WorkerProcess =
+        process(release.classpath, name, behindSeconds = if (release.leasesEveryTurn) 3_600 else 0)
 
     private suspend fun openOf(name: String): List<OpenWrite> = storage.store().openWrites().filter { it.runId.startsWith("$name-") }
 
@@ -150,15 +158,28 @@ abstract class SettledStepsNewestReleaseTest {
     private fun arrivals(run: String): List<String> =
         released.must("story", run).getValue("arrivals").jsonArray.map { it.jsonPrimitive.content }
 
-    private fun WorkerDatabase.releasedProcess(name: String): WorkerProcess =
-        process(File(System.getProperty("kait.released.newest.classpath")).readText(), name)
-
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
     private companion object {
         const val BY = "ann@acme"
         const val NOTE = "Asked the desk by telephone."
     }
+}
+
+/** 0.3.0-alpha.1 has no codec: an encoded row is no JSON object to it. */
+abstract class SettledStepsEarlierReleaseTest : SettledStepsReleaseTest(ReleaseBeside.Earlier, refusalOfEncoded = "KAIT-E217")
+
+/** The newest release knows an encoded row and says that its store has no codec for it. */
+abstract class SettledStepsNewestReleaseTest : SettledStepsReleaseTest(ReleaseBeside.Newest, refusalOfEncoded = "KAIT-E259")
+
+class SqliteSettledStepsEarlierReleaseTest : SettledStepsEarlierReleaseTest() {
+    override val dialect = JdbcDialect.Sqlite
+}
+
+class PostgresSettledStepsEarlierReleaseTest : SettledStepsEarlierReleaseTest() {
+    override val dialect = JdbcDialect.PostgreSql
+
+    override fun prepareStorage() = PostgresTestDatabase.assumeAvailable("0.3.0-alpha.1 on one database")
 }
 
 class SqliteSettledStepsNewestReleaseTest : SettledStepsNewestReleaseTest() {
