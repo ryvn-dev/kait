@@ -41,8 +41,16 @@ fun goOn(worker: Commanded, run: String, errand: Errand?): List<JsonObject> {
     return listOf(first, worker.must("reconcile", run, "found" to "found"), call())
 }
 
-/** How a [StoredRun] is brought about: calls to [living], and processes from [dying] that are killed at a named place. */
-class Writing(private val run: StoredRunName, private val living: WorkerProcess, private val dying: () -> WorkerProcess) {
+/**
+ * How a [StoredRun] is brought about in [database]: calls to [living], and processes from [dying] that are killed at a
+ * named place and keep the lease of their run.
+ */
+class Writing(
+    private val run: StoredRunName,
+    private val database: Database,
+    private val living: WorkerProcess,
+    private val dying: () -> WorkerProcess,
+) {
 
     fun start(): List<String> = approvalIds(living.must("start", run.id, "errand" to run.errand))
 
@@ -52,6 +60,11 @@ class Writing(private val run: StoredRunName, private val living: WorkerProcess,
 
     fun resume(answer: String, approvalIds: List<String>) {
         living.must("resume", run.id, "errand" to run.errand, answer to approvalIds)
+    }
+
+    /** The lease a killed process held of this run is over, without which nobody else can finish the run. */
+    fun leaseRunsOut() {
+        database.endLease(run.id)
     }
 
     fun finish() {
@@ -103,7 +116,7 @@ val storedRuns: List<StoredRun> = listOf(
     StoredRun("finished-rejected", Errand.Payment, "finished") { resume("reject", start()) },
     StoredRun("finished-delegated", Errand.DelegatedPayment, "finished") { resume("approve", start()) },
     StoredRun("abandoned-paused", Errand.Payment, "abandoned") { start(); finish() },
-    StoredRun("abandoned-write-in-flight", Errand.Note, "abandoned") { dieInStart("after a"); finish() },
+    StoredRun("abandoned-write-in-flight", Errand.Note, "abandoned") { dieInStart("after a"); leaseRunsOut(); finish() },
     StoredRun("scope-step-done", null, null) { scope() },
     StoredRun("scope-step-in-flight", null, null) { dieInScope("after a") },
 )
@@ -145,7 +158,7 @@ class StoredRunsWriter(private val classpath: String, private val version: Strin
             writer.must("createSchema")
             writer.must("createOutside")
             for (stored in storedRuns) {
-                stored.write(Writing(StoredRunName(stored.run, stored.errand), writer) { worker("dying", AN_HOUR) })
+                stored.write(Writing(StoredRunName(stored.run, stored.errand), database, writer) { worker("dying", AN_HOUR) })
             }
         }
         keep()

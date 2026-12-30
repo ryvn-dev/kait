@@ -27,6 +27,9 @@ class Database(val dialect: JdbcDialect, val url: String, val prefix: String) {
     /** Ends every run lease now, as the database's time does once a killed process stopped renewing its own. */
     fun endLeases() = update("UPDATE ${prefix}run_leases SET until_ms = 0 WHERE nonce IS NOT NULL")
 
+    /** [endLeases] for the lease of [run] alone. */
+    fun endLease(run: String) = update("UPDATE ${prefix}run_leases SET until_ms = 0 WHERE nonce IS NOT NULL AND run_id = ?", run)
+
     fun update(sql: String, vararg values: String): Int = connected { connection ->
         connection.prepareStatement(sql).use { statement ->
             values.forEachIndexed { index, value -> statement.setString(index + 1, value) }
