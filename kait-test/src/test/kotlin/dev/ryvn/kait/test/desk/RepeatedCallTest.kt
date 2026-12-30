@@ -15,6 +15,9 @@ import kotlinx.coroutines.test.runTest
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.readText
+import kotlin.io.path.walk
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -226,11 +229,135 @@ class RepeatedCallTest {
             invariant("a guest asks no more than two times") { assertTrue(system.effects.size < 3, "${system.effects.size} times") }
         }
         val others = report.substringAfter("\nAlso broken, ").lines().filter { it.startsWith("What to do: ") }
-        assertEquals(3, others.size, report)
+        assertEquals(4, others.size, report)
+        assertContains(
+            report,
+            "\nBroken rule: a guest asks no more than two times. This is your rule, broken in another way. Replay it with replay = listOf(\"lost@commit#2\")\n" +
+                "Found: The answer to commit#2 (DELETE FROM bookings) was lost. 7 times. ",
+            message = "a guest whose desk went on asks one time less, so the check says something else",
+        )
         val hint = " The history is that of stop-after@commit#2 above: repair that finding first and run the test again, as this one may be gone then."
         assertFalse(hint in others.first(), others.first())
         assertTrue(others[1].startsWith("What to do: This is a rule of your own test. ") && others[1].endsWith(hint), others[1])
         assertTrue(others.last().startsWith("What to do: Nothing besides the repair for stop-after@commit#2 above. "), others.last())
+    }
+
+    // ---- One rule that breaks in more ways than one ----
+
+    /** Pays an order back and looks at the row when the commit fails. Unless it [looksFirst] too, a request that comes again pays again. */
+    private class PayingDesk(private val database: DataSource, private val looksFirst: Boolean = false) {
+        fun refund(order: String): String = try {
+            if (!looksFirst || order !in refunds()) database.connection.use { it.run("INSERT INTO requests (id) VALUES (?)", order) }
+            "refunded"
+        } catch (_: SQLException) {
+            if (order in refunds()) "refunded" else "The refund did not work."
+        }
+
+        fun refunds(): List<String> = database.requests()
+    }
+
+    private val refundedOnce: EffectScenario<PayingDesk>.() -> Unit = {
+        call("refund") { it.refund("o1") }
+        invariant("an order is refunded once") { desk -> assertEquals(1, desk.refunds().size) }
+    }
+
+    private val lookFirst = "What to do: This is a rule of your own test. What the call did was committed before its answer got out, and the repeat does not know that " +
+        "it was done. The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and answer from it. When the " +
+        "call takes no id of the request, these are the values of the row itself: a unique constraint on them refuses a second row, and also a second request " +
+        "that is meant, so decide whether there can be one. When that row does not show that the work was done, store that in the same transaction. Read in " +
+        "the history what the fault changed. Correct the application, or the rule if it may break then."
+
+    @Test
+    fun `a rule that wants exactly one row shows the refund that is missing and the one that was made twice`() = runTest {
+        val report = searched({ PayingDesk(database()) }, refundedOnce)
+        assertContains(
+            report,
+            """
+            verifyEffects found a counterexample. Broken rule: an order is refunded once. This is your rule. Replay it with replay = listOf("unsent@commit#1")
+            Found: The connection broke before commit#1 (INSERT INTO requests) arrived. Expected: <1> but was: <0>.
+            Told at last: "refund" was told "The refund did not work.".
+            What to do: This is a rule of your own test. Read in the history what the fault changed. Correct the application, or the rule if it may break then.
+            """.trimIndent(),
+        )
+        assertContains(
+            report,
+            """
+            The history, unsent@commit#1:
+              1. The caller calls "refund".
+              2. The connection breaks before commit#1 (INSERT INTO requests) arrives, which rolls it back: the application sees an SQLException, and the process goes on [unsent@commit#1].
+              3. "refund" returns "The refund did not work.".
+            Also broken, each with its shortest history:
+            Broken rule: an order is refunded once. This is your rule, broken in another way. Replay it with replay = listOf("stop-after@commit#1")
+            Found: The process stopped right after commit#1 (INSERT INTO requests). Expected: <1> but was: <2>.
+            Told at last: "refund" was told "refunded".
+            What the repeat of "refund" changed: commit#2 (INSERT INTO requests: 1 row). Committed before the repeat too: INSERT INTO requests.
+            """.trimIndent() + "\n$lookFirst\n" +
+                """
+                The history, stop-after@commit#1:
+                  1. The caller calls "refund".
+                  2. The database carries out commit#1 (INSERT INTO requests).
+                  3. The process stops right after commit#1 [stop-after@commit#1].
+                  4. A new process starts.
+                  5. The caller calls "refund" again.
+                  6. The database carries out commit#2 (INSERT INTO requests).
+                  7. "refund" returns "refunded".
+                Searched: every history with one fault:
+                """.trimIndent(),
+        )
+    }
+
+    @Test
+    fun `at most three ways of a rule are shown in full and one line names the histories of the others`() = runTest {
+        val report = searched({ PayingDesk(database()) }) {
+            for (order in listOf("o1", "o2", "o3")) call("refund $order") { it.refund(order) }
+            invariant("each order is refunded once") { desk -> assertEquals(listOf("o1", "o2", "o3"), desk.refunds()) }
+        }
+        val shown = report.lines().filter { it.startsWith("The history, ") }
+        assertEquals((1..3).map { "The history, unsent@commit#$it:" }, shown, report)
+        assertEquals(2, report.lines().count { "Broken rule: each order is refunded once. This is your rule, broken in another way." in it }, report)
+        assertContains(
+            report,
+            "\nThe rule \"each order is refunded once\" breaks in 3 more ways, each with another message. To read one, run it alone with KAIT_VERIFY_REPLAY: " +
+                "stop-after@commit#1, stop-after@commit#2, stop-after@commit#3.\nSearched: ",
+        )
+    }
+
+    @Test
+    fun `a rule that says the same in each history is shown once`() = runTest {
+        val report = searched({ PayingDesk(database()) }) {
+            call("refund") { it.refund("o1") }
+            invariant("an order is refunded once") { desk -> assertTrue(desk.refunds().size == 1, "o1 was not refunded once") }
+        }
+        assertContains(report, "of which 2 break a rule: ")
+        assertFalse("in another way" in report || "Also broken" in report, report)
+    }
+
+    @Test
+    fun `two runs of the same code print the same report and leave the kept files as they are`() = runTest {
+        assertEquals(searched({ PayingDesk(database()) }, refundedOnce), searched({ PayingDesk(database()) }, refundedOnce))
+
+        val dir = createTempDirectory("kept")
+        fun files() = dir.walk().associate { "${dir.relativize(it)}" to it.readText() }
+        searched({ PayingDesk(database()) }) { refundedOnce(); keep(dir) }
+        val kept = files()
+        assertContains(kept.values.single(), "\nverifyEffects  unsent@commit#1\n", message = "only the history that the report begins with is kept")
+        assertContains(searched({ PayingDesk(database()) }) { refundedOnce(); keep(dir) }, "It was played first, as every kept history is; nothing else was searched.")
+        assertEquals(kept, files())
+
+        val atMostOnce: EffectScenario<PayingDesk>.() -> Unit = {
+            call("refund") { it.refund("o1") }
+            invariant("an order is refunded once") { desk -> assertTrue(desk.refunds().size <= 1, "${desk.refunds().size} refunds") }
+            keep(dir)
+        }
+        assertContains(searched({ PayingDesk(database()) }, atMostOnce), "Found: The process stopped right after commit#1 (INSERT INTO requests). 2 refunds.")
+        assertEquals(2, files().size, "the refund that was made twice is kept once the rule is right")
+
+        suspend fun repaired() = search({ PayingDesk(database(), looksFirst = true) }, emptyList(), atMostOnce)
+        assertContains(repaired(), "no counterexample found")
+        val passed = files()
+        assertContains(passed.getValue("promises.txt"), "\nrule  \"an order is refunded once\"  searched\n")
+        assertContains(repaired(), "no counterexample found")
+        assertEquals(passed, files())
     }
 
     // ---- What the repeat changed ----
@@ -293,5 +420,13 @@ class RepeatedCallTest {
         val step = commit(4, "INSERT INTO kait_steps (id) VALUES (1)", 1)
         assertEquals("no row but those that Kait keeps.", changed(step))
         assertEquals("no row, as far as the statements show: commit#5 (UPDATE accounts: 0 rows).", changed(step, commit(5, "UPDATE accounts SET cents = 1", 0)))
+
+        fun refund(number: Int) = CommitWork(
+            "commit#$number", null, "pay", number,
+            SqlWork().apply { for (sql in listOf("UPDATE kait_run_leases SET until = 1", "INSERT INTO refunds VALUES (1)")) { runs(sql); ended(sql, 1) } },
+        )
+        val lease = commit(1, "UPDATE kait_run_leases SET until = 1", 1)
+        assertFalse("Committed before" in changedByRepeat("pay", 1, listOf(refund(2)), listOf(lease), 0), "a lease of Kait that moves on is no change made twice")
+        assertContains(changedByRepeat("pay", 1, listOf(refund(2)), listOf(refund(1)), 0), " Committed before the repeat too: INSERT INTO refunds.")
     }
 }

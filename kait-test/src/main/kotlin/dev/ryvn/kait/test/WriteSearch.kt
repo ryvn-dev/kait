@@ -373,9 +373,12 @@ internal class WriteSearch<A>(
     // ---- The report ----
 
     private fun counterexample(found: List<HistoryResult>, searched: String): SearchReport {
+        // The ways in which each rule breaks, the shortest history of each, from the shortest on. What a rule of Kait finds names commits and keys,
+        // so it differs from history to history with one cause; it has one way. What a rule of the test says is what its author tells apart.
         val byRule = found.flatMap { history -> history.broken.map { history to it } }.groupBy { (_, broken) -> broken.rule }.values
-            .map { same -> same.minBy { (_, broken) -> broken.after } }
-        val (shortest, broken) = byRule.minWith(compareBy({ (_, broken) -> broken.rank }, { (history, _) -> history.faults.any(::breaksCommit) }, { (_, broken) -> broken.after }))
+            .map { same -> same.sortedBy { (_, broken) -> broken.after }.distinctBy { (_, broken) -> broken.said } }
+        val (shortest, broken) = byRule.map { it.first() }
+            .minWith(compareBy({ (_, broken) -> broken.rank }, { (history, _) -> history.faults.any(::breaksCommit) }, { (_, broken) -> broken.after }))
         val steps = stepsUntilBroken(shortest)
         val where = if (shortest.faults.isEmpty()) null else folder?.keep(broken.rule, id(shortest), steps)
         val text = buildString {
@@ -407,17 +410,24 @@ internal class WriteSearch<A>(
             here.forEach { appendLine("  - ${it.rule}. ${whose(it)} It broke after step ${it.after}. Found: ${it.found.trimEnd('.')}.") }
             steps.forEach { appendLine(it) }
             broken.accept?.let { appendLine(it) }
-            val others = byRule.filter { (_, other) -> shortest.broken.none { it.rule == other.rule } }
+            // The other ways of the rule that the report begins with come first; a way that the first history has too is above.
+            val others = byRule.sortedBy { ways -> ways.first().second !== broken }
+                .map { ways -> ways.filter { (_, other) -> shortest.broken.none { it.rule == other.rule && it.said == other.said } } }.filter { it.isNotEmpty() }
             if (others.isNotEmpty()) appendLine("Also broken, each with its shortest history:")
             val above = mutableListOf(shortest to broken)
-            for ((history, other) in others) {
-                appendLine("Broken rule: ${other.rule}. ${whose(other)} Replay it with ${plan.code.replay(id(history))}")
-                appendLine("Found: ${other.found.trimEnd('.')}.")
-                told(history).forEach { appendLine(it) }
-                appendLine("What to do: ${adviceBelow(above, history, other)}")
-                historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
-                other.accept?.let { appendLine(it) }
-                above += history to other
+            for (ways in others) {
+                val shownAbove = shortest.broken.count { it.rule == ways.first().second.rule }.coerceAtMost(WAYS_SHOWN)
+                for ((at, way) in ways.take(WAYS_SHOWN - shownAbove).withIndex()) {
+                    val (history, other) = way
+                    appendLine("Broken rule: ${other.rule}. ${whose(other, inAnotherWay = shownAbove + at > 0)} Replay it with ${plan.code.replay(id(history))}")
+                    appendLine("Found: ${other.found.trimEnd('.')}.")
+                    told(history).forEach { appendLine(it) }
+                    appendLine("What to do: ${adviceBelow(above, history, other)}")
+                    historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
+                    other.accept?.let { appendLine(it) }
+                    above += way
+                }
+                moreWays(ways.drop(WAYS_SHOWN - shownAbove))?.let { appendLine(it) }
             }
             established(found.first()).forEach { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
@@ -446,7 +456,15 @@ internal class WriteSearch<A>(
     private fun told(history: HistoryResult): List<String> =
         if (!history.stopsAtCommits) emptyList() else listOfNotNull("Told at last: ${history.told}.".takeIf { history.told.isNotEmpty() }, history.changedByRepeat)
 
-    private fun whose(broken: Broken): String = "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}."
+    private fun whose(broken: Broken, inAnotherWay: Boolean = false): String =
+        "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}${if (inAnotherWay) ", broken in another way" else ""}."
+
+    /** The line for the [ways] of one rule that the report does not show; null when it shows all. */
+    private fun moreWays(ways: List<Pair<HistoryResult, Broken>>): String? {
+        val rule = ways.firstOrNull()?.second?.rule ?: return null
+        return "The rule \"$rule\" breaks in ${ways.size} more ${if (ways.size == 1) "way, with" else "ways, each with"} another message. To read one, run it alone " +
+            "with $REPLAY_VARIABLE: ${ways.take(SHOWN).joinToString { (history, _) -> id(history) }}${if (ways.size > SHOWN) ", ..." else "."}"
+    }
 
     private fun stepsUntilBroken(history: HistoryResult): List<String> = historyLines(history, history.steps.take(history.broken.maxOf { it.after }))
 
@@ -686,6 +704,9 @@ internal class WriteSearch<A>(
         const val COMMIT_NOT_PLAYED = "a commit that the database refuses"
         const val TOLD_NOW = " That is what the callers are told now; whether it is right, the search does not know."
         const val SHOWN = 8
+
+        /** In how many ways a report shows one rule broken, each with its steps. */
+        const val WAYS_SHOWN = 3
         const val LONGEST_TOLD = 300
         val answered = Regex(", which (returns|throws) .*")
         val stops = setOf(FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StopAfterAnswer, FaultKind.StopInFlight)

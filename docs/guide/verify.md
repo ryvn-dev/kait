@@ -105,6 +105,12 @@ When the history breaks more rules than one, the report lists the others above t
 other histories break, each with its replay and its own shortest history. One that has the cause of a finding above it says so
 under "What to do", and needs no repair of its own.
 
+**A rule of yours can break in more ways than one.** A rule that wants exactly one refund finds none in one history and two in
+another. The report tells the ways apart by the message of the failed check, and each has a finding of its own with its
+shortest history: "This is your rule, broken in another way." It shows three ways of a rule, and a line names the histories of
+the others. A rule of Kait has one finding. Histories with two faults are searched until the first that breaks a rule, so a
+finding there has one way too.
+
 A store with run leases, such as the two of Kait, refuses step 9 with `StepRunning` until the lease of the write is over
 (`VerifyWritesTest`). What the outside system still does after that lease it cannot know, so the recovery has to
 ([a recovery that passes](#a-recovery-that-passes)).
@@ -163,10 +169,12 @@ verifyWrites(
 }
 ```
 
-A history that breaks a rule is then written to a file of its own, and the report names it. Every run plays the kept files
-first and searches after them. So the test fails until the application is repaired, and fails again when the fault
-comes back. Once it is repaired, the pass names each kept file that was played, with what the callers are told now. A search
-compares answers, and does not know which one is right: a test of its own has to say that.
+The history that a report begins with is then written to a file of its own, and the report names it. The other histories of the
+report are not kept: once the first is repaired, the next run finds what is left and keeps that. Every run plays the kept
+files first and searches after them. While a kept history breaks a rule, the run ends there, and its report has that history
+alone. So the test fails until the application is repaired, and fails again when the fault comes back. Once it is repaired,
+the pass names each kept file that was played, with what the callers are told now. A search compares answers, and does not
+know which one is right: a test of its own has to say that.
 
 ```text
 The kept history was played first and breaks no rule of this search any more: 43e76b14.txt (stop-after@commit#1):
@@ -188,7 +196,7 @@ The history, late@act#1:
 
 | In the folder | Written | Where `CI` is set |
 |---|---|---|
-| `histories/<name>.txt`, one for each history that broke a rule | when a search finds one | is played, never written; the report prints the line to keep |
+| `histories/<name>.txt`, one for each history that a report began with | when a search finds one | is played, never written; the report prints the line to keep |
 | `promises.txt`, [what was searched, and the settings of the agent](#keep-what-was-searched-as-a-file) | by the first search without a counterexample, and when you accept a change | is compared, never written; the test fails when it is missing |
 
 - **Build services** set the environment variable `CI`. Where it is set, to anything but `false` or `0`, no file is written.
@@ -631,6 +639,9 @@ Changes that the call had committed before the stop too are named after them: wh
 | only a part, such as a mark that the work has begun | is turned away, and the work is never done | The same: one transaction. When something outside the database comes between the two, let the start of the application or a time limit take the mark back. |
 | nothing | went another way all the same | Look for what outlived the stop: a static field, a file, another system. |
 
+Under a rule of your own the report says the first or the second of these when the repeat made a change again that the call had
+committed before.
+
 **What counts as a commit:** `commit()`; a statement or a batch in auto-commit mode, unless it only reads; `setAutoCommit(true)`
 after a statement; and `COMMIT` as a statement. The commits are counted, and beside its number each has what it did, by the
 verb and the table: `commit#3 (INSERT INTO bookings, UPDATE rooms)`. No value of a statement is printed. A transaction that
@@ -647,27 +658,29 @@ what it keeps only in memory counts too. To count a row for each write in `syste
 its key: `stopping(kept { newDatabase() }, rows = "SELECT id FROM refunds")`. Then a row that is there twice breaks a rule of Kait.
 
 A write that is made twice and answers the same both times breaks no rule of Kait: the caller is told the same. A second row
-of an insert is such a write. It needs a rule of yours over the rows, or `rows`. In Java the rule gets the process and the
-service, and may throw:
+of an insert is such a write. It needs a rule of yours over the rows, or `rows`. Say "at most one" in it: when the commit of an
+insert never arrives there is no row, and the caller is told that it failed, so a rule that wants exactly one breaks there in a
+service that is right. In Java the rule gets the process and the service, and may throw:
 
 <!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#rows -->
 ```java
 @Test
-void aBookingHasOneRowWhereverTheDeskStops() {
+void aBookingNeverHasTwoRowsWhereverTheDeskStops() {
     VerifyEffects.of(process -> new BookingDesk(process.stopping(database = process.kept(() -> newDatabase()))))
         .call("cancel", desk -> desk.cancel("b1"))
-        .invariant("a booking has one row", (process, desk) -> {
+        .invariant("a booking has at most one row", (process, desk) -> {
             try (var connection = database.getConnection(); var statement = connection.createStatement();
                     var rows = statement.executeQuery("SELECT COUNT(*) FROM bookings WHERE id = 'b1'")) {
                 rows.next();
-                assertEquals(1, rows.getInt(1));
+                assertTrue(rows.getInt(1) <= 1, "there are " + rows.getInt(1) + " rows of b1");
             }
         })
         .run();
 }
 ```
 
-`database` is a field of the test. The rule reads over a connection of its own, which no stop touches.
+`database` is a field of the test. The rule reads over a connection of its own, which no stop touches. Put what it found into the
+message: the report tells [the ways in which a rule breaks](#a-counterexample) apart by it.
 
 **How it starts again.** Without more, the block `app` is called again. When a start after a stop is another thing than the
 first one, such as closing the context of a framework and opening a new one, say it in the scenario with `restart { ... }`.

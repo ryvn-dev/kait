@@ -110,7 +110,8 @@ public class EffectScenario<A> internal constructor(code: TestCode) {
     /**
      * A rule of your own: [check] runs at the end of every history on the service that runs then, and throws when the rule is
      * broken, as `assertEquals` does. [rule] is the sentence the report prints. It prints the message of what [check] throws
-     * too, so put the numbers there. It may run more than once in a history, so it reads and changes nothing.
+     * too, so put the numbers there: two histories in which that message differs are two ways to break the rule, and each has
+     * its own finding, three at most. It may run more than once in a history, so it reads and changes nothing.
      */
     public fun invariant(rule: String, check: suspend HostProcess.(app: A) -> Unit): Unit = parts.invariant(rule, check)
 
