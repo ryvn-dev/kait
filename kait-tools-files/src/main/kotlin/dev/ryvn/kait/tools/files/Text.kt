@@ -70,6 +70,9 @@ internal fun lineEnds(text: String): String? {
     }
 }
 
+/** Whether a line of [text] ends in a line feed without a carriage return before it. */
+internal fun feedsAlone(text: String): Boolean = text.indices.any { text[it] == '\n' && (it == 0 || text[it - 1] != '\r') }
+
 /** The lines of [text], without what ends them; a line end at the very end begins no further line. */
 internal fun linesOf(text: String): Sequence<String> = if (text.isEmpty()) emptySequence() else sequence {
     var at = 0
