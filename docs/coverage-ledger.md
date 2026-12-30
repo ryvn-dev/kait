@@ -32,7 +32,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 44 |
 | T | File tools: which paths and links are refused, which paths a glob fits, paging and limits on lines, characters, bytes and time, files that are not text, a disk that does not answer; the check of a write, an edit asked again, a stop before the move, changes at the same time, a write settled by its key; `verifyWrites` over an edit and a new file; the tools' contract, and every sentence the model reads | `kait-tools-files/src/test` | 87 |
 
-Sections B, C and D share `kait-core/src/test` (2016 tests) and are split by file name rather than by module.
+Sections B, C and D share `kait-core/src/test` (2021 tests) and are split by file name rather than by module.
 `kait-store-jdbc` adds 382 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
 the count of the whole directory, so the budget files of section E and the tests of section R count there and in the
 directory they are in.
