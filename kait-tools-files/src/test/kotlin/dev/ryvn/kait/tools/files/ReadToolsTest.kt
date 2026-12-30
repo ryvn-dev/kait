@@ -231,7 +231,11 @@ class ReadToolsTest {
                     "[\"a/1.txt\",1,\"needle\"]\n[\"c/3.txt\",1,\"needle\"]",
                 kit.search("needle"),
             )
-            assertEquals("Nothing was returned: the file system does not let these tools read \"c/4.txt\".", kit.refusal("file_read") { put("path", "c/4.txt") })
+            assertEquals(
+                "Nothing was returned: the file system does not let these tools read \"c/4.txt\". No other call changes that: tell the user that " +
+                    "it cannot be read.",
+                kit.refusal("file_read") { put("path", "c/4.txt") },
+            )
         } finally {
             Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"))
         }
