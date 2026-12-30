@@ -68,6 +68,6 @@ jobs:
             build/preflight-consumer/test-results/test/
             build/preflight-api-consumer/test-results/test/
             build/preflight-bom-consumer/test-results/test/
-            */build/test-results/test/
-            examples/*/build/test-results/test/
+            */build/test-results/*/
+            examples/*/build/test-results/*/
           if-no-files-found: warn
