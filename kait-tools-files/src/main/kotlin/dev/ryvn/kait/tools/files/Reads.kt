@@ -73,6 +73,7 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
         val page = Page(from, limits.maxEntries, limits.maxCharacters)
         val walk = Walk(step = stop::check)
         val left = LeftOut(limits.maxReadBytes)
+        var unused = ""
         if (Files.isDirectory(start)) {
             val fits = glob?.let { Glob(it, start) }
             walk.through(start, Int.MAX_VALUE) { met ->
@@ -81,9 +82,10 @@ internal class Reads(private val folder: Folder, private val limits: Limits, pri
             }
         } else {
             searchFile(start, wanted, page, left)
+            if (glob != null) unused = " The glob was not used: it picks files of a folder, and path names no folder."
         }
         val unsearched = left.reasons()?.let { " Not searched: $it." }.orEmpty()
-        return page.status("matching line", "matching lines", "fromMatch", unsearched + walk.leftOut() + page.cutLines(searchTool)) + page.lines()
+        return page.status("matching line", "matching lines", "fromMatch", unsearched + walk.leftOut() + page.cutLines(searchTool)) + unused + page.lines()
     }
 
     /** Adds the lines of the file at [path] that [wanted] matches; false when the page is full. */

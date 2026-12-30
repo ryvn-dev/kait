@@ -252,7 +252,7 @@ tools-files/FileTools.ReadFileInput model kait-tools-files/src/main/kotlin/dev/r
 tools-files/FileTools.ReadFileInput.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 31fb76e806ee not measured
 tools-files/FileTools.SearchFilesInput model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt b13273c02a7a not measured
 tools-files/FileTools.SearchFilesInput.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt ad7e210f99bb not measured
-tools-files/FileTools.SearchFilesInput.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt d59c4ae9ea4a not measured
+tools-files/FileTools.SearchFilesInput.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 9567f4814c09 not measured
 tools-files/FileTools.SearchFilesInput.4 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 60e75f4095cc not measured
 tools-files/FileTools.SearchFilesInput.5 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 9e65e8424137 not measured
 tools-files/FileTools.fileTools model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/FileTools.kt 82a03139b9f5 not measured
@@ -306,6 +306,7 @@ tools-files/Reads.reasons.6 model kait-tools-files/src/main/kotlin/dev/ryvn/kait
 tools-files/Reads.search model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt bb9b8416b140 not measured
 tools-files/Reads.search.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt ba18d17f0002 not measured
 tools-files/Reads.search.3 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 420b81f07d97 not measured
+tools-files/Reads.search.4 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 56a0f61b20f6 not measured
 tools-files/Reads.searchFile model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt dfe15a12549f not measured
 tools-files/Reads.textAt model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt 770266c40480 not measured
 tools-files/Reads.textAt.2 model kait-tools-files/src/main/kotlin/dev/ryvn/kait/tools/files/Reads.kt ce6908a5e4f7 not measured

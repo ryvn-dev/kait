@@ -64,7 +64,7 @@ class ToldSentencesPinTest {
             "file_search" to mapOf(
                 "pattern" to "The regular expression, in the syntax of Java, matched against one line at a time.",
                 "path" to "The folder or the file to search. Leave it out for the whole folder you work in.",
-                "glob" to "Searches only files that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the " +
+                "glob" to "Searches only the files of a folder that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the " +
                     "searched folder on.",
                 "ignoreCase" to "Whether upper and lower case are the same. Leave it out for false.",
                 "fromMatch" to "Number of the first matching line to return, counted from 1. Leave it out for the first page.",

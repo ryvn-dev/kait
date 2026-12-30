@@ -142,7 +142,8 @@ internal class SearchFilesInput(
     @Description("The folder or the file to search. Leave it out for the whole folder you work in.")
     val path: String = "",
     @Description(
-        "Searches only files that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the searched folder on.",
+        "Searches only the files of a folder that fit, such as \"*.md\" for a name at any depth or \"2024/**/*.md\" for a path from the " +
+            "searched folder on.",
     )
     val glob: String? = null,
     @Description("Whether upper and lower case are the same. Leave it out for false.")
