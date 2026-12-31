@@ -6,19 +6,32 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- `StoppingDriver.replaceDrivers()` in `kait-test`, experimental, for a
+  service that opens its connections with `DriverManager`: it puts one
+  `StoppingDriver` in the place of all registered drivers, and closing
+  what it returns puts them back in their order.
+
 ### Changed
 
 - `verifyWrites` and `verifyEffects` play every history that `keep(dir)`
-  kept, and the report names each that breaks a rule, with its file and
-  the command that runs it alone, and each that can no longer begin. The
-  run ended at the first of them, and the others were neither played nor
+  kept and every one of `replay` and `KAIT_VERIFY_REPLAY`. The report
+  names each that breaks a rule, with its file or its `replay` and the
+  command that runs it alone, and each that can no longer begin. The run
+  ended at the first of them, and the others were neither played nor
   named. With one such history the report is as it was.
+- The search fails when a driver of the same database is registered with
+  `DriverManager` beside `StoppingDriver`, and names it. That driver gave
+  a connection to a process that had stopped, and the search did not see
+  what was done there.
+- The message "there is nothing to stop at" also says what to do when the
+  service calls `DriverManager` itself.
 
 ### Documentation
 
-- The guides have a test for a service that opens its connections with
-  `DriverManager`: `StoppingDriver` is registered there in place of all
-  other drivers.
+- The guides have a test, in Kotlin and in Java, for a service that opens
+  its connections with `DriverManager`.
 - The LangChain4j guide says what a run reports when more than one history
   is kept, and that a key of the booking and the amount also refuses an
   intended second refund of the same amount.
