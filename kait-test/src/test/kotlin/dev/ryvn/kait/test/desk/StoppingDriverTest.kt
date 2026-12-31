@@ -5,15 +5,18 @@ package dev.ryvn.kait.test.desk
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.test.EffectScenario
 import dev.ryvn.kait.test.HostProcess
+import dev.ryvn.kait.test.ProcessStopped
 import dev.ryvn.kait.test.StoppingDriver
 import dev.ryvn.kait.test.verifyEffectsIn
 import kotlinx.coroutines.runBlocking
 import java.io.PrintWriter
 import java.nio.file.Files
 import java.sql.Connection
+import java.sql.Driver
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.Properties
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Logger
 import javax.sql.DataSource
 import kotlin.test.Test
@@ -162,6 +165,69 @@ class StoppingDriverTest {
         val refused = assertFailsWith<SQLException> { StoppingDriver().connect("jdbc:nobody://localhost/desk?password=secret", null) }
         assertContains(refused.message.orEmpty(), "no driver on the class path takes it")
         assertFalse("secret" in refused.message.orEmpty())
+    }
+
+    // ---- A service that calls DriverManager itself ----
+
+    /** Connections as a service opens them that has only the URL. */
+    private val opened: DataSource = object : DataSource by configured() {
+        override fun getConnection(): Connection = DriverManager.getConnection(url)
+    }
+
+    /** Runs [test] with [drivers] registered, in this order, in place of all that are, and puts those back. */
+    private fun <T> withDrivers(vararg drivers: Driver, test: () -> T): T {
+        val usual = DriverManager.getDrivers().toList()
+        usual.forEach { DriverManager.deregisterDriver(it) }
+        drivers.forEach { DriverManager.registerDriver(it) }
+        try {
+            return test()
+        } finally {
+            drivers.forEach { DriverManager.deregisterDriver(it) }
+            usual.forEach { DriverManager.registerDriver(it) }
+        }
+    }
+
+    /** Asks for a new connection when the process has stopped, as a `catch` that repairs something does, and counts those it gets. */
+    private class LingeringDesk(private val database: DataSource, private val late: AtomicInteger) {
+        fun cancel(id: String): String = try {
+            BookingDesk(database).cancel(id)
+        } catch (failure: SQLException) {
+            if (failure.cause is ProcessStopped) runCatching { database.connection.close() }.onSuccess { late.incrementAndGet() }
+            throw failure
+        }
+    }
+
+    @Test
+    fun `a service that calls DriverManager is stopped and its connections break while the driver stands there in place of all others`() {
+        val before = DriverManager.getDrivers().toList()
+        withDrivers(StoppingDriver()) {
+            val deleting = found({ kept { fill(opened) }; DeletingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
+            assertContains(deleting, "Found: The process stopped right after commit#1 (DELETE FROM bookings).")
+            val blaming = found({ kept { fill(opened) }; BlamingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
+            assertContains(blaming.lines().first(), "lost@commit#1")
+            val right = search({ kept { fill(opened) }; BookingDesk(opened) }) {
+                call("cancel") { it.cancel("b1") }
+                invariant("a booking keeps its row") { assertTrue(BookingDesk(opened).status("b1") in setOf("booked", "cancelled")) }
+            }
+            assertContains(right, "Stopped before and after each commit (1), and after each answer (1)")
+        }
+        assertEquals(before, DriverManager.getDrivers().toList())
+        assertEquals("cancelled", BookingDesk(opened).status("b1"))
+    }
+
+    @Test
+    fun `a driver of the database that stays registered opens connections past the search`() {
+        val own = DriverManager.getDriver(url)
+        fun late(vararg drivers: Driver): Int = AtomicInteger().also { late ->
+            withDrivers(*drivers) { search({ kept { fill(opened) }; LingeringDesk(opened, late) }) { call("cancel") { it.cancel("b1") } } }
+        }.get()
+
+        assertEquals(0, late(StoppingDriver()), "a stopped service gets no connection")
+        assertTrue(late(StoppingDriver(), own) > 0, "DriverManager goes on to the next driver when one refuses")
+        val unseen = withDrivers(own, StoppingDriver()) {
+            found({ kept { fill(opened) }; BookingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
+        }
+        assertContains(unseen, "verifyEffects cannot search: there is nothing to stop at")
     }
 
     @Test

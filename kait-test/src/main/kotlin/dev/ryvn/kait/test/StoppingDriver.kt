@@ -34,7 +34,10 @@ import javax.sql.DataSource
  * A framework that is not started again for each process needs its pool off, as above: a connection from before the search is not
  * watched, and the search says so when the service uses one. Two searches at the same time in one JVM are refused.
  *
- * It is not registered with [DriverManager], so it opens only the connections of a pool that names it.
+ * It does not register itself with [DriverManager], so it opens only the connections of a pool that names it. For a service that
+ * calls [DriverManager] itself, the test registers it there for as long as it runs, in place of every other driver. One that stays
+ * beside it opens connections that the search does not see: [DriverManager] asks its drivers in turn, and goes on to the next when
+ * a stopped process is refused.
  */
 @ExperimentalKaitApi
 public class StoppingDriver : Driver {

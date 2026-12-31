@@ -77,7 +77,8 @@ Experimental. The service needs no agent and no line of Kait. `kait-test` has `v
 2. Pick one call that changes the database. Write a test that builds the service inside `app` on
    `stopping(kept { newDatabase() })` and makes that call in `call("name") { ... }`.
 3. When a framework opens the connections, name `dev.ryvn.kait.test.StoppingDriver` as the JDBC driver in the configuration of
-   the test instead: docs/guide/quarkus-spring-boot.md.
+   the test instead: docs/guide/quarkus-spring-boot.md. When its own code calls `DriverManager`, the test registers that driver
+   there in place of all others: docs/guide/verify.md, "A service that calls DriverManager".
 4. Wrap a payment, a mail or another call that leaves the database in `system.actBlocking(key) { ... }`.
 5. Run it. When it fails, read "Found", "What to do" and the history. Repair the service, not the test.
 6. Put `keep(Path.of("src/test/resources/kait/<name>"))` into the scenario and commit that folder: every later run plays what

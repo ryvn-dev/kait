@@ -594,6 +594,9 @@ and once before the commit arrives. See [a commit that fails](#a-commit-that-fai
 **When a framework opens the connections**, the test has no `DataSource` to wrap. It names `StoppingDriver` as the JDBC driver
 in the configuration of the test instead: [a service on Quarkus or Spring Boot](quarkus-spring-boot.md).
 
+**When your own code calls `DriverManager`**, the test registers `StoppingDriver` there:
+[a service that calls DriverManager](#a-service-that-calls-drivermanager).
+
 **What it finds.** The first answer of a call has to be the one it gives without a fault. Four faults it shows:
 
 | The service | The history | The caller is told |
@@ -887,6 +890,68 @@ The history, stop-after@act#1:
   rule compares the answer. A call that only throws to the end, although its write took effect, is a finding.
 - **A block that throws** made no effect, as when the provider refuses.
 
+### A service that calls DriverManager
+
+Some services have only a URL and open each connection with `DriverManager.getConnection(url)`. There is no `DataSource` to wrap
+and no configuration that names a driver. Register `StoppingDriver` with `DriverManager` before the test, in place of every
+other driver, and put the others back after it. The service and its URL stay as they are. `UrlDesk` is such a service:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/UrlDeskTest.kt#test+database -->
+```kotlin
+import dev.ryvn.kait.test.StoppingDriver
+import java.sql.DriverManager
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+
+class UrlDeskTest {
+    private val stoppingDriver = StoppingDriver()
+    private val usualDrivers = DriverManager.getDrivers().toList()
+
+    @BeforeTest
+    fun useStoppingDriver() {
+        usualDrivers.forEach { DriverManager.deregisterDriver(it) }
+        DriverManager.registerDriver(stoppingDriver)
+    }
+
+    @AfterTest
+    fun useUsualDrivers() {
+        DriverManager.deregisterDriver(stoppingDriver)
+        usualDrivers.forEach { DriverManager.registerDriver(it) }
+    }
+
+    @Test
+    fun `a guest who cancels is told so wherever the desk stops`() = runTest {
+        verifyEffects(app = { UrlDesk(kept { newDatabase() }) }) {
+            call("cancel") { it.cancel("b1") }
+        }
+    }
+
+    private fun newDatabase(): String {
+        val url = "jdbc:sqlite:${File.createTempFile("desk", ".db").apply { deleteOnExit() }}"
+        DriverManager.getConnection(url).use { connection ->
+            connection.createStatement().use {
+                it.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+                it.executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
+            }
+        }
+        return url
+    }
+}
+```
+
+Do not call `stopping(...)` as well. While the search runs, each connection that `DriverManager` opens belongs to the process that
+runs then. The process stops at the commits through it, and the connection breaks at them, as with `stopping(...)`. What
+`kept { }` commits is no point to stop at.
+
+- **Take the other drivers out.** It is not enough to add this one, as `DriverManager` asks its drivers in turn. One that comes
+  first opens connections that the search does not see. One that comes after gives a connection to a service that has stopped:
+  `DriverManager` goes on to the next driver when one throws. `StoppingDriver` finds the driver of your database on the class
+  path by the URL.
+- **Nothing may register them again** while the test runs, such as a line `DriverManager.registerDriver(...)` in the service.
+- **Put them back.** All tests of a JVM share one `DriverManager`. For the same reason no other test that opens connections may
+  run at the same time.
+- **A connection from before the search**, such as one in a static field, is not watched. Let the service open it inside `app { }`.
+
 ### From Java
 
 `VerifyEffects` is the same search with lambdas of Java. It blocks the thread of the test, and each lambda may throw a checked
@@ -946,7 +1011,7 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 
 | The message says | What to do |
 |---|---|
-| there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. |
+| there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. When the service opens its own connections, register the driver: [a service that calls DriverManager](#a-service-that-calls-drivermanager). |
 | the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean, or below its pool as the JDBC driver where JTA commits below that bean. |
 | the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. A proxy of a container may be the same each time, when the object behind it is new. |
 | a call throws without any fault | The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it. |

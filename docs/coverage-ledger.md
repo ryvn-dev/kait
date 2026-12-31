@@ -746,6 +746,9 @@ scenario closure.
     - The connections that a framework opens with `StoppingDriver` are stopped at and broken as those of `stopping(...)`, and
       what `kept { }` commits is no commit to stop at. A pool from before the search, a pool that outlives a stop and two
       searches at the same time are refused with what to do (`StoppingDriverTest`).
+    - The connections of a service that calls `DriverManager` are stopped at and broken in the same way while `StoppingDriver` is
+      registered in place of all other drivers. One that stays registered opens connections past the search
+      (`StoppingDriverTest`, `UrlDeskTest`).
     - A Spring context that is closed and started again for each process, with `StoppingDriver` named by the argument of the
       start, is searched: the desk that deletes is found, the repaired one passes, and the driver of the database or the
       bean of the old context is refused with what to do (`BookingDeskTest`, 1 test, and `DeletedBookingTest`, 3 tests, in

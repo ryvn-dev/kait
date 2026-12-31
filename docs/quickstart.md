@@ -159,6 +159,7 @@ first, so the test fails again when the fault comes back.
 |---|---|
 | gets a `DataSource`, on any framework | [Stop a service at each commit](guide/verify.md#stop-a-service-at-each-commit) |
 | is on Quarkus or Spring Boot, which open the connections | [Test a service on Quarkus or Spring Boot](guide/quarkus-spring-boot.md) |
+| calls `DriverManager` itself | [A service that calls DriverManager](guide/verify.md#a-service-that-calls-drivermanager) |
 | is on LangChain4j | [Search a service on LangChain4j](guide/langchain4j.md) |
 | pays, mails or calls another system | [A write that leaves the database](guide/verify.md#a-write-that-leaves-the-database) |
 | has its tests in Java | [From Java](guide/verify.md#from-java) |
