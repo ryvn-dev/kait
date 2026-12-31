@@ -22,7 +22,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** What a run says when more kept histories than one have something to say. */
+/** What a run says when more than one kept or replayed history has something to say. */
 class SeveralKeptHistoriesTest {
     @TempDir
     lateinit var folder: Path
@@ -49,12 +49,28 @@ class SeveralKeptHistoriesTest {
 
     private fun HostProcess.database(): DataSource = stopping(kept { newDatabase() })
 
-    private suspend fun <A> report(app: suspend HostProcess.() -> A, scenario: EffectScenario<A>.() -> Unit): String = assertFailsWith<AssertionError> {
-        verifyEffectsIn(app, print = {}, replayVariable = null, keeping = Keeping(ci = false, reason = null, folders = UsedFolders())) {
+    private suspend fun <A> report(app: suspend HostProcess.() -> A, scenario: EffectScenario<A>.() -> Unit): String = report(app, emptyList(), null, scenario)
+
+    /** The report with [replay] in the test and [variable] in the environment, and with the kept files unless [keep] is false. */
+    private suspend fun <A> report(
+        app: suspend HostProcess.() -> A,
+        replay: List<String>,
+        variable: String?,
+        scenario: EffectScenario<A>.() -> Unit,
+        keep: Boolean = true,
+    ): String = assertFailsWith<AssertionError> {
+        verifyEffectsIn(app, replay = replay, print = {}, replayVariable = variable, keeping = Keeping(ci = false, reason = null, folders = UsedFolders())) {
             scenario()
-            keep(folder)
+            if (keep) keep(folder)
         }
     }.message.orEmpty()
+
+    /** The report of the desk that refunds twice, with [histories] in `replay`. */
+    private suspend fun replayed(vararg histories: String): String = report({ HastyDesk(database()) }, histories.toList(), null, atMostOnce, keep = false)
+
+    /** The same with [histories] in the environment variable. */
+    private suspend fun named(vararg histories: String): String =
+        report({ HastyDesk(database()) }, emptyList(), histories.joinToString(", "), atMostOnce, keep = false)
 
     @Test
     fun `each kept history that breaks a rule is named with the rule, its file and the command that runs it alone`() = runTest {
@@ -175,5 +191,74 @@ class SeveralKeptHistoriesTest {
 
         assertTrue(report.startsWith("verifyEffects cannot search: the kept history ${files.first()} can no longer begin. "), report)
         assertContains(report, "\nThe kept history ${files.last()} can no longer begin. It is \"lost@commit#8\", and the scenario has no commit#8. ")
+    }
+
+    // ---- The histories of replay and of the environment variable ----
+
+    private val nothingSearched = "KAIT_VERIFY_REPLAY is set, so nothing was searched. "
+
+    @Test
+    fun `each replayed history that breaks a rule is named, from the test and from the environment variable alike`() = runTest {
+        val histories = arrayOf("stop-after@commit#1", "unsent@commit#1", "lost@commit#1")
+        val report = replayed(*histories)
+
+        assertEquals(
+            "verifyEffects found a counterexample. Broken rule: an order is refunded at most once. This is your rule. " +
+                "Replay it with replay = listOf(\"stop-after@commit#1\")",
+            report.lines().first(),
+        )
+        assertContains(
+            report,
+            """
+            Also broken, each in a history of its own:
+            Broken rule: A commit that reports a failure misleads no caller. This is a rule of Kait. Replay it with replay = listOf("lost@commit#1")
+            Found: The answer to commit#1 (INSERT INTO requests) was lost.
+            """.trimIndent(),
+        )
+        val second = report.substringAfter("\nAlso broken, ")
+        assertContains(second, "\nTo run it alone, change no code: KAIT_VERIFY_REPLAY=\"lost@commit#1\" ")
+        assertContains(second, "\nThe history, lost@commit#1:\n  1. The caller calls \"refund\".\n")
+        assertContains(second, "\nReplayed: 3 histories, of which 2 break a rule. Nothing else was searched.\nNot searched:\n")
+
+        assertEquals(nothingSearched + report, named(*histories))
+    }
+
+    @Test
+    fun `one replayed history that breaks a rule alone leaves the report as it is with one`() = runTest {
+        val alone = replayed("lost@commit#1")
+        assertContains(alone, "\nIt was replayed; nothing else was searched.\n")
+        assertFalse("Also broken" in alone, alone)
+
+        assertEquals(alone, replayed("unsent@commit#1", "lost@commit#1"))
+        assertEquals(alone, replayed("lost@commit#1", "lost@commit#1"), "the same history twice is one")
+        assertEquals(nothingSearched + alone, named("lost@commit#1", "unsent@commit#1"))
+    }
+
+    @Test
+    fun `a replayed history that cannot begin hides none that breaks a rule, and each is named`() = runTest {
+        val broken = replayed("stop-after@commit#7", "stop-after@commit#1")
+        assertContains(broken.lines().first(), "Replay it with replay = listOf(\"stop-after@commit#1\")")
+        assertContains(broken, "\nThe replayed history \"stop-after@commit#7\" does not happen any more: the scenario has no commit#7. ")
+        assertContains(broken, "\nReplayed: 2 histories, of which 1 breaks a rule. Nothing else was searched.\n")
+
+        val gone = replayed("stop-after@commit#7", "lost@commit#8")
+        assertTrue(gone.startsWith("verifyEffects cannot search: the replayed history \"stop-after@commit#7\" does not happen any more: "), gone)
+        assertContains(gone, "\nThe replayed history \"lost@commit#8\" does not happen any more: the scenario has no commit#8. ")
+
+        val named = named("stop-after@commit#7", "lost@commit#8")
+        assertTrue(named.startsWith("${nothingSearched}verifyEffects cannot search: KAIT_VERIFY_REPLAY names \"stop-after@commit#7\", and the scenario has no commit#7. "), named)
+        assertContains(named, "\nKAIT_VERIFY_REPLAY names \"lost@commit#8\", and the scenario has no commit#8. ")
+    }
+
+    @Test
+    fun `kept and replayed histories are played together, and one that is both is played once`() = runTest {
+        val twice = kept("a", "stop-after@commit#1")
+
+        val report = report({ HastyDesk(database()) }, listOf("stop-after@commit#1", "lost@commit#1"), null, atMostOnce)
+
+        assertContains(report.lines().first(), "Its history is in $twice")
+        assertContains(report, "\nAlso broken, each in a history of its own:\nBroken rule: A commit that reports a failure misleads no caller. ")
+        assertContains(report, "\nPlayed first: 1 kept history and 1 of replay, of which 2 break a rule. Nothing else was searched.\n")
+        assertEquals(1, Regex("The history, stop-after@commit#1:").findAll(report).count(), report)
     }
 }

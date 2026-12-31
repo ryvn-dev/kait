@@ -4,6 +4,7 @@ package dev.ryvn.kait.test
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.delay
+import java.nio.file.Path
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -30,7 +31,7 @@ internal class SearchReport(
  * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
  * [realTimeLimit], which its report says. With [alone] the histories of [replay] came from [REPLAY_VARIABLE]: only they
  * run, and the first line of the report says that nothing was searched. The histories kept in [folder] run before those of
- * [replay], unless [alone]: all of them, and the report names each that breaks a rule. A counterexample is kept there.
+ * [replay], unless [alone]. All of these run, and the report names each that breaks a rule. A counterexample is kept in [folder].
  */
 internal class WriteSearch<A>(
     private val plan: WritePlan<A>,
@@ -64,11 +65,16 @@ internal class WriteSearch<A>(
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
 
-    /** The kept histories that broke a rule, in the order they were played. */
-    private val keptThatBreak = mutableListOf<Pair<KeptHistory, HistoryResult>>()
+    /** A history that the test plays before it searches: [text], from its [file] in [folder], or from [replay] when there is none. */
+    private class Saved(val text: String, val faults: List<PlannedFault>, val file: Path?) {
+        val named get() = if (file == null) "replayed history \"$text\"" else "kept history $file"
+    }
 
-    /** Why nothing can be said of a kept history, for each that could not begin, or that was not usable once another had broken a rule. */
-    private val keptNotJudged = mutableListOf<String>()
+    /** The saved histories that broke a rule, in the order they were played. */
+    private val savedThatBreak = mutableListOf<Pair<Saved, HistoryResult>>()
+
+    /** Why nothing can be said of a saved history, for each that could not begin, or that was not usable once another had broken a rule. */
+    private val notJudged = mutableListOf<String>()
 
     /** The kept histories that were played and broke no rule, each with what its callers were told at last. */
     private val keptThatHold = mutableListOf<String>()
@@ -108,9 +114,10 @@ internal class WriteSearch<A>(
     private var lifetimeUnsaid: String? = null
 
     suspend fun run(): SearchReport {
-        val keptFaults = kept.map(::faultsOf)
-        val planned = replay.map { PlannedFault.parseAll(it, plan.entry) }
-        if (budget == 0 && planned.isEmpty() && kept.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
+        val fromFiles = kept.map { Saved(it.replay, faultsOf(it), it.file) }
+        val passedIn = replay.map { Saved(it, PlannedFault.parseAll(it, plan.entry), null) }.distinctBy { it.faults }
+        val saved = fromFiles + passedIn.filter { one -> fromFiles.none { it.faults == one.faults } }
+        if (budget == 0 && saved.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
         virtualTime = delaysAreSkipped()
 
         val clean = history(emptyList(), null)
@@ -129,45 +136,27 @@ internal class WriteSearch<A>(
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
         differentAnswers = answersNotCompared(unsteady, clean, again)
 
-        for ((faults, one) in keptFaults.zip(kept)) {
-            val result = history(faults, clean)
+        for (one in saved) {
+            val result = history(one.faults, clean)
             if (leavesLifetimeOpen(result)) continue
             val misuse = result.misuse
             when {
-                misuse != null && keptThatBreak.isEmpty() && keptNotJudged.isEmpty() -> return unusable(misuse, result)
-                misuse != null -> keptNotJudged += "the kept history ${one.file} was played and cannot be judged: $misuse"
-                faults.first() !in result.fired -> keptNotJudged += cannotBegin(one, faults, clean)
-                result.broken.isNotEmpty() -> keptThatBreak += one to result
+                misuse != null && savedThatBreak.isEmpty() && notJudged.isEmpty() -> return unusable(misuse, result)
+                misuse != null -> notJudged += "the ${one.named} was played and cannot be judged: $misuse"
+                one.faults.first() !in result.fired -> notJudged += cannotBegin(one, clean)
+                result.broken.isNotEmpty() -> savedThatBreak += one to result
                 else -> {
                     replayed += result
-                    keptWasTold = keptWasTold || result.told.isNotEmpty()
-                    keptThatHold += "${one.file.fileName} (${one.replay})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
-                    faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
+                    one.faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.text}\"" }
+                    if (one.file != null) {
+                        keptWasTold = keptWasTold || result.told.isNotEmpty()
+                        keptThatHold += "${one.file.fileName} (${one.text})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
+                    }
                 }
             }
         }
-        if (keptThatBreak.isNotEmpty()) return counterexample(listOf(keptThatBreak.first().second), playedKept())
-        if (keptNotJudged.isNotEmpty()) return unusable((keptNotJudged.take(1) + keptNotJudged.drop(1).map(::asSentence)).joinToString("\n"))
-        for ((faults, text) in planned.zip(replay)) {
-            val result = history(faults, clean)
-            if (leavesLifetimeOpen(result)) continue
-            result.misuse?.let { return unusable(it, result) }
-            if (faults.first() !in result.fired) {
-                val without = without(faults, clean)
-                return unusable(
-                    if (alone) {
-                        "$REPLAY_VARIABLE names \"$text\", and $without If the report of another test named it, run only that test. If " +
-                            "it was this one, the scenario changed since: unset the variable and search again."
-                    } else {
-                        "the replayed history \"$text\" does not happen any more: $without The scenario changed since the report; take " +
-                            "the history out of replay and search again."
-                    },
-                )
-            }
-            if (result.broken.isNotEmpty()) return counterexample(listOf(result), "It was replayed; nothing else was searched.")
-            replayed += result
-            faults.filter { it !in result.fired }.forEach { notReached += "$it of \"$text\"" }
-        }
+        if (savedThatBreak.isNotEmpty()) return counterexample(listOf(savedThatBreak.first().second), playedSaved(saved))
+        if (notJudged.isNotEmpty()) return unusable((notJudged.take(1) + notJudged.drop(1).map(::asSentence)).joinToString("\n"))
         return search(clean)
     }
 
@@ -294,10 +283,18 @@ internal class WriteSearch<A>(
     private fun without(faults: List<PlannedFault>, clean: HistoryResult): String =
         "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString { commits[it] ?: it }}."
 
-    private fun cannotBegin(one: KeptHistory, faults: List<PlannedFault>, clean: HistoryResult): String =
-        "the kept history ${one.file} can no longer begin. It is \"${one.replay}\", and ${without(faults, clean)} If the application or the " +
-            "scenario changed on purpose, so that this cannot happen any more, delete the file; the review sees that. If not, look for what " +
-            "took the event away. If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each."
+    private fun cannotBegin(one: Saved, clean: HistoryResult): String = when {
+        one.file != null ->
+            "the kept history ${one.file} can no longer begin. It is \"${one.text}\", and ${without(one.faults, clean)} If the application or the " +
+                "scenario changed on purpose, so that this cannot happen any more, delete the file; the review sees that. If not, look for what " +
+                "took the event away. If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each."
+        alone ->
+            "$REPLAY_VARIABLE names \"${one.text}\", and ${without(one.faults, clean)} If the report of another test named it, run only that test. If " +
+                "it was this one, the scenario changed since: unset the variable and search again."
+        else ->
+            "the replayed history \"${one.text}\" does not happen any more: ${without(one.faults, clean)} The scenario changed since the report; take " +
+                "the history out of replay and search again."
+    }
 
     private fun unusableScenario(clean: HistoryResult): String? = when {
         plan.effectsOnly && !ownDatabase && clean.gotDatabase ->
@@ -439,8 +436,8 @@ internal class WriteSearch<A>(
                 }
                 moreWays(ways.drop(WAYS_SHOWN - shownAbove))?.let { appendLine(it) }
             }
-            keptBelow(shortest to broken).forEach { appendLine(it) }
-            keptNotJudged.forEach { appendLine(asSentence(it)) }
+            savedBelow(shortest to broken).forEach { appendLine(it) }
+            notJudged.forEach { appendLine(asSentence(it)) }
             established(found.first()).forEach { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
             appendLine(searched)
@@ -450,16 +447,17 @@ internal class WriteSearch<A>(
     }
 
     /**
-     * The kept histories that break a rule besides that of [first], which the report begins with: each with its rule, its file and
-     * the command that runs it, and no more than [WAYS_SHOWN] of one rule with their steps.
+     * The saved histories that break a rule besides that of [first], which the report begins with: each with its rule, its file or its
+     * replay, and the command that runs it, and no more than [WAYS_SHOWN] of one rule with their steps.
      */
-    private fun keptBelow(first: Pair<HistoryResult, Broken>): List<String> = buildList {
-        val others = keptThatBreak.drop(1)
-        if (others.isNotEmpty()) add("Also broken, each in a kept history of its own:")
+    private fun savedBelow(first: Pair<HistoryResult, Broken>): List<String> = buildList {
+        val others = savedThatBreak.drop(1)
+        if (others.isNotEmpty()) add("Also broken, each in a ${if (others.all { (one, _) -> one.file != null }) "kept " else ""}history of its own:")
         val above = mutableListOf(first)
         for ((one, history) in others) {
             val broken = history.broken.minWith(compareBy({ it.rank }, { it.after }))
-            add("Broken rule: ${broken.rule}. ${whose(broken)} Its history is in ${one.file}")
+            val where = if (one.file == null) "Replay it with ${plan.code.replay(id(history))}" else "Its history is in ${one.file}"
+            add("Broken rule: ${broken.rule}. ${whose(broken)} $where")
             val inFull = above.count { (_, shown) -> shown.rule == broken.rule } < WAYS_SHOWN
             if (inFull) addAll(foundBelow(above, history, broken))
             add(runAlone(history))
@@ -471,13 +469,20 @@ internal class WriteSearch<A>(
         }
     }
 
-    /** What the report says last of the kept histories when one of them breaks a rule. */
-    private fun playedKept(): String =
-        if (keptThatBreak.size == 1 && keptNotJudged.isEmpty()) {
-            "It was played first, as every kept history is; nothing else was searched."
-        } else {
-            "Played first: ${kept.size} kept histories, of which ${keptThatBreak.size} ${if (keptThatBreak.size == 1) "breaks" else "break"} a rule. Nothing else was searched."
+    /** What the report says last of [saved] when one of them breaks a rule. */
+    private fun playedSaved(saved: List<Saved>): String {
+        if (savedThatBreak.size == 1 && notJudged.isEmpty()) {
+            val how = if (savedThatBreak.single().first.file == null) "replayed" else "played first, as every kept history is"
+            return "It was $how; nothing else was searched."
         }
+        val files = saved.count { it.file != null }
+        val played = when (files) {
+            0 -> "Replayed: ${saved.size} histories"
+            saved.size -> "Played first: $files kept histories"
+            else -> "Played first: $files kept ${if (files == 1) "history" else "histories"} and ${saved.size - files} of replay"
+        }
+        return "$played, of which ${savedThatBreak.size} ${if (savedThatBreak.size == 1) "breaks" else "break"} a rule. Nothing else was searched."
+    }
 
     private fun asSentence(text: String): String = text.replaceFirstChar { it.uppercase() }
 

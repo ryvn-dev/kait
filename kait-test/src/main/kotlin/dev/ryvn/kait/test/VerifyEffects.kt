@@ -200,7 +200,7 @@ public class VerifyEffects<A> private constructor(private val app: App<A>) {
     /** How long the real outside system drops a repeated idempotency key; without it every repeated call counts. */
     public fun keyLifetime(time: java.time.Duration): VerifyEffects<A> = apply { keyLifetime = time.toKotlinDuration() }
 
-    /** Histories from a report, such as `stop-after@commit#1`, to run before the search. */
+    /** Histories from a report, such as `stop-after@commit#1`, to run before the search. The report names each that breaks a rule. */
     public fun replay(vararg histories: String): VerifyEffects<A> = apply { replay = histories.toList() }
 
     /** How many histories the search may run, 1000 without this; 0 runs only those of [replay] and [keep]. */

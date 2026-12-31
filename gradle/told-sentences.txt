@@ -702,7 +702,7 @@ test/WriteSearch.COMMIT_NOT_PLAYED agent kait-test/src/main/kotlin/dev/ryvn/kait
 test/WriteSearch.OTHER_ORDERS agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4f51010620a9 not measured
 test/WriteSearch.TOLD_NOW agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt a3cd28a1c90c not measured
 test/WriteSearch.adviceBelow agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt dd0ffc022259 not measured
-test/WriteSearch.cannotBegin agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 874d4ea47dd1 not measured
+test/WriteSearch.cannotBegin agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt fdcc7b86e91a not measured
 test/WriteSearch.commitsNamed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 185a7cdbb73f not measured
 test/WriteSearch.counterexample agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt e86a54e9692a not measured
 test/WriteSearch.differences agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3f3993da1db9 not measured
@@ -710,8 +710,8 @@ test/WriteSearch.first agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteS
 test/WriteSearch.foundBelow agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 8694c3b5c0ce not measured
 test/WriteSearch.historyLines agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 729f8bffb52c not measured
 test/WriteSearch.id agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4f221e01c72c not measured
-test/WriteSearch.keptBelow agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt affc90510a50 not measured
 test/WriteSearch.moreWays agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 12ea1176a72e not measured
+test/WriteSearch.named agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 769859f3c7f2 not measured
 test/WriteSearch.notCompared agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b107bab457cb not measured
 test/WriteSearch.notRebuilt agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt b00b959c95f6 not measured
 test/WriteSearch.notSearched agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3212646b0733 not measured
@@ -722,12 +722,13 @@ test/WriteSearch.otherRules agent kait-test/src/main/kotlin/dev/ryvn/kait/test/W
 test/WriteSearch.passed agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 25dc3ddb3dd2 not measured
 test/WriteSearch.played agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 2ecfcaa75ff9 not measured
 test/WriteSearch.playedEffects agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 46848ddcf9d5 not measured
-test/WriteSearch.playedKept agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 4a6aea1670a6 not measured
 test/WriteSearch.playedLost agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 3f6c83d9e08e not measured
 test/WriteSearch.playedModel agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 16f07442a43e not measured
+test/WriteSearch.playedSaved agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 32dac9ec6706 not measured
 test/WriteSearch.playedStops agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt ea692dbf4f30 not measured
-test/WriteSearch.run agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 036f1d9574a4 not measured
+test/WriteSearch.run agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt ae450433b7ca not measured
 test/WriteSearch.runAlone agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt ff24b1d27a3b not measured
+test/WriteSearch.savedBelow agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 649058d39120 not measured
 test/WriteSearch.search agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 5629b3e5b7e2 not measured
 test/WriteSearch.sideBySide agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt c5ff3be2c901 not measured
 test/WriteSearch.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 2a1b7fb2a006 not measured
