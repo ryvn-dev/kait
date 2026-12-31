@@ -232,6 +232,8 @@ verifyWrites(
 }
 ```
 
+With several histories there, all are played, and the report names each that breaks a rule, as it does for the kept files.
+
 A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
 event. Then the test fails and says so. When only the second of two faults is not reached, the rest of the history runs and
@@ -247,10 +249,10 @@ KAIT_VERIFY_REPLAY="late@act#1" ./mvnw test -Dtest="PayoutsTest"              # 
 The report prints this command with the name of the test, for the build it finds in the folder the test runs in.
 
 Only that history runs then, whatever `replay`, `budget` and the kept files say, and its steps are printed even when it
-passes. Several go with commas between them. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was searched".
-Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the variable changed:
-without `--rerun` it takes the result of the run before for this one, so pass `--rerun` also on the first run without the
-variable.
+passes. Several go with commas between them, and all of them are played. The report begins with "KAIT_VERIFY_REPLAY is set, so
+nothing was searched". Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the
+variable changed: without `--rerun` it takes the result of the run before for this one, so pass `--rerun` also on the first run
+without the variable.
 
 `budget = 0` in the test does the same for the kept histories and those of `replay`. The test then searches nothing until
 somebody takes it out, and still passes, so do not leave it there. With `keep` it fails where `CI` is set.
@@ -893,63 +895,53 @@ The history, stop-after@act#1:
 ### A service that calls DriverManager
 
 Some services have only a URL and open each connection with `DriverManager.getConnection(url)`. There is no `DataSource` to wrap
-and no configuration that names a driver. Register `StoppingDriver` with `DriverManager` before the test, in place of every
-other driver, and put the others back after it. The service and its URL stay as they are. `UrlDesk` is such a service:
+and no configuration that names a driver. Search such a service while `StoppingDriver.replaceDrivers()` is open. The service and
+its URL stay as they are. `UrlDesk` is such a service, and here `newDatabase()` returns the URL of a new database:
 
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/UrlDeskTest.kt#test+database -->
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/UrlDeskTest.kt#test -->
 ```kotlin
 import dev.ryvn.kait.test.StoppingDriver
-import java.sql.DriverManager
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
+import dev.ryvn.kait.test.verifyEffects
 
-class UrlDeskTest {
-    private val stoppingDriver = StoppingDriver()
-    private val usualDrivers = DriverManager.getDrivers().toList()
-
-    @BeforeTest
-    fun useStoppingDriver() {
-        usualDrivers.forEach { DriverManager.deregisterDriver(it) }
-        DriverManager.registerDriver(stoppingDriver)
-    }
-
-    @AfterTest
-    fun useUsualDrivers() {
-        DriverManager.deregisterDriver(stoppingDriver)
-        usualDrivers.forEach { DriverManager.registerDriver(it) }
-    }
-
-    @Test
-    fun `a guest who cancels is told so wherever the desk stops`() = runTest {
+@Test
+fun `a guest who cancels is told so wherever the desk stops`() = runTest {
+    StoppingDriver.replaceDrivers().use {
         verifyEffects(app = { UrlDesk(kept { newDatabase() }) }) {
             call("cancel") { it.cancel("b1") }
         }
     }
+}
+```
 
-    private fun newDatabase(): String {
-        val url = "jdbc:sqlite:${File.createTempFile("desk", ".db").apply { deleteOnExit() }}"
-        DriverManager.getConnection(url).use { connection ->
-            connection.createStatement().use {
-                it.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
-                it.executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
-            }
-        }
-        return url
+In Java it goes into a `try`:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/UrlDeskJavaTest.java#java -->
+```java
+import dev.ryvn.kait.test.StoppingDriver;
+import dev.ryvn.kait.test.VerifyEffects;
+
+@Test
+void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() throws Exception {
+    try (var drivers = StoppingDriver.replaceDrivers()) {
+        VerifyEffects.of(process -> new UrlDesk(process.kept(() -> newDatabase())))
+            .call("cancel", desk -> desk.cancel("b1"))
+            .run();
     }
 }
 ```
 
-Do not call `stopping(...)` as well. While the search runs, each connection that `DriverManager` opens belongs to the process that
-runs then. The process stops at the commits through it, and the connection breaks at them, as with `stopping(...)`. What
-`kept { }` commits is no point to stop at.
+`replaceDrivers()` takes every driver out of `DriverManager` and registers one `StoppingDriver`, which asks the former ones for
+the connections. Closing it, as `use` and `try` do also when the test fails, puts the former drivers back in their order. For
+several such tests in a class, keep what it returns in a field and close it after each test. Do not call `stopping(...)` as
+well: each connection that `DriverManager` opens during the search belongs to the process that runs then. The process stops at the
+commits through it, and the connection breaks at them. What `kept { }` commits is no point to stop at.
 
-- **Take the other drivers out.** It is not enough to add this one, as `DriverManager` asks its drivers in turn. One that comes
-  first opens connections that the search does not see. One that comes after gives a connection to a service that has stopped:
-  `DriverManager` goes on to the next driver when one throws. `StoppingDriver` finds the driver of your database on the class
-  path by the URL.
-- **Nothing may register them again** while the test runs, such as a line `DriverManager.registerDriver(...)` in the service.
-- **Put them back.** All tests of a JVM share one `DriverManager`. For the same reason no other test that opens connections may
-  run at the same time.
+- **No other driver of the database may be registered** while it is open, such as by a line `DriverManager.registerDriver(...)` in
+  the service. `DriverManager` asks its drivers in turn. One that comes first opens connections that the search does not see. One
+  that comes after gives a connection to a service that has stopped, as `DriverManager` goes on to the next driver when one throws.
+  The search fails and says so when it meets one.
+- **No other test may open connections meanwhile.** All tests of a JVM share one `DriverManager`. For the same reason a second
+  `replaceDrivers()` is refused until the first is closed.
 - **A connection from before the search**, such as one in a static field, is not watched. Let the service open it inside `app { }`.
 
 ### From Java
@@ -1011,7 +1003,7 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 
 | The message says | What to do |
 |---|---|
-| there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. When the service opens its own connections, register the driver: [a service that calls DriverManager](#a-service-that-calls-drivermanager). |
+| there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. When the service opens its own connections, replace the drivers: [a service that calls DriverManager](#a-service-that-calls-drivermanager). |
 | the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean, or below its pool as the JDBC driver where JTA commits below that bean. |
 | the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. A proxy of a container may be the same each time, when the object behind it is new. |
 | a call throws without any fault | The report has the exception with its message, the first line of your code in its stack, its cause, and the steps before it. |
