@@ -35,18 +35,20 @@ import javax.sql.DataSource
  * watched, and the search says so when the service uses one. Two searches at the same time in one JVM are refused.
  *
  * It does not register itself with [DriverManager], so it opens only the connections of a pool that names it. For a service that
- * calls [DriverManager] itself, the test registers it there for as long as it runs, in place of every other driver. One that stays
- * beside it opens connections that the search does not see: [DriverManager] asks its drivers in turn, and goes on to the next when
- * a stopped process is refused.
+ * calls [DriverManager] itself, see [replaceDrivers].
  */
 @ExperimentalKaitApi
 public class StoppingDriver : Driver {
     private val drivers = ConcurrentHashMap<String, Driver>()
 
+    /** The drivers that this one stands in place of, which are asked first for a URL. */
+    private var former = emptyList<Driver>()
+
     override fun acceptsURL(url: String?): Boolean = url != null && url.startsWith("jdbc:")
 
     override fun connect(url: String?, info: Properties?): Connection? {
         if (url == null || !acceptsURL(url)) return null
+        if (RunningSearch.isOn) besideThis(url)?.let { RunningSearch.refuse(passedBy(it)) }
         val properties = Properties().apply { info?.let(::putAll) }
         return RunningSearch.connection(DriverSource(drivers.computeIfAbsent(url, ::driverFor), url, properties))
     }
@@ -64,10 +66,80 @@ public class StoppingDriver : Driver {
 
     /** The driver that takes [url]: a registered one, or one on the class path that nobody has loaded yet. */
     private fun driverFor(url: String): Driver {
-        val loaders = listOfNotNull(Thread.currentThread().contextClassLoader, StoppingDriver::class.java.classLoader).distinct().asSequence()
-        val found = DriverManager.getDrivers().asSequence() + loaders.flatMap { ServiceLoader.load(Driver::class.java, it).stream().toList() }.mapNotNull { runCatching(it::get).getOrNull() }
+        val found = former.asSequence() + DriverManager.getDrivers().asSequence() + onClassPath()
         return found.firstOrNull { it !is StoppingDriver && it.acceptsURL(url) }
             ?: throw SQLException("StoppingDriver passes the URL on to the driver of the database, and no driver on the class path takes it. Add that driver, or correct the URL.", "08001")
+    }
+
+    /** The driver that [DriverManager] would ask for [url] after this class, where this class is registered; null when there is none. */
+    private fun besideThis(url: String): Driver? {
+        val registered = DriverManager.getDrivers().toList()
+        return if (registered.none { it is StoppingDriver }) null else registered.firstOrNull { it !is StoppingDriver && it.acceptsURL(url) }
+    }
+
+    private fun passedBy(driver: Driver): String =
+        "the driver ${driver.javaClass.name} is registered with DriverManager beside StoppingDriver. DriverManager goes on to it when a stopped process " +
+            "gets no connection, and the search does not see what is done there. Call StoppingDriver.replaceDrivers() before the search: it takes every " +
+            "other driver out. If that was done, this driver was registered since, by DriverManager.registerDriver(...) or by a driver class that was " +
+            "loaded only then. Do that before replaceDrivers()."
+
+    /** What [replaceDrivers] took out, until it is put back. */
+    private class Replaced(private val former: List<Driver>, private val driver: Driver) : AutoCloseable {
+        override fun close(): Unit = synchronized(lock) {
+            if (current !== this) return
+            val since = DriverManager.getDrivers().toList() - driver
+            (since + driver).forEach { DriverManager.deregisterDriver(it) }
+            (former + since).forEach { DriverManager.registerDriver(it) }
+            current = null
+        }
+    }
+
+    public companion object {
+        private val lock = Any()
+
+        /** What was returned last and is not closed yet. */
+        private var current: Replaced? = null
+
+        /** The drivers that a file of the class path names. One that registers itself does so when its class is loaded here. */
+        private fun onClassPath(): Sequence<Driver> =
+            listOfNotNull(Thread.currentThread().contextClassLoader, StoppingDriver::class.java.classLoader).distinct().asSequence()
+                .flatMap { ServiceLoader.load(Driver::class.java, it).stream().toList() }.mapNotNull { runCatching(it::get).getOrNull() }
+
+        /**
+         * Puts one [StoppingDriver] in the place of every driver that is registered with [DriverManager], until the result is closed:
+         * for a service that opens its connections with `DriverManager.getConnection(url)`. The service and the URL stay as they are.
+         *
+         * ```
+         * StoppingDriver.replaceDrivers().use {
+         *     verifyEffects(app = { UrlDesk(kept { newDatabase() }) }) { call("cancel") { it.cancel("b1") } }
+         * }
+         * ```
+         *
+         * In Java it goes into a `try (...)`. With several such tests in a class, keep the result in a field and close it after each
+         * test. Closing it registers the former drivers again, in their former order; closing it twice does nothing more. Meanwhile
+         * this driver asks the former ones for each connection, so the database is reached as before.
+         *
+         * The others have to go, as [DriverManager] asks its drivers in turn. One that comes first opens connections that the search does
+         * not see. One that comes after gives a connection to a process that has stopped, because [DriverManager] goes on to the next
+         * driver when one throws. So nothing may register a driver of the database while this is open. The search fails and says so when
+         * it meets one, and closing leaves that driver registered, behind the former ones.
+         *
+         * All tests of a JVM share [DriverManager]: no other test may open connections in the meantime. A second call throws
+         * [IllegalStateException] until the first result is closed.
+         */
+        @JvmStatic
+        public fun replaceDrivers(): AutoCloseable = synchronized(lock) {
+            check(current == null) {
+                "StoppingDriver.replaceDrivers() was called before, and what it returned is not closed yet. Close it at the end of each test, with use { } in " +
+                    "Kotlin or try (...) in Java, and run two such tests one after the other: all tests of a JVM share DriverManager."
+            }
+            onClassPath().toList() // Loads each class now, so that none registers its driver while this is open.
+            val former = DriverManager.getDrivers().toList()
+            former.forEach { DriverManager.deregisterDriver(it) }
+            val driver = StoppingDriver().also { it.former = former }
+            DriverManager.registerDriver(driver)
+            Replaced(former, driver).also { current = it }
+        }
     }
 }
 
@@ -134,7 +206,10 @@ internal object RunningSearch {
         return process.databases.computeIfAbsent(source.id) { process.process.stopping(source) }.connection
     }
 
-    private fun refuse(why: String): Nothing {
+    /** Whether a search runs a process now. */
+    val isOn: Boolean get() = running.isNotEmpty()
+
+    fun refuse(why: String): Nothing {
         running.keys.forEach { it.cannotGoOn(why) }
         throw SQLException("This cannot be searched: $why", "08003")
     }

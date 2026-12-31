@@ -569,6 +569,7 @@ test/StoppingDriver.connection agent kait-test/src/main/kotlin/dev/ryvn/kait/tes
 test/StoppingDriver.driverFor agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt fc5d30176f32 not measured
 test/StoppingDriver.getConnection agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 8e552b8d4cd7 not measured
 test/StoppingDriver.getParentLogger agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 9d9cc70e4ff3 not measured
+test/StoppingDriver.passedBy agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 44ecda3f4e3e not measured
 test/StoppingDriver.refuse agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt 08f2996bb36e not measured
 test/StoppingDriver.unwrap agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppingDriver.kt ad31a6d78602 not measured
 test/StoredSteps.notRead agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoredSteps.kt d51b9a9d8fbf not measured

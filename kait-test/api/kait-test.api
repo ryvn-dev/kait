@@ -374,6 +374,7 @@ public final class dev/ryvn/kait/test/SearchMovesKt {
 }
 
 public final class dev/ryvn/kait/test/StoppingDriver : java/sql/Driver {
+	public static final field Companion Ldev/ryvn/kait/test/StoppingDriver$Companion;
 	public fun <init> ()V
 	public fun acceptsURL (Ljava/lang/String;)Z
 	public fun connect (Ljava/lang/String;Ljava/util/Properties;)Ljava/sql/Connection;
@@ -382,6 +383,11 @@ public final class dev/ryvn/kait/test/StoppingDriver : java/sql/Driver {
 	public fun getParentLogger ()Ljava/util/logging/Logger;
 	public fun getPropertyInfo (Ljava/lang/String;Ljava/util/Properties;)[Ljava/sql/DriverPropertyInfo;
 	public fun jdbcCompliant ()Z
+	public static final fun replaceDrivers ()Ljava/lang/AutoCloseable;
+}
+
+public final class dev/ryvn/kait/test/StoppingDriver$Companion {
+	public final fun replaceDrivers ()Ljava/lang/AutoCloseable;
 }
 
 public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {

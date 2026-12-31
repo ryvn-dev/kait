@@ -197,10 +197,13 @@ class StoppingDriverTest {
         }
     }
 
+    private val drivers get() = DriverManager.getDrivers().toList()
+
     @Test
-    fun `a service that calls DriverManager is stopped and its connections break while the driver stands there in place of all others`() {
-        val before = DriverManager.getDrivers().toList()
-        withDrivers(StoppingDriver()) {
+    fun `a service that calls DriverManager is stopped and its connections break while the drivers are replaced`() {
+        val before = drivers
+        StoppingDriver.replaceDrivers().use {
+            assertTrue(drivers.single() is StoppingDriver)
             val deleting = found({ kept { fill(opened) }; DeletingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
             assertContains(deleting, "Found: The process stopped right after commit#1 (DELETE FROM bookings).")
             val blaming = found({ kept { fill(opened) }; BlamingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
@@ -211,23 +214,102 @@ class StoppingDriverTest {
             }
             assertContains(right, "Stopped before and after each commit (1), and after each answer (1)")
         }
-        assertEquals(before, DriverManager.getDrivers().toList())
+        assertEquals(before, drivers)
         assertEquals("cancelled", BookingDesk(opened).status("b1"))
     }
 
     @Test
-    fun `a driver of the database that stays registered opens connections past the search`() {
+    fun `the former drivers are back in their order after a test that throws, and closing twice changes nothing`() {
         val own = DriverManager.getDriver(url)
-        fun late(vararg drivers: Driver): Int = AtomicInteger().also { late ->
-            withDrivers(*drivers) { search({ kept { fill(opened) }; LingeringDesk(opened, late) }) { call("cancel") { it.cancel("b1") } } }
-        }.get()
+        withDrivers(OwnDriver("jdbc:first:", own), own, OwnDriver("jdbc:last:", own)) {
+            val before = drivers
+            assertEquals(3, before.size)
+            assertFailsWith<IllegalArgumentException> { StoppingDriver.replaceDrivers().use { throw IllegalArgumentException("the test") } }
+            assertEquals(before, drivers)
 
-        assertEquals(0, late(StoppingDriver()), "a stopped service gets no connection")
-        assertTrue(late(StoppingDriver(), own) > 0, "DriverManager goes on to the next driver when one refuses")
-        val unseen = withDrivers(own, StoppingDriver()) {
+            val replaced = StoppingDriver.replaceDrivers()
+            replaced.close()
+            StoppingDriver.replaceDrivers().use {
+                replaced.close()
+                assertTrue(drivers.single() is StoppingDriver, "one that is closed again takes nothing from the next")
+            }
+            assertEquals(before, drivers)
+        }
+    }
+
+    @Test
+    fun `the drivers are not replaced twice at a time`() {
+        val before = drivers
+        StoppingDriver.replaceDrivers().use {
+            val refused = assertFailsWith<IllegalStateException> { StoppingDriver.replaceDrivers() }.message.orEmpty()
+            assertTrue(refused.startsWith("StoppingDriver.replaceDrivers() was called before, and what it returned is not closed yet. Close it at the end of each test"), refused)
+            assertTrue(drivers.single() is StoppingDriver, "the first goes on")
+        }
+        assertEquals(before, drivers)
+        StoppingDriver.replaceDrivers().close()
+    }
+
+    /** A driver that only a line of the application registers: no file of the class path names it. */
+    private class OwnDriver(private val prefix: String, private val driver: Driver) : Driver by driver {
+        override fun acceptsURL(url: String): Boolean = url.startsWith(prefix)
+        override fun connect(url: String, info: Properties): Connection? = if (acceptsURL(url)) driver.connect(url.replace(prefix, "jdbc:sqlite:"), info) else null
+    }
+
+    @Test
+    fun `a driver that the application registered itself still opens the connections while it is replaced`() {
+        val own = OwnDriver("jdbc:own:", DriverManager.getDriver(url))
+        val database: DataSource = object : DataSource by configured() {
+            override fun getConnection(): Connection = DriverManager.getConnection("jdbc:own:$file")
+        }
+        withDrivers(own) {
+            val report = StoppingDriver.replaceDrivers().use {
+                found({ kept { fill(database) }; DeletingDesk(database) }) { call("cancel") { it.cancel("b1") } }
+            }
+            assertContains(report, "right after commit#1 (DELETE FROM bookings)")
+            assertEquals(listOf<Driver>(own), drivers)
+        }
+    }
+
+    @Test
+    fun `a stopped service gets no connection while the drivers are replaced, and a driver that is registered meanwhile fails the search`() {
+        val before = drivers
+        val late = AtomicInteger()
+        StoppingDriver.replaceDrivers().use {
+            search({ kept { fill(opened) }; LingeringDesk(opened, late) }) { call("cancel") { it.cancel("b1") } }
+        }
+        assertEquals(0, late.get(), "a stopped service gets no connection")
+
+        val own = OwnDriver("jdbc:sqlite:", DriverManager.getDriver(url))
+        try {
+            StoppingDriver.replaceDrivers().use {
+                val report = found({
+                    kept { fill(opened) }
+                    DriverManager.registerDriver(own)
+                    LingeringDesk(opened, late)
+                }) { call("cancel") { it.cancel("b1") } }
+                assertContains(report, "verifyEffects cannot search: the driver ${OwnDriver::class.java.name} is registered with DriverManager beside StoppingDriver.")
+                assertContains(report, "this driver was registered since, by DriverManager.registerDriver(...) or by a driver class that was loaded only then")
+            }
+            assertEquals(before + own, drivers, "what the service registered stays, behind the former drivers")
+        } finally {
+            DriverManager.deregisterDriver(own)
+        }
+        assertEquals(before, drivers)
+    }
+
+    @Test
+    fun `a driver of the database beside one that a test registered by hand fails the search in either order`() {
+        val own = DriverManager.getDriver(url)
+        fun report(vararg drivers: Driver): String = withDrivers(*drivers) {
             found({ kept { fill(opened) }; BookingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
         }
-        assertContains(unseen, "verifyEffects cannot search: there is nothing to stop at")
+        assertContains(report(StoppingDriver(), own), "cannot search: the driver ${own.javaClass.name} is registered with DriverManager beside StoppingDriver.")
+        assertContains(report(own, StoppingDriver()), "verifyEffects cannot search: there is nothing to stop at")
+
+        val other = withDrivers(StoppingDriver(), OwnDriver("jdbc:other:", own)) {
+            search({ kept { fill(opened) }; BookingDesk(opened) }) { call("cancel") { it.cancel("b1") } }
+        }
+        assertContains(other, "no counterexample found", message = "a driver of another database opens nothing here")
     }
 
     @Test
