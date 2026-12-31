@@ -1,8 +1,8 @@
 # Kait
 
-> A Kotlin library for building AI agents. This describes release 0.4.0-alpha.1. The API may change before 1.0.
+> A Kotlin library for building AI agents. This describes release 0.4.0-alpha.2. The API may change before 1.0.
 
-- Install: `implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")` from Maven Central, with the Gradle plugins `kotlin("jvm")` and
+- Install: `implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")` from Maven Central, with the Gradle plugins `kotlin("jvm")` and
   `kotlin("plugin.serialization")`. JDK 17 or newer. Oldest consumer Kotlin tested: 2.2.0.
 - `openAi` reads the key from `OPENAI_API_KEY`.
 - Names marked experimental need `@file:OptIn(ExperimentalKaitApi::class)`, or for the whole module
@@ -11,7 +11,7 @@
 - The links below are plain Markdown. The same address without `index.md` is the page for people.
 
 A test for a service that exists, on any framework, without an agent (experimental). It needs
-`testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")` and `kotlinx-coroutines-test`, and nothing else of Kait. It stops the
+`testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")` and `kotlinx-coroutines-test`, and nothing else of Kait. It stops the
 service at each commit of its database, starts it again, and fails when a caller is then told something else than without a
 stop. Repair the service, not the test. [The quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md#test-the-service-you-already-have) has the steps:
 

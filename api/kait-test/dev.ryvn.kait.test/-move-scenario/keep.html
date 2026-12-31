@@ -38,7 +38,7 @@
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.4.0-alpha.1
+        <div class="library-version" id="library-version">0.4.0-alpha.2
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -94,7 +94,7 @@
   <div class="cover ">
     <h1 class="cover"><span><span>keep</span></span></h1>
   </div>
-  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="keep.html"><span class="token function">keep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">dir<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/nio/file/Path.html">Path</a></span></span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt#L320">source</a>)</span></span></div><p class="paragraph">Keeps the sequences this test finds, and what the application promises, as text files in the folder <a href="keep.html">dir</a>, such as <code class="lang-kotlin">Path.of("src/test/resources/kait/refund-moves")</code>. Commit the folder, and give each test one of its own.</p><p class="paragraph">It does what <a href="../-write-scenario/keep.html">WriteScenario.keep</a> does for <a href="../verify-writes.html">verifyWrites</a>. A sequence that breaks a rule is written to a file in <code class="lang-kotlin">histories</code>. Every run plays these first and searches after them, and one of which no move fits or can happen fails the test. <code class="lang-kotlin">promises.txt</code> has the settings of the agent, the rules with the events each is <code class="lang-kotlin">without</code>, and the events that were tried. A changed setting, or something that is no longer searched, fails the test until a run with the environment variable <code class="lang-kotlin">KAIT_VERIFY_ACCEPT</code> accepts it, for a looser promise with the reason. How long the sequences are, the seeds and <code class="lang-kotlin">withoutTools</code> are in no file. Where <code class="lang-kotlin">CI</code> is set nothing is written.</p></div></div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="keep.html"><span class="token function">keep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">dir<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/nio/file/Path.html">Path</a></span></span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt#L320">source</a>)</span></span></div><p class="paragraph">Keeps the sequences this test finds, and what the application promises, as text files in the folder <a href="keep.html">dir</a>, such as <code class="lang-kotlin">Path.of("src/test/resources/kait/refund-moves")</code>. Commit the folder, and give each test one of its own.</p><p class="paragraph">It does what <a href="../-write-scenario/keep.html">WriteScenario.keep</a> does for <a href="../verify-writes.html">verifyWrites</a>. A sequence that breaks a rule is written to a file in <code class="lang-kotlin">histories</code>. Every run plays these first and searches after them, and one of which no move fits or can happen fails the test. <code class="lang-kotlin">promises.txt</code> has the settings of the agent, the rules with the events each is <code class="lang-kotlin">without</code>, and the events that were tried. A changed setting, or something that is no longer searched, fails the test until a run with the environment variable <code class="lang-kotlin">KAIT_VERIFY_ACCEPT</code> accepts it, for a looser promise with the reason. How long the sequences are, the seeds and <code class="lang-kotlin">withoutTools</code> are in no file. Where <code class="lang-kotlin">CI</code> is set nothing is written.</p></div></div>
 </div>
     <div class="footer">
         <div class="footer--container">
@@ -105,7 +105,7 @@
                     <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
                         Dokka
                     </a>
-                    <div>© 2026 Copyright</div>
+                    <div>© 2027 Copyright</div>
                 </div>
             </div>
         </div>

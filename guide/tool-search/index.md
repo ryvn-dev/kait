@@ -1,6 +1,6 @@
 # Many tools
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 An agent sends the description and the schema of every tool with every model call. With many tools, your own or imported
 over MCP, that is a long list to pay for and to choose from. Tool search (experimental, in `kait-middleware`) keeps a

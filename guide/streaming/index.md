@@ -1,6 +1,6 @@
 # Streaming
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `agent.stream(message)` returns a `Flow<AgentEvent>`: `Token` for each piece of text, `ToolStarted` and `ToolFinished`
 around each tool call, and `Completed` at the end of a successful run. Every snippet on this page compiles in the

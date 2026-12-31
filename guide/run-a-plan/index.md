@@ -1,6 +1,6 @@
 # Run a plan
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A recipe: a model writes a plan, and an agent works through it, one turn for each step. A step may write, and it may wait
 for a person. `turnStep` (experimental, on a run scope) keeps each of these turns in the execution store, so the same

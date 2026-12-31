@@ -1,6 +1,6 @@
 # Architecture
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page shows which modules there are, which depends on which, and the path one approved write takes through them.
 
@@ -123,11 +123,11 @@ sequenceDiagram
 
 | Step | Function | File |
 |---|---|---|
-| Gate | `enforcePolicyGate()`, `admitWith()` | [`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt) |
-| Approval | `requestApproval()`, `decideApproval()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
-| Store start | `startStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
-| Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
-| Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Gate | `enforcePolicyGate()`, `admitWith()` | [`ToolGate.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt) |
+| Approval | `requestApproval()`, `decideApproval()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Store start | `startStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
+| Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
+| Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
 
 `ApprovalCalls.kt` in `kait-core` joins these steps for one call. The diagram is drawn by hand. `checkArchitecture`
 checks that each function it names is still declared in the file beside it, not that the order is right.

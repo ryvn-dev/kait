@@ -1,6 +1,6 @@
 # Test an agent without a network
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `FakeModel` from `kait-test` plays the model from a script, so the test needs no key, costs nothing and gives the same
 result each time. Your tools and Kait's loop run as they do in production.
@@ -44,7 +44,7 @@ The build needs three more lines:
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform() }

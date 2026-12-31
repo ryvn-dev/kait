@@ -1,6 +1,6 @@
 # Conversation and execution stores
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Experimental: every type on this page needs
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
@@ -34,8 +34,8 @@ module the same version:
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-store-jdbc:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.4.0-alpha.2")
     runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc:3.55.0.0
 }
 ```

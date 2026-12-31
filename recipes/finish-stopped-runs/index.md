@@ -1,6 +1,6 @@
 # Finish the runs a stopped instance left
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 An instance stopped in the middle of its runs, in a deployment or a crash. This job finds those runs in the execution
 store (experimental) and finishes them. It looks up a refund that was cut off at the bank and does not make it again.

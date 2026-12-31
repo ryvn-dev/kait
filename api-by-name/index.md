@@ -1,6 +1,6 @@
 # API by name
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The names you import, and what you can write inside `createAgent { }` and `tools { }`, from A to Z. Each one leads to the page that explains it and to its entry in the [API reference](https://ryvn-dev.github.io/kait/api/), which has every member and parameter.
 

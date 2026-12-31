@@ -1,12 +1,12 @@
 # File tools
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-tools-files` (experimental) lets the model work with the files of one folder that your application picks. It can
 list, read and search them. It can write and edit them only when you pass a check for that.
 
 > **Note:** It works with UTF-8 text. For a workbook or a CSV file see
-> [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md), for a PDF [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md).
+> [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md), for a PDF [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md).
 
 ## Add it to an agent
 
@@ -225,7 +225,7 @@ the virtual clock jumps to the agent's `timeout` while the first one is still op
 
 To test your recovery, let `CrashTest.atEveryPoint` stop a turn at every change of its stored run and start it again with
 `settleFileWrites` in front, as the
-[test of this page](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FileToolsGuideTest.kt) does.
+[test of this page](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FileToolsGuideTest.kt) does.
 [`verifyWrites`](https://ryvn-dev.github.io/kait/guide/verify/index.md) is for write tools of your own: it counts what goes through its `system`, and these tools
 write to the disk.
 

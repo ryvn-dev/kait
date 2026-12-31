@@ -1,6 +1,6 @@
 # Testing
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 You can test an agent without an API key and without a network. `kait-test` ships `FakeModel`, a scripted model, so
 tests run offline and in CI. The whole agent loop runs as it does with a real model. Every Kotlin snippet on this page
@@ -10,8 +10,8 @@ compiles in the repository's build.
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation(kotlin("test"))
 }
 tasks.test {
@@ -181,7 +181,7 @@ class ScriptedErrorTest {
 includes the requests that failed.
 
 Scripted steps go through the full agent loop, middleware included.
-[`examples/fake-model-testing`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/fake-model-testing) tests an agent offline: tool loop, tool error,
+[`examples/fake-model-testing`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
 
 ## Start and resume a stored run

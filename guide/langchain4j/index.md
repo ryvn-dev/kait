@@ -1,6 +1,6 @@
 # Search a service on LangChain4j
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Kait works with a service on LangChain4j. The test stops the service at each commit of its database, starts it again, and
 reports when a caller is then told something else than without a stop. With a rule of yours over the rows it also reports a
@@ -15,7 +15,7 @@ finds. Each has three steps: find it, repair it, keep it.
 | cancels a booking | the guest is told that there is no such booking | [Find it](#find-it) |
 | pays a booking back | the guest is paid twice | [A refund made twice](#a-refund-made-twice) |
 
-All of it is in [`proofs/langchain4j-host`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/proofs/langchain4j-host/README.md), and runs without a key and without a
+All of it is in [`proofs/langchain4j-host`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/proofs/langchain4j-host/README.md), and runs without a key and without a
 network.
 
 ## Find it

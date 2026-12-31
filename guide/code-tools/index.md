@@ -1,6 +1,6 @@
 # Code tools
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-tools-code` (experimental) gives the model one tool, `run_python`: it runs a Python program the model wrote in a
 new Docker container and returns what the program printed and the files it wrote. Each snippet on this page shows the

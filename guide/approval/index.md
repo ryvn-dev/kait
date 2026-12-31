@@ -1,6 +1,6 @@
 # Approval by a person (experimental)
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A write tool can wait for a person. Declare it with
 `approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`, give the agent an
@@ -178,7 +178,7 @@ When the new message matters more than the waiting call, reject the call and res
 
 `kaitTurns` in `kait-ktor` serves start, decide and resume routes for the owner and an approver
 ([the routes](https://ryvn-dev.github.io/kait/approval-in-the-loop/index.md#over-http-with-kait-ktor)).
-[`examples/approval-ktor-postgres`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/approval-ktor-postgres) is a Ktor service on the JDBC execution store
+[`examples/approval-ktor-postgres`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/approval-ktor-postgres) is a Ktor service on the JDBC execution store
 (SQLite or PostgreSQL). It pauses a booking, survives a restart, lets a second person approve it and resumes.
 
 ## Turns nobody comes back to

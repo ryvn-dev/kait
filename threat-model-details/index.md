@@ -1,6 +1,6 @@
 # Threat model details
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page is the long form of the [threat model](https://ryvn-dev.github.io/kait/threat-model/index.md). For each part of Kait it says what can go wrong
 there, what the code does about it, and what is left to you. Where this page and [Guarantees](https://ryvn-dev.github.io/kait/guarantees/index.md) differ, the

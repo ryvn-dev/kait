@@ -38,7 +38,7 @@
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.4.0-alpha.1
+        <div class="library-version" id="library-version">0.4.0-alpha.2
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-test</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.test</a><span class="delimiter">/</span><span class="current">ProcessStopped</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Process</span><wbr><span><span>Stopped</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">ProcessStopped</a> : <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/VirtualMachineError.html">VirtualMachineError</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/FaultyStore.kt#L62">source</a>)</span></span></div><p class="paragraph">The process of a <a href="../-faulty-store/index.html">FaultyStore</a> stopped here. It is a <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/VirtualMachineError.html">VirtualMachineError</a> so that nothing handles it as a failure of the store or of a tool: Kait passes such an error on at once, without a retry, a tool result or an <code class="lang-kotlin">afterAgent</code> hook, and <code class="lang-kotlin">catch (e: Exception)</code> does not see it. Expect it with <code class="lang-kotlin">assertFailsWith&lt;ProcessStopped&gt; { agent.start(...) }</code>. Only a database from <a href="../-host-process/stopping.html">HostProcess.stopping</a> throws an SQLException, with this as its cause.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">ProcessStopped</a> : <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/VirtualMachineError.html">VirtualMachineError</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-test/src/main/kotlin/dev/ryvn/kait/test/FaultyStore.kt#L62">source</a>)</span></span></div><p class="paragraph">The process of a <a href="../-faulty-store/index.html">FaultyStore</a> stopped here. It is a <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/VirtualMachineError.html">VirtualMachineError</a> so that nothing handles it as a failure of the store or of a tool: Kait passes such an error on at once, without a retry, a tool result or an <code class="lang-kotlin">afterAgent</code> hook, and <code class="lang-kotlin">catch (e: Exception)</code> does not see it. Expect it with <code class="lang-kotlin">assertFailsWith&lt;ProcessStopped&gt; { agent.start(...) }</code>. Only a database from <a href="../-host-process/stopping.html">HostProcess.stopping</a> throws an SQLException, with this as its cause.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -144,7 +144,7 @@
                     <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
                         Dokka
                     </a>
-                    <div>© 2026 Copyright</div>
+                    <div>© 2027 Copyright</div>
                 </div>
             </div>
         </div>

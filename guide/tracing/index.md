@@ -1,6 +1,6 @@
 # Tracing with OpenTelemetry
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-otel` (experimental) reports each run to an OpenTelemetry `Tracer` as spans that carry no content, and to a `Meter`
 as [metrics](#metrics). Add

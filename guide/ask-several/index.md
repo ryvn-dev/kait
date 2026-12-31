@@ -1,6 +1,6 @@
 # Ask several, keep n
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A recipe: ask several agents the same question at once and go on with all of their answers, or with the first n.
 In memory it is a few lines of coroutines. `readChildren` (experimental, in `kait-strategies`) is the stored form: the

@@ -1,6 +1,6 @@
 # Search for a history that writes twice
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `verifyWrites` in `kait-test` takes your application, stops it at each change it stores, as far as the budget goes, loses
 and delays its outside calls, moves the clock, has the model ask twice, and looks for a history in which a write is made

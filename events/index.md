@@ -1,6 +1,6 @@
 # Streamed events
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `agent.stream(...)` returns a cold `Flow<AgentEvent>`. Collecting it starts one run, and collecting it again starts
 another run.

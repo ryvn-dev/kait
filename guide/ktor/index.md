@@ -1,6 +1,6 @@
 # Ktor
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-ktor` serves an agent over HTTP: one route that answers with JSON and one that streams server-sent events.
 Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it
@@ -15,8 +15,8 @@ The snippets on this page use the Ktor CIO engine and, for the authenticated one
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
-    implementation("io.github.ryvn-dev:kait-ktor:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait-ktor:0.4.0-alpha.2")
     implementation("io.ktor:ktor-server-cio:3.6.3")
     implementation("io.ktor:ktor-server-auth:3.6.3")
 }
@@ -113,7 +113,7 @@ fun main() {
 }
 ```
 
-[`examples/ktor-chat`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/ktor-chat) is a complete app with Basic authentication and a tool.
+[`examples/ktor-chat`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/ktor-chat) is a complete app with Basic authentication and a tool.
 
 ## The two routes
 
@@ -315,7 +315,7 @@ You can test a route without a server, a network or an API key, with Ktor's test
 
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation("io.ktor:ktor-server-test-host:3.6.3")
     testImplementation(kotlin("test"))
 }

@@ -1,6 +1,6 @@
 # Record a write of your own code
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 - **A write to your own database:** use [the transaction step](#a-change-in-your-own-database).
 - **A write to another system**, such as a refund at a bank: use [`recordedWrite`](#one-write) with a `find`.

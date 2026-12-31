@@ -1,6 +1,6 @@
 # `completedToolCalls`: which tool calls ran before the step limit
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `MaxStepsExceededException` (KAIT-E101) carries `completedToolCalls`, a `List<String>` of tool names. No other
 exception has it.

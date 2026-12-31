@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -3677,7 +3677,7 @@ shipped and what is planned. To build something first, start with the <a href=".
 </tr>
 <tr>
 <td><a href="#status">What is shipped?</a></td>
-<td><code>0.4.0-alpha.1</code> is on Maven Central. Its new features are experimental.</td>
+<td><code>0.4.0-alpha.2</code> is on Maven Central. The features new in <code>0.4.0-alpha.1</code> are experimental.</td>
 </tr>
 <tr>
 <td><a href="#roadmap">What is planned?</a></td>
@@ -3707,7 +3707,7 @@ checkable. For what the loop relies on from you, see the <a href="../../threat-m
 <p>Verification-native does not mean that Kait is formally verified. There is no proof of any part of it, and the Kotlin
 code is not checked against a model. What exists is narrower: three TLA+ models of the design, checked with TLC within
 stated bounds. They cover one tool operation, durable steps under a run lease, and a child run under two leases.
-<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md">Verification</a> names the properties, the bounds, the assumptions and how to rerun the
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md">Verification</a> names the properties, the bounds, the assumptions and how to rerun the
 models. No trace of the implementation has been replayed into any model yet, so for the code the verification boundary
 is still tests.</p>
 <h3 id="what-kait-may-claim">What Kait may claim<a class="headerlink" href="#what-kait-may-claim" title="Permanent link">&para;</a></h3>
@@ -3769,7 +3769,7 @@ no Kait runtime on the classpath. In that proof of concept:</p>
 <li>The budget survives only in part.</li>
 </ul>
 <p>Adding <code>kait-api</code> also forces dependency upgrades on the host application. The
-<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/proofs/koog-host/README.md">README of the proof of concept</a> names the host and its version, the test behind each
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/proofs/koog-host/README.md">README of the proof of concept</a> names the host and its version, the test behind each
 row of its table, and each forced upgrade. There is no compatibility promise. You bring your own host, and you should
 expect no more than an experiment.</p>
 <h2 id="three-levels-one-capability-set">Three levels, one capability set<a class="headerlink" href="#three-levels-one-capability-set" title="Permanent link">&para;</a></h2>
@@ -3859,7 +3859,7 @@ The numbers will be published after they are reproduced on a quiet machine. With
 dominates end-to-end time regardless of framework.</p>
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <blockquote>
-<p><strong>Note:</strong> Kait is in alpha. <code>0.4.0-alpha.1</code> is on Maven Central. Kait is under active development, and the API might
+<p><strong>Note:</strong> Kait is in alpha. <code>0.4.0-alpha.2</code> is on Maven Central. Kait is under active development, and the API might
 change before 1.0.</p>
 </blockquote>
 <p>Feedback is welcome. Kait is an independent project.</p>
@@ -3875,7 +3875,7 @@ dynamic system prompts, tool retry in the tool contract, typed model refusals, e
 <li>a <a href="../delegation/">child agent</a> that a turn can hand a task to</li>
 <li>the JDBC store as a published module</li>
 </ul>
-<p><code>0.2.0-alpha.2</code> also changes some stable calls of <code>0.1.0-alpha.1</code>. The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md">changelog</a> lists each change
+<p><code>0.2.0-alpha.2</code> also changes some stable calls of <code>0.1.0-alpha.1</code>. The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md">changelog</a> lists each change
 with the call before and after.</p>
 <h3 id="030-alpha1"><code>0.3.0-alpha.1</code><a class="headerlink" href="#030-alpha1" title="Permanent link">&para;</a></h3>
 <p>New in <code>0.3.0-alpha.1</code>, all experimental but the last two:</p>
@@ -3893,7 +3893,7 @@ with the call before and after.</p>
 <li><code>kait-bom</code>, one version for all modules</li>
 <li>a <a href="../../mcp/">documentation server</a> for coding agents</li>
 </ul>
-<p>The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md">changelog</a> begins with what to change when you upgrade.</p>
+<p>The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md">changelog</a> begins with what to change when you upgrade.</p>
 <h3 id="040-alpha1"><code>0.4.0-alpha.1</code><a class="headerlink" href="#040-alpha1" title="Permanent link">&para;</a></h3>
 <p>New in <code>0.4.0-alpha.1</code>, all experimental:</p>
 <ul>
@@ -3918,9 +3918,9 @@ with the call before and after.</p>
 <li><a href="../old-tool-results/">one line in place of old tool results</a> in the requests to the model</li>
 </ul>
 <p>Every new turn on a store with run leases now runs under a lease, which changes what a second <code>start</code> or <code>resume</code> of a turn
-at work gets. The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md">changelog</a> says what else to change.</p>
+at work gets. The <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md">changelog</a> says what else to change.</p>
 <h3 id="models-of-the-design">Models of the design<a class="headerlink" href="#models-of-the-design" title="Permanent link">&para;</a></h3>
-<p>Three TLA+ models of the design are checked in to the <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md">verification folder</a>: one tool call
+<p>Three TLA+ models of the design are checked in to the <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md">verification folder</a>: one tool call
 with approval by a person, the durable steps of one run, and a run that hands a task to a child run. They are not yet
 tied to the code. See <a href="../approval/">Approval by a person</a>, <a href="../../guarantees/">Guarantees</a> and <a href="#roadmap">Roadmap</a>.</p>
 <h2 id="roadmap">Roadmap<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h2>
@@ -3970,7 +3970,7 @@ tied to the code. See <a href="../approval/">Approval by a person</a>, <a href="
 <li>An unknown outcome is never retried automatically.</li>
 </ul>
 <p>For the properties of the other two, and the bounds and assumptions of all three, see
-<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md">Verification</a>. The next step, not shipped, is to tie those results to the Kotlin code by
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md">Verification</a>. The next step, not shipped, is to tie those results to the Kotlin code by
 conformance tests that replay traces of the runtime into the models.</p>
 <h3 id="the-planned-benchmark">The planned benchmark<a class="headerlink" href="#the-planned-benchmark" title="Permanent link">&para;</a></h3>
 <p>No benchmark in this repository measures Time to First Correct Agent yet. The planned one, not shipped, has coding
@@ -4087,7 +4087,7 @@ and a hosted UI.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

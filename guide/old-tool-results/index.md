@@ -1,6 +1,6 @@
 # Old tool results
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A conversation keeps every tool result, and each model call carries the conversation again. After twenty searches the
 model is sent twenty results to answer a question about the last one. `oldToolResultsMiddleware` (experimental, in
@@ -129,5 +129,5 @@ summarize earlier than the request sent would need.
   not stop;
 - a write tool, 0 and a negative number are refused.
 
-`LongPdfChatTest` in [`examples/pdf-chat`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/pdf-chat) asks 30 questions about a file of 400 pages with it. No
+`LongPdfChatTest` in [`examples/pdf-chat`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/pdf-chat) asks 30 questions about a file of 400 pages with it. No
 test asks a real model whether it calls again when it should.

@@ -1,6 +1,6 @@
 # Memory and per-request context
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 An agent remembers a conversation when you give it a store for history (a checkpointer) and pass the same
 `conversationId` on each call. Per-request facts, such as who is calling, travel as a typed context value instead.

@@ -1,6 +1,6 @@
 # Answers from your documents
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-rag` (experimental) gives a model read tools over documents you index: a ranked search, an exact search that counts,
 a list of the documents, and reads by id and by place. Add
@@ -24,9 +24,9 @@ The rules:
 
 Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:
 
-- [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
+- [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.
-- [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md) gives the model tools over a workbook (`.xlsx`, `.xlsm`) or
+- [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md) gives the model tools over a workbook (`.xlsx`, `.xlsm`) or
   CSV file. It needs no index.
 
 ## Chat with a PDF
@@ -212,7 +212,7 @@ Give the index to `searchTools` like any other. `put` splits and embeds the docu
   `searchesEveryPassage = true` when the store has no vector index: then it says that nothing matched. `read_passage` and
   `read_at` have no such mark, and can call a place empty that is not.
 
-[Its README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
+[Its README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
 
 ## Your own index
 
@@ -283,7 +283,7 @@ the model gets its tool:
   contract skips its cases.
 - An index that wraps another one returns the other's `abilities` and passes the calls on. `searchTools` reads `abilities`
   once, when the tools are registered.
-- Override `fetchAt` when you index PDFs with [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md), which uses it to find its
+- Override `fetchAt` when you index PDFs with [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md), which uses it to find its
   report of the pages without text.
 
 ## Splitting, replacing and deleting

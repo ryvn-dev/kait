@@ -1,6 +1,6 @@
 # Go to production
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page helps you decide three things before real users arrive: which defaults to keep, which time limits to set, and
 which controls to add. The rules of each limit and control are in

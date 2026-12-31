@@ -1,6 +1,6 @@
 # Retry a tool call
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A tool runs once unless you say otherwise. Give it `retry = ToolRetryPolicy.Transient(...)`, and Kait calls it again when
 it fails, before the model hears of the failure.

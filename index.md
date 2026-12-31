@@ -1,6 +1,6 @@
 # AI agents in ordinary Kotlin
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 <img src="assets/kait-kite.png" alt="A kite drawn in coloured pencil, the mark of Kait" width="150" class="kait-kite">
 
@@ -10,7 +10,7 @@ Kait is a library for building AI agents, and a test kit that also works on a se
 - **You are starting an agent:** [build an agent](#build-an-agent)
 - **You are a coding agent, or work with one:** [one prompt to paste](https://ryvn-dev.github.io/kait/guide/coding-agents/index.md#one-prompt-to-paste)
 
-Alpha: `0.4.0-alpha.1` is on Maven Central, and the API may change before 1.0.
+Alpha: `0.4.0-alpha.2` is on Maven Central, and the API may change before 1.0.
 
 ## Test the service you already have
 
@@ -69,14 +69,14 @@ even when a write may or may not have gone through.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
 }
 ```
 
 **Your coding agent**
 
 ```text title="Paste into Cursor, Claude Code or Codex"
-Add Kait (io.github.ryvn-dev:kait:0.4.0-alpha.1) to this Gradle project and write a first agent.
+Add Kait (io.github.ryvn-dev:kait:0.4.0-alpha.2) to this Gradle project and write a first agent.
 Read https://ryvn-dev.github.io/kait/llms.txt first and follow the links you need.
 ```
 

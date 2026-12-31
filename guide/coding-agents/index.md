@@ -1,6 +1,6 @@
 # Use Kait with a coding agent
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Your coding agent can read this documentation while it writes code, instead of relying on what it remembers.
 

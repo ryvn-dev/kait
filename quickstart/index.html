@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -3171,8 +3171,8 @@
 Neither needs an account or an API key. After that come a real model, a first tool that reads, a streamed answer, and a test
 of a tool call. To build an agent, start at <a href="#your-first-agent">your first agent</a>.</p>
 <blockquote>
-<p><strong>Note:</strong> These pages describe <code>0.4.0-alpha.1</code>, which is on Maven Central. The API may change before 1.0. The
-<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md">changelog</a> lists what to change when you upgrade.</p>
+<p><strong>Note:</strong> These pages describe <code>0.4.0-alpha.2</code>, which is on Maven Central. The API may change before 1.0. The
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md">changelog</a> lists what to change when you upgrade.</p>
 </blockquote>
 <h2 id="test-the-service-you-already-have">Test the service you already have<a class="headerlink" href="#test-the-service-you-already-have" title="Permanent link">&para;</a></h2>
 <p>The test stops your service at each commit of its database, starts it again, and fails when a caller is then told something
@@ -3230,7 +3230,7 @@ else than without a stop. The service keeps its framework and its code, and Kait
 <div class="highlight"><pre><span></span><code><span class="n">plugins</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">kotlin</span><span class="p">(</span><span class="s">"jvm"</span><span class="p">)</span><span class="w"> </span><span class="n">version</span><span class="w"> </span><span class="s">"2.5.0"</span><span class="w"> </span><span class="p">}</span>
 <span class="n">repositories</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">mavenCentral</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
 <span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.2"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"org.xerial:sqlite-jdbc:3.55.0.0"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="n">kotlin</span><span class="p">(</span><span class="s">"test"</span><span class="p">))</span>
@@ -3390,8 +3390,8 @@ JDK 17 or newer and Gradle. The first agent takes three steps.</p>
 <span class="p">}</span>
 <span class="n">repositories</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">mavenCentral</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
 <span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.1"</span><span class="p">)</span>
-<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.2"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.2"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="n">kotlin</span><span class="p">(</span><span class="s">"test"</span><span class="p">))</span>
 <span class="p">}</span>
@@ -3559,7 +3559,7 @@ project as the program of <a href="#give-it-a-tool">Give it a tool</a>, leave th
 <li><a href="../guide/ktor/">Ktor</a>: serve an agent over HTTP</li>
 <li><a href="../guide/production/">Go to production</a>: the defaults, and what to decide before real users</li>
 <li><a href="../errors/">Errors</a>: every <code>KAIT-E</code> code and what to do about it</li>
-<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/examples/README.md">Examples</a>: small apps that build in the repository</li>
+<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/examples/README.md">Examples</a>: small apps that build in the repository</li>
 </ul>
 
 
@@ -3643,7 +3643,7 @@ project as the program of <a href="#give-it-a-tool">Give it a tool</a>, leave th
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

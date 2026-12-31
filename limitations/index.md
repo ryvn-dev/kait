@@ -1,6 +1,6 @@
 # Limitations
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The limits that most often change a design; details below.
 
@@ -48,11 +48,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:
-  [`kait-rag-langchain4j`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md) searches a
+  [`kait-rag-langchain4j`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-langchain4j/README.md) searches a
   LangChain4j embedding store that you bring,
-  [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md) reads the text of a PDF
+  [`kait-rag-pdf`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md) reads the text of a PDF
   page by page, without text recognition for scans, and
-  [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md) reads workbooks
+  [`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md) reads workbooks
   and CSV files.
 - There is no multi-agent coordination beyond a model calling one
   [child agent](https://ryvn-dev.github.io/kait/guide/delegation/index.md) at a time and the experimental

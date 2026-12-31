@@ -1,6 +1,6 @@
 # Delegating to another agent
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 With `childAgent` (experimental), the model of one agent can hand a task to another agent in one tool call: an agent as
 a tool. The other agent works on the task as a run of its own, with its own instructions, model and tools. Its answer is
@@ -130,7 +130,7 @@ val turn = try {
 }
 ```
 
-The runnable program is [`examples/child-agent`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/child-agent). It prints:
+The runnable program is [`examples/child-agent`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/child-agent). It prints:
 
 ```text
 stopped: KAIT-E301, status 401; reserved so far: [lamp (reserve:ann:lamp)]

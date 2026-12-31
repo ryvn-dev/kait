@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -2913,9 +2913,9 @@ Central from 0.3.0-alpha.1.</p>
 </ol>
 <p>Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:</p>
 <ul>
-<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF page by page, for an index of <code>kait-rag</code>. It
+<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a> reads the text of a PDF page by page, for an index of <code>kait-rag</code>. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.</li>
-<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> gives the model tools over a workbook (<code>.xlsx</code>, <code>.xlsm</code>) or
+<li><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md"><code>kait-tools-sheets</code></a> gives the model tools over a workbook (<code>.xlsx</code>, <code>.xlsm</code>) or
   CSV file. It needs no index.</li>
 </ul>
 <h2 id="chat-with-a-pdf">Chat with a PDF<a class="headerlink" href="#chat-with-a-pdf" title="Permanent link">&para;</a></h2>
@@ -3115,7 +3115,7 @@ bring the store and the embedding model:</p>
   <code>searchesEveryPassage = true</code> when the store has no vector index: then it says that nothing matched. <code>read_passage</code> and
   <code>read_at</code> have no such mark, and can call a place empty that is not.</li>
 </ul>
-<p><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md">Its README</a> says what the store has to do and what the index cannot see.</p>
+<p><a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-langchain4j/README.md">Its README</a> says what the store has to do and what the index cannot see.</p>
 <h2 id="your-own-index">Your own index<a class="headerlink" href="#your-own-index" title="Permanent link">&para;</a></h2>
 <p>Implement <code>PassageSearch</code> over your vector store or search service. Send the scope to the service as a filter, with AND.
 Filtering its best hits afterwards loses passages. Apply the scope to <code>fetch</code> and to later pages too, and put it in the
@@ -3202,7 +3202,7 @@ the model gets its tool:</p>
   contract skips its cases.</li>
 <li>An index that wraps another one returns the other's <code>abilities</code> and passes the calls on. <code>searchTools</code> reads <code>abilities</code>
   once, when the tools are registered.</li>
-<li>Override <code>fetchAt</code> when you index PDFs with <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a>, which uses it to find its
+<li>Override <code>fetchAt</code> when you index PDFs with <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md"><code>kait-rag-pdf</code></a>, which uses it to find its
   report of the pages without text.</li>
 </ul>
 <h2 id="splitting-replacing-and-deleting">Splitting, replacing and deleting<a class="headerlink" href="#splitting-replacing-and-deleting" title="Permanent link">&para;</a></h2>
@@ -3312,7 +3312,7 @@ the model gets its tool:</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

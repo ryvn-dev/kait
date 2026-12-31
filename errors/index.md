@@ -1,6 +1,6 @@
 # Errors
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Every Kait failure is a `KaitException` whose message starts with a stable code, such as
 `KAIT-E225: openAi has no apiKey ...`. The code is also on the exception as `code`, and the Ktor routes send it in
@@ -9,7 +9,7 @@ the error body. Each code has an entry here, with an address of its own that end
 From 0.3.0-alpha.1 a stack trace prints that address after the message: `toString()` of the exception adds it, `message`
 does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.
 
-An entry says what the code means, in the words of the error table of the [design document](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/DESIGN.md), and then what
+An entry says what the code means, in the words of the error table of the [design document](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/DESIGN.md), and then what
 to do; a test fails when the two pages differ. How the Ktor routes answer each failure over HTTP:
 [Ktor error mapping](https://ryvn-dev.github.io/kait/ktor-errors/index.md).
 
@@ -718,7 +718,7 @@ table of a font or time, or while four earlier reads had not stopped yet; no pag
 (`KaitConfigurationException`, kait-rag-pdf, experimental).
 
 **What to do:** Ask for a smaller file or a part of it. Raise the named parameter only for files you trust
-([limits](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md#limits)).
+([limits](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md#limits)).
 
 ### KAIT-E238
 
@@ -944,7 +944,7 @@ no passage was returned; or it cannot remove by such a filter or add under given
 **What to do:** Use a store, or a configuration of it, that filters by metadata while it searches and compares values
 whole and case-sensitively. The message names the store, and the cause has the store's own refusal. After a failed
 `put`, call it again with a store that can do both ([what the store has to
-do](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md#what-your-store-has-to-do)).
+do](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-langchain4j/README.md#what-your-store-has-to-do)).
 
 ### KAIT-E261
 

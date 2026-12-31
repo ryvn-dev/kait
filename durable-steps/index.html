@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -4175,7 +4175,7 @@ takes <code>reconcileCompleted</code> for it at once. It refuses <code>reconcile
 with <code>StepRunning</code> until that lease ended as well, and the exception's
 <code>leaseUntil</code> says when, because a request already sent can still
 arrive. The bounded model of this design and what it checks are in
-<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md">Verification</a>.</p>
+<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md">Verification</a>.</p>
 <h2 id="finishing-a-run">Finishing a run<a class="headerlink" href="#finishing-a-run" title="Permanent link">&para;</a></h2>
 <p>A run scope leaves its run <code>Running</code>, so <code>listResumableRuns</code> keeps
 listing it until you finish it, once its last scope returned:</p>
@@ -4771,7 +4771,7 @@ the end has one more field, <code>settled</code>:</p>
 as <code>2026-01-05T10:00:00Z</code>; <code>by</code> and <code>note</code> are there when they were
 given. An end that was settled without either has no <code>settled</code>, and is
 byte for byte what earlier versions record. 0.3.0-alpha.1 reads an end
-with it as one without it (<code>SettledStepsNewestReleaseTest</code>).</p>
+with it as one without it (<code>SettledStepsEarlierReleaseTest</code>).</p>
 <p>Only the exceptions that say nothing took effect are recorded
 (<a href="#when-the-block-throws">When the block throws</a>), so the message is
 one you or Kait wrote, never a driver's or a client library's, which
@@ -4942,7 +4942,7 @@ the new code does not run for that run.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

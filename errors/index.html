@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -5064,7 +5064,7 @@
 the error body. Each code has an entry here, with an address of its own that ends in <code>#kait-e225</code>.</p>
 <p>From 0.3.0-alpha.1 a stack trace prints that address after the message: <code>toString()</code> of the exception adds it, <code>message</code>
 does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.</p>
-<p>An entry says what the code means, in the words of the error table of the <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/DESIGN.md">design document</a>, and then what
+<p>An entry says what the code means, in the words of the error table of the <a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/DESIGN.md">design document</a>, and then what
 to do; a test fails when the two pages differ. How the Ktor routes answer each failure over HTTP:
 <a href="../ktor-errors/">Ktor error mapping</a>.</p>
 <h2 id="runs-kait-e1xx">Runs (KAIT-E1xx)<a class="headerlink" href="#runs-kait-e1xx" title="Permanent link">&para;</a></h2>
@@ -5552,7 +5552,7 @@ it, save it from there as a new PDF. The cause has what the file system or the p
 table of a font or time, or while four earlier reads had not stopped yet; no page returned
 (<code>KaitConfigurationException</code>, kait-rag-pdf, experimental).</p>
 <p><strong>What to do:</strong> Ask for a smaller file or a part of it. Raise the named parameter only for files you trust
-(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md#limits">limits</a>).</p>
+(<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md#limits">limits</a>).</p>
 <h3 id="kait-e238">KAIT-E238<a class="headerlink" href="#kait-e238" title="Permanent link">&para;</a></h3>
 <p><code>readPdf</code> found no text on any page, as in a scan; nothing to index (<code>KaitConfigurationException</code>, kait-rag-pdf,
 experimental).</p>
@@ -5708,7 +5708,7 @@ no passage was returned; or it cannot remove by such a filter or add under given
 (<code>KaitConfigurationException</code>, kait-rag-langchain4j, experimental).</p>
 <p><strong>What to do:</strong> Use a store, or a configuration of it, that filters by metadata while it searches and compares values
 whole and case-sensitively. The message names the store, and the cause has the store's own refusal. After a failed
-<code>put</code>, call it again with a store that can do both (<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-langchain4j/README.md#what-your-store-has-to-do">what the store has to
+<code>put</code>, call it again with a store that can do both (<a href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-langchain4j/README.md#what-your-store-has-to-do">what the store has to
 do</a>).</p>
 <h3 id="kait-e261">KAIT-E261<a class="headerlink" href="#kait-e261" title="Permanent link">&para;</a></h3>
 <p>The embedding store given to <code>LangChain4jDocumentIndex</code> holds segments that its <code>put</code> did not store, and either none of
@@ -5844,7 +5844,7 @@ you still see it, send fewer requests or raise your provider limits.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

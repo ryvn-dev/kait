@@ -1,6 +1,6 @@
 # A chat endpoint with Ktor that remembers the conversation
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Serve an agent over HTTP with `kait-ktor`. A `checkpointer` keeps the history, and each signed-in user has conversations of
 their own.

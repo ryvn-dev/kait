@@ -1,6 +1,6 @@
 # SQL tools
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `kait-tools-sql` (experimental) lets the model read a SQLite database
 through three tools: list the tables, describe one, run a SELECT.
@@ -115,7 +115,7 @@ one of two ways:
 | Current data, or a fixed set of questions | Write a [`readTool`](https://ryvn-dev.github.io/kait/guide/tools/index.md) for each question that runs your own query with the model's input as a bound parameter. Read-only access, limits and paging are then yours: nothing on this page applies to it. |
 
 A workbook or CSV file needs no copy of your own: `importTo` in
-[`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md) makes the SQLite file.
+[`kait-tools-sheets`](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md) makes the SQLite file.
 
 ## What the model gets
 

@@ -1,6 +1,6 @@
 # Ktor error mapping
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The built-in JSON and SSE routes map a run failure to an HTTP status and a structured error body
 `{error: {type, message, retryable, code}}`.

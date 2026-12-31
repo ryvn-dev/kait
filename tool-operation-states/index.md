@@ -1,6 +1,6 @@
 # Tool call states
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Every tool call the runtime manages moves through one internal transition table in `kait-core` (`ToolOperation.kt`). The
 runtime manages the calls of the agent loop (`invoke`, `stream`, and the experimental `start`, `resume` and

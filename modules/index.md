@@ -1,6 +1,6 @@
 # Modules and requirements
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 One dependency is enough to start: `io.github.ryvn-dev:kait`. The others are for Ktor routes, for tests, for a database, and
 for the experimental parts.
@@ -80,7 +80,7 @@ You bring the store and the model. Experimental. On Maven Central from 0.3.0-alp
 ### `kait-rag-pdf`
 
 Scanned, locked, damaged and oversized files are told apart. Experimental. On Maven Central from 0.3.0-alpha.1, not in
-the default `kait` artifact ([module README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-rag-pdf/README.md)).
+the default `kait` artifact ([module README](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-rag-pdf/README.md)).
 
 ### `kait-store-jdbc`
 
@@ -110,7 +110,7 @@ not in the default `kait` artifact ([file tools](https://ryvn-dev.github.io/kait
 Tools over a workbook or CSV file a user uploaded: the model reads its sheets, and `importTo` makes a SQLite database of
 it for the SQL tools; bring your own JDBC driver for that. Experimental. On Maven Central from 0.3.0-alpha.1, not in the
 default `kait` artifact
-([uploaded sheets](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/kait-tools-sheets/README.md)).
+([uploaded sheets](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/kait-tools-sheets/README.md)).
 
 ### `kait-tools-sql`
 

@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -3111,7 +3111,7 @@ versions from 0.1.0 to 0.17.0, and no check in the build repeats it.</p>
 it needs the network once):</p>
 <div class="highlight"><pre><span></span><code>./gradlew<span class="w"> </span>publishAllPublicationsToPreflightRepository
 ./gradlew<span class="w"> </span>-p<span class="w"> </span>preflight/kotlin-floor<span class="w"> </span>run<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.4.0-alpha.1<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.4.0-alpha.2<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-PconsumerKotlin<span class="o">=</span>&lt;version&gt;
 </code></pre></div>
 <h3 id="consumer-versions-a-gate-checks">Consumer versions a gate checks<a class="headerlink" href="#consumer-versions-a-gate-checks" title="Permanent link">&para;</a></h3>
@@ -3190,7 +3190,7 @@ and tests in <code>src/test/kotlin</code>; run it with <code>mvn test</code>. Th
 <span class="w">    </span><span class="nt">&lt;version&gt;</span>1.0<span class="nt">&lt;/version&gt;</span>
 
 <span class="w">    </span><span class="nt">&lt;properties&gt;</span>
-<span class="w">        </span><span class="nt">&lt;kait.version&gt;</span>0.4.0-alpha.1<span class="nt">&lt;/kait.version&gt;</span>
+<span class="w">        </span><span class="nt">&lt;kait.version&gt;</span>0.4.0-alpha.2<span class="nt">&lt;/kait.version&gt;</span>
 <span class="w">        </span><span class="nt">&lt;kotlin.version&gt;</span>2.5.0<span class="nt">&lt;/kotlin.version&gt;</span>
 <span class="w">        </span><span class="nt">&lt;kotlin.compiler.jvmTarget&gt;</span>17<span class="nt">&lt;/kotlin.compiler.jvmTarget&gt;</span>
 <span class="w">        </span><span class="nt">&lt;maven.compiler.release&gt;</span>17<span class="nt">&lt;/maven.compiler.release&gt;</span>
@@ -3497,12 +3497,12 @@ does not know what ran since: a turn that was open in it and went on afterwards 
 So first compare the outside system with the turns that were open.</p>
 <p>Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
 that starts then is refused, and a second move fills what they left empty (<code>TwoVersionTest</code>). This version goes on with
-the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (<code>ReleasedRunsTest</code>). A turn that 0.3.0-alpha.1 or this
-version left paused or killed goes on in the other (<code>NewestReleaseTurnsTest</code>), also with child agents, <code>stopRun</code>,
-<code>limitTotal</code>, files that tools hand over, read steps and <code>finishExpiredTurns</code> (<code>NewestReleaseOperationsTest</code>). A move
-killed at its statements leaves the old tables or the new ones, from version 3, 4, 5 and 6 (<code>KilledMigrationTest</code>). Not
-tested: a process of 0.2.0-alpha.2 that writes at the moment the tables move, which is what the move's lock is for, and
-processes of any earlier version beside this one.</p>
+the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 and 0.4.0-alpha.1 (<code>ReleasedRunsTest</code>). A turn that
+0.3.0-alpha.1 or this version left paused or killed goes on in the other (<code>EarlierReleaseTurnsTest</code>), also with child
+agents, <code>stopRun</code>, <code>limitTotal</code>, files that tools hand over, read steps and <code>finishExpiredTurns</code>
+(<code>EarlierReleaseOperationsTest</code>). A move killed at its statements leaves the old tables or the new ones, from version 3,
+4, 5 and 6 (<code>KilledMigrationTest</code>). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the tables move,
+which is what the move's lock is for, and processes of any earlier version beside this one.</p>
 <h3 id="open-turns-by-format">Open turns by format<a class="headerlink" href="#open-turns-by-format" title="Permanent link">&para;</a></h3>
 <p>For the default prefix; put your own in place of <code>kait_</code>. A child agent's turn is a row of its own. The row without a
 format counts the runs that hold no turn, such as a run scope. SQL cannot look into rows that <a href="../guide/encrypt-stored-text/">a codec
@@ -3726,7 +3726,7 @@ version stopped. This version stores a turn in format 6, which
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

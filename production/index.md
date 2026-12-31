@@ -1,6 +1,6 @@
 # Limits, retries and middleware
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page describes what a running agent needs beyond a first working one: the full retry and timeout contract, custom
 middleware hooks, and the built-in budgets, guardrails, tool limits, listeners, and summarization. It also lists what a
@@ -418,7 +418,7 @@ run, never on the instance.
 
 `budgetMiddleware` is in `kait-core`. The others are in the `kait-middleware` artifact (package
 `dev.ryvn.kait.middleware`), which the default `kait` artifact already includes. Depend on
-`io.github.ryvn-dev:kait-middleware:0.4.0-alpha.1` directly only if you assemble the modules yourself. Their exceptions,
+`io.github.ryvn-dev:kait-middleware:0.4.0-alpha.2` directly only if you assemble the modules yourself. Their exceptions,
 `GuardrailTripwireException` and `ToolTimeoutException`, stay in `kait-api`.
 
 | Factory | Module | Default | On a hit |

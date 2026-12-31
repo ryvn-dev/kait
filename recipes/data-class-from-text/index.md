@@ -1,6 +1,6 @@
 # Get a data class from text
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 To get a `@Serializable` data class instead of text, call `invoke<T>`. Kait sends its JSON schema to the model, checks
 the reply against it, and returns the object. This is structured output.

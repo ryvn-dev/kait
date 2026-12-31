@@ -1,6 +1,6 @@
 # Durable steps
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Rules of `durableStep` and `readStep` (experimental):
 
@@ -838,7 +838,7 @@ takes `reconcileCompleted` for it at once. It refuses `reconcileFailed`
 with `StepRunning` until that lease ended as well, and the exception's
 `leaseUntil` says when, because a request already sent can still
 arrive. The bounded model of this design and what it checks are in
-[Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md).
+[Verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md).
 
 ## Finishing a run
 
@@ -1259,7 +1259,7 @@ In `settled`, `at` is always there, on the store's time and as text such
 as `2026-01-05T10:00:00Z`; `by` and `note` are there when they were
 given. An end that was settled without either has no `settled`, and is
 byte for byte what earlier versions record. 0.3.0-alpha.1 reads an end
-with it as one without it (`SettledStepsNewestReleaseTest`).
+with it as one without it (`SettledStepsEarlierReleaseTest`).
 
 Only the exceptions that say nothing took effect are recorded
 ([When the block throws](#when-the-block-throws)), so the message is

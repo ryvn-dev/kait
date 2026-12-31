@@ -1,6 +1,6 @@
 # Tools
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A tool is a function the model can ask Kait to call. After this page you can declare one, decide which calls may run,
 and handle a call that fails or is repeated.
@@ -490,7 +490,7 @@ val bookingAgent = createAgent<BookingCaller> {
 
 `hotels` and `bookings` stand for your own services. Multi-turn history comes from the checkpointer, and Ktor JSON and
 SSE routes come from `kait-ktor`; see [memory](https://ryvn-dev.github.io/kait/guide/memory/index.md) and [Ktor](https://ryvn-dev.github.io/kait/guide/ktor/index.md). With mock providers and `FakeModel`, you
-can run a proof of concept before any real booking API exists. [`examples/booking`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/booking) is the
+can run a proof of concept before any real booking API exists. [`examples/booking`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/booking) is the
 complete app.
 
 ## Approval by a person (experimental)

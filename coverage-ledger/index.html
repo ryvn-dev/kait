@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -2958,7 +2958,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 </tbody>
 </table>
 <p>Sections B, C and D share <code>kait-core/src/test</code> (2021 tests) and are split by file name rather than by module.
-<code>kait-store-jdbc</code> adds 382 tests, of which the PostgreSQL ones only run when <code>KAIT_TEST_POSTGRES_URL</code> is set. A number is
+<code>kait-store-jdbc</code> adds 385 tests, of which the PostgreSQL ones only run when <code>KAIT_TEST_POSTGRES_URL</code> is set. A number is
 the count of the whole directory, so the budget files of section E and the tests of section R count there and in the
 directory they are in.</p>
 <p>Two contracts run in both <code>kait-core</code> and <code>kait-store-jdbc</code>: the run lease contract, <code>gradle/run-leases-contract</code> (23
@@ -2968,7 +2968,7 @@ writes and steps without an agent, and 7 on a write whose outcome is unknown). T
 <code>gradle/correctness-report</code>, has 61 tests of its own, 19 of them on the documentation checks, 16 on the API text and 8 on
 the registry of told sentences. The
 store contracts in <code>kait-test/src/main</code> hold 90, <code>gradle/release-guard</code> 16, <code>gradle/released-version</code> 5 and
-<code>preflight/maven-consumer/src/contract</code> 1. The whole tree outside <code>proofs/</code> holds 5283 <code>@Test</code> annotations.</p>
+<code>preflight/maven-consumer/src/contract</code> 1. The whole tree outside <code>proofs/</code> holds 5306 <code>@Test</code> annotations.</p>
 <p>After each test of the modules that open a store, <code>gradle/run-records-replay</code> reads back the record of every run the test
 recorded and fails the test when one does not replay (<code>RunRecordsReplayTest</code>).</p>
 <p><code>ToldSentencesPinTest</code> in ten modules (87 tests) compares sentences a model reads with their text word for word: tool
@@ -3148,9 +3148,9 @@ scenario closure.</p>
 <li>An agent with a write tool on a store without run leases logs one warning, and one on a store that forwards them none
   (<code>StoreWithoutLeasesTest</code>, <code>JdbcStoreLeaseWarningTest</code>).</li>
 <li>A codec for stored content: where text and numbers end up, mixed rows, exact values, refusals, clean-up without the
-  codec, a failing codec, a 0.3.0-alpha.1 worker, and plain content that starts with the marker, compared byte for
-  byte with what 0.3.0-alpha.1 writes and read back exactly (<code>StoredContentTest</code>, <code>SqliteStoredContentTest</code>,
-  <code>PostgresStoredContentTest</code>); <code>testWithCodec</code> repeats the store tests with one.</li>
+  codec, a failing codec, a worker of 0.3.0-alpha.1 and one of 0.4.0-alpha.1, and plain content that starts with the
+  marker, compared byte for byte with what each of the two writes and read back exactly (<code>StoredContentTest</code>,
+  <code>SqliteStoredContentTest</code>, <code>PostgresStoredContentTest</code>); <code>testWithCodec</code> repeats the store tests with one.</li>
 <li>Two coroutines that call <code>ConversationStoreCheckpointer</code> directly after loading one version cannot both save
   (<code>ConversationStoreCheckpointerTest</code>).</li>
 <li>A durable step is bound to its <code>boundTo</code>. A resumed call with other input, or a record without a binding,
@@ -3177,8 +3177,9 @@ scenario closure.</p>
 <li>An unknown write stays unknown over a resume, a restart and a second process, is listed by <code>openWrites</code>, and is
   settled once, as done or not done, with who said so; a second, different answer is refused
   (<code>UnknownWritesOnAStore</code>, on the in-memory store, SQLite and PostgreSQL). 0.3.0-alpha.1 reads a step settled with
-  <code>by</code> and <code>note</code>, and refuses it whole under a codec (<code>SqliteSettledStepsNewestReleaseTest</code>,
-  <code>PostgresSettledStepsNewestReleaseTest</code>).</li>
+  <code>by</code> and <code>note</code>, and refuses it whole under a codec (<code>SqliteSettledStepsEarlierReleaseTest</code>,
+  <code>PostgresSettledStepsEarlierReleaseTest</code>). So does 0.4.0-alpha.1 without that codec
+  (<code>SqliteSettledStepsNewestReleaseTest</code>, <code>PostgresSettledStepsNewestReleaseTest</code>).</li>
 <li>A turn does not send a write while an earlier request for it is open: the same tool and arguments at an earlier
   model step, or the same tool and declared key at an earlier model step or in another run. Another declared key, and
   a <code>WriteRepeat.NewWrite</code> write with other arguments, still go out. So do an approved write, two equal calls of one
@@ -3361,13 +3362,18 @@ scenario closure.</p>
 <li>A model call that blocks the only thread of its caller for longer than the lease keeps its turn
   (<code>RecoverTurnsTest</code>).</li>
 <li>A turn that 0.3.0-alpha.1 began without a lease ends on this build, and a leased turn of this build ends on
-  0.3.0-alpha.1 once its lease is over and not before (<code>SqliteNewestReleaseTurnsTest</code>,
-  <code>PostgresNewestReleaseTurnsTest</code>).</li>
+  0.3.0-alpha.1 once its lease is over and not before (<code>SqliteEarlierReleaseTurnsTest</code>,
+  <code>PostgresEarlierReleaseTurnsTest</code>). A turn that 0.4.0-alpha.1 or this build leased ends on the other once its lease
+  is over and not before (<code>SqliteNewestReleaseTurnsTest</code>, <code>PostgresNewestReleaseTurnsTest</code>).</li>
 <li>0.3.0-alpha.1 and this build on one database finish what the other left, in both directions: a turn with a child
   agent, a stop, calls counted against <code>limitTotal</code>, a file, a read step, an expired approval and a reconciled write.
   0.3.0-alpha.1 cannot reconcile or finish a turn of this build outside its lease, and a refused try changes
   nothing. This build reads the run record after every commit of 0.3.0-alpha.1
-  (<code>SqliteNewestReleaseOperationsTest</code>, <code>PostgresNewestReleaseOperationsTest</code>).</li>
+  (<code>SqliteEarlierReleaseOperationsTest</code>, <code>PostgresEarlierReleaseOperationsTest</code>).</li>
+<li>0.4.0-alpha.1 and this build finish what the other left in the same cases, and each reconciles and finishes a turn
+  of the other without being given its lease. A write of a killed process whose own lease is not over is recorded as
+  done by the other version and as not done by neither. A record whose last event was deleted is refused by both, and
+  its turn goes on in the other (<code>SqliteNewestReleaseOperationsTest</code>, <code>PostgresNewestReleaseOperationsTest</code>).</li>
 <li>A plan in a run scope (a plan step, three researchers, an approval, two writes) is stopped before and after each
   change it stores, and each change is refused once: the next entry ends it with each write once
   (<code>InMemoryPlanThatWritesTest</code>, <code>SqlitePlanThatWritesTest</code>, <code>PostgresPlanThatWritesTest</code>). A JVM killed in the
@@ -3432,10 +3438,10 @@ scenario closure.</p>
 <li>A change in the application's own database and the record of its step are one commit: a call that comes at the same
   time, comes back during a deletion, or follows a lost commit answer makes no second change, in a transaction of
   Kait's or of the caller's (<code>TransactionStepTest</code>, <code>TransactionStepWhileDeletedTest</code>). A process killed in the block,
-  before the commit or after it leaves both or neither, and a 0.3 process reads the step as its own
-  (<code>TransactionStepProcessesTest</code>). The guide's own transaction makes the same call again after a <code>commit()</code> that throws:
-  it finds the change that was stored, makes the one that was not, and says "not known" when that fails too
-  (<code>OwnTransactionTest</code>).</li>
+  before the commit or after it leaves both or neither, and a process of 0.3.0-alpha.1 or of 0.4.0-alpha.1 reads the
+  step as its own (<code>TransactionStepProcessesTest</code>). The guide's own transaction makes the same call again after a
+  <code>commit()</code> that throws: it finds the change that was stored, makes the one that was not, and says "not known" when
+  that fails too (<code>OwnTransactionTest</code>).</li>
 <li>From Java a transaction step takes a change that throws <code>SQLException</code>, and Java and Kotlin find each other's changes
   (<code>TransactionStepsJavaTest</code>, <code>TransactionStepTest</code>).</li>
 <li>A transaction step under the run id of the scope around it is refused by name, from Java and on a connection of the
@@ -3795,10 +3801,11 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   Two of the 23 are <code>DockerChartTest</code> (<code>examples/code-chart</code>) and <code>DockerSheetChartTest</code> (<code>examples/sheet-chat</code>), in
   which a tool without <code>onFile</code> keeps the program's files for the run. The checks that no container is left give one
   in the state <code>removing</code> thirty seconds, since the daemon finishes a removal after the run has returned.</li>
-<li>PostgreSQL store contracts are assumption-skipped without <code>KAIT_TEST_POSTGRES_URL</code>, in <code>preflight</code> and in the Docker
-  gates of RELEASING.md step 3, so a green local run says nothing about them. <code>preflight</code> ends with a line that says how
-  many were skipped and that <code>requirePostgresSuite</code> is required before a release. The Central upload runs them first
-  (<code>requirePostgresSuite</code>, step 7) and stops when any was skipped.</li>
+<li>PostgreSQL store contracts are assumption-skipped without <code>KAIT_TEST_POSTGRES_URL</code>, so a green local run without a
+  database says nothing about them. <code>preflight</code> ends with a line that says how many were skipped and that
+  <code>requirePostgresSuite</code> is required before a release. The gate of RELEASING.md step 3 runs them on PostgreSQL 17 and
+  leaves a record of the commit, the number of tests and that none was skipped. The Central upload runs no test: it stops
+  unless there is such a record of exactly its commit (<code>checkPostgresRecord</code>, step 7). It trusts that file.</li>
 <li>Without that variable, <code>PostgresStructuredOutputRaceTest</code> and <code>PostgresIdempotencyKeyRoutesTest</code> in <code>kait-ktor</code> and
   <code>PostgresReadChildrenTest</code> and <code>PostgresTurnStepTest</code> in <code>kait-strategies</code> are assumption-skipped too, and
   <code>requirePostgresSuite</code> reads their results as it reads those of <code>kait-store-jdbc</code>. The PostgreSQL test of
@@ -3919,7 +3926,7 @@ list above nor the <a href="../threat-model-details/#tests-that-are-skipped">thr
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

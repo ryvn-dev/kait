@@ -1,6 +1,6 @@
 # MCP server
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The docs server lets your coding agent search this documentation and read its pages while it writes code. One command
 adds it to your project.

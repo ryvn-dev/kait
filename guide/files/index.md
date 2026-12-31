@@ -1,6 +1,6 @@
 # Files
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 A file goes one of two ways (both experimental). Your application sends
 one with a message, a picture of a receipt, a PDF, a recording, and the

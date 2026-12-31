@@ -1,6 +1,6 @@
 # Test a service on Quarkus or Spring Boot
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Kait works with a service on Quarkus or on Spring Boot. The test stops the service at each commit of its database, starts it
 again, and reports when a caller is then told something else than without a stop. The service keeps its framework and its

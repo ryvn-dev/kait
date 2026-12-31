@@ -133,7 +133,7 @@
     </div>
     
       
-        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/CHANGELOG.md" title="What changed in this release">0.4.0-alpha.2</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -3013,8 +3013,8 @@ do not. A later program may repeat them, so that it can be copied alone.</p>
 <p>The snippets on this page use the Ktor CIO engine and, for the authenticated one, Ktor's authentication plugin:</p>
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 <div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.1"</span><span class="p">)</span>
-<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-ktor:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.4.0-alpha.2"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-ktor:0.4.0-alpha.2"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-cio:3.6.3"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-auth:3.6.3"</span><span class="p">)</span>
 <span class="p">}</span>
@@ -3098,7 +3098,7 @@ the same conversations. Anything other people can reach needs authentication, as
 <span class="w">    </span><span class="n">embeddedServer</span><span class="p">(</span><span class="n">CIO</span><span class="p">,</span><span class="w"> </span><span class="n">port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">8080</span><span class="p">,</span><span class="w"> </span><span class="n">module</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Application</span><span class="o">::</span><span class="n">module</span><span class="p">).</span><span class="na">start</span><span class="p">(</span><span class="n">wait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><a href="https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/ktor-chat"><code>examples/ktor-chat</code></a> is a complete app with Basic authentication and a tool.</p>
+<p><a href="https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/ktor-chat"><code>examples/ktor-chat</code></a> is a complete app with Basic authentication and a tool.</p>
 <h2 id="the-two-routes">The two routes<a class="headerlink" href="#the-two-routes" title="Permanent link">&para;</a></h2>
 <p><code>kaitAgent("/chat")</code> registers two routes.</p>
 <p><code>POST /chat</code> takes JSON and answers with JSON:</p>
@@ -3308,7 +3308,7 @@ limits stay with your application (Ktor plugins or your gateway), as do CORS and
 <a href="../testing/">fake model</a>. Add both to the test dependencies:</p>
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 <div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.1"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.4.0-alpha.2"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-test-host:3.6.3"</span><span class="p">)</span>
 <span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="n">kotlin</span><span class="p">(</span><span class="s">"test"</span><span class="p">))</span>
 <span class="p">}</span>
@@ -3611,7 +3611,7 @@ cancels the model call and asks running tools to stop.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.4.0-alpha.1, Apache License 2.0
+      Kait 0.4.0-alpha.2, Apache License 2.0
     </div>
   
   

@@ -1,9 +1,9 @@
 # A tools module of your own
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Put tools into a library and other people add them to their agents with one line. This page goes through
-[`examples/tools-module-template`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.1/examples/tools-module-template), two tools over a ticket system. Copy that
+[`examples/tools-module-template`](https://github.com/ryvn-dev/kait/tree/v0.4.0-alpha.2/examples/tools-module-template), two tools over a ticket system. Copy that
 directory, then replace the tickets with your service.
 
 ## What your users write

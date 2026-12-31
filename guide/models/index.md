@@ -1,6 +1,6 @@
 # Models
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 Kait talks to a model through a provider. The OpenAI provider comes with `kait` and speaks to OpenAI and to any server
 that speaks the same protocol, such as Ollama. Each snippet on this page shows the imports that the ones above it do not.
@@ -46,7 +46,7 @@ servers. It speaks the OpenAI Responses API when you opt in with `api = OpenAiAp
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
 }
 ```
 

@@ -1,6 +1,6 @@
 # Search the model's moves
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 `searchMoves` in `kait-test` tests your application without a model: Kait plays one. It reads the tools your application
 offers, makes calls from their schemas and from values you give, mixes in what happens outside, and looks for a sequence

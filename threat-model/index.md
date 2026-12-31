@@ -1,6 +1,6 @@
 # Threat model
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This page says what Kait protects, what it relies on you for, and where it falls short today. Read it before an agent of
 yours can change something that matters. The long form, part by part, is in
@@ -207,7 +207,7 @@ not exist.
   run.
 - Approval hashes and operation ids are also tested on random input from
   fixed seeds.
-- Three TLA+ models of the design are checked within stated bounds ([verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.1/verification/README.md)). They
+- Three TLA+ models of the design are checked within stated bounds ([verification](https://github.com/ryvn-dev/kait/blob/v0.4.0-alpha.2/verification/README.md)). They
   describe the design. No run of the Kotlin code has been compared with them.
 
 Some testing is not done. No outside security review is recorded in this repository, no long-running load test is part

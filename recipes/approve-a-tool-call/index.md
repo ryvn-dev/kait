@@ -1,6 +1,6 @@
 # Approve a tool call before it runs
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 With human approval (experimental), the model asks for a write, the run stops, and a person says yes or no before the
 tool runs. Give the write tool an `approval`, give the agent an `executionStore`, and call `start` and `resume` instead

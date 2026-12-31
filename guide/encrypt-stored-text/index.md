@@ -1,6 +1,6 @@
 # Encrypt stored text
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 The JDBC stores write what users and models say as plain JSON: messages,
 arguments, results, notes, files. With a codec (experimental) every

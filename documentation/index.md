@@ -1,6 +1,6 @@
 # Kait documentation
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 This index lists every page, by kind. If you are new here, start with the [quickstart](https://ryvn-dev.github.io/kait/quickstart/index.md).
 

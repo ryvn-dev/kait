@@ -1,6 +1,6 @@
 # Acceptance scenarios
 
-> Kait 0.4.0-alpha.1. All pages: https://ryvn-dev.github.io/kait/llms.txt
+> Kait 0.4.0-alpha.2. All pages: https://ryvn-dev.github.io/kait/llms.txt
 
 These thirteen scenarios are the target for Kait's runtime work. Each one has a test class, so a scenario counts as closed
 only when its test runs and passes.
