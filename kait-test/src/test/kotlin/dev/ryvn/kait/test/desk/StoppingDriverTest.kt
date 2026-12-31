@@ -13,6 +13,7 @@ import java.io.PrintWriter
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.Driver
+import java.sql.DriverAction
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.util.Properties
@@ -187,12 +188,20 @@ class StoppingDriverTest {
         }
     }
 
-    /** Asks for a new connection when the process has stopped, as a `catch` that repairs something does, and counts those it gets. */
-    private class LingeringDesk(private val database: DataSource, private val late: AtomicInteger) {
+    /** How often a [LingeringDesk] asked for a connection after its process had stopped, and how many it got. */
+    private val asked = AtomicInteger()
+    private val got = AtomicInteger()
+
+    /** Asks for a new connection when the process has stopped, as a `catch` that repairs something does; [stopped] runs before that. */
+    private inner class LingeringDesk(private val stopped: () -> Unit = {}) {
         fun cancel(id: String): String = try {
-            BookingDesk(database).cancel(id)
+            BookingDesk(opened).cancel(id)
         } catch (failure: SQLException) {
-            if (failure.cause is ProcessStopped) runCatching { database.connection.close() }.onSuccess { late.incrementAndGet() }
+            if (failure.cause is ProcessStopped) {
+                stopped()
+                asked.incrementAndGet()
+                runCatching { opened.connection.close() }.onSuccess { got.incrementAndGet() }
+            }
             throw failure
         }
     }
@@ -271,26 +280,26 @@ class StoppingDriverTest {
     }
 
     @Test
-    fun `a stopped service gets no connection while the drivers are replaced, and a driver that is registered meanwhile fails the search`() {
-        val before = drivers
-        val late = AtomicInteger()
+    fun `a stopped service that asks for a connection gets none while the drivers are replaced`() {
         StoppingDriver.replaceDrivers().use {
-            search({ kept { fill(opened) }; LingeringDesk(opened, late) }) { call("cancel") { it.cancel("b1") } }
+            search({ kept { fill(opened) }; LingeringDesk() }) { call("cancel") { it.cancel("b1") } }
         }
-        assertEquals(0, late.get(), "a stopped service gets no connection")
+        assertTrue(asked.get() > 0, "no stopped service asked")
+        assertEquals(0, got.get())
+    }
 
+    @Test
+    fun `a driver that is registered while the drivers are replaced opens a connection for a stopped service, and the search fails`() {
+        val before = drivers
         val own = OwnDriver("jdbc:sqlite:", DriverManager.getDriver(url))
         try {
             StoppingDriver.replaceDrivers().use {
-                val report = found({
-                    kept { fill(opened) }
-                    DriverManager.registerDriver(own)
-                    LingeringDesk(opened, late)
-                }) { call("cancel") { it.cancel("b1") } }
+                val report = found({ kept { fill(opened) }; LingeringDesk(stopped = { DriverManager.registerDriver(own) }) }) { call("cancel") { it.cancel("b1") } }
+                assertTrue(got.get() > 0, "DriverManager goes on to the next driver when one refuses")
                 assertContains(report, "verifyEffects cannot search: the driver ${OwnDriver::class.java.name} is registered with DriverManager beside StoppingDriver.")
                 assertContains(report, "this driver was registered since, by DriverManager.registerDriver(...) or by a driver class that was loaded only then")
             }
-            assertEquals(before + own, drivers, "what the service registered stays, behind the former drivers")
+            assertEquals(before + own, drivers, "what the service registered stays")
         } finally {
             DriverManager.deregisterDriver(own)
         }
@@ -306,6 +315,55 @@ class StoppingDriverTest {
         }
         assertContains(report, "no counterexample found")
         assertContains(report, "Stopped before and after each commit (1), and after each answer (1)")
+    }
+
+    @Test
+    fun `when drivers cannot be taken out all former ones stay registered and the next call can replace them`() {
+        val own = DriverManager.getDriver(url)
+        val (first, second, third, fourth) = listOf("first", "second", "third", "fourth").map { OwnDriver("jdbc:$it:", own) }
+        var refusing = true
+        fun refusal(why: String) = DriverAction { if (refusing) throw IllegalStateException(why) }
+        withDrivers(first) {
+            try {
+                DriverManager.registerDriver(second, refusal("second stays"))
+                DriverManager.registerDriver(third)
+                DriverManager.registerDriver(fourth, refusal("fourth stays"))
+
+                val refused = assertFailsWith<IllegalStateException> { StoppingDriver.replaceDrivers() }
+                assertEquals("second stays", refused.message)
+                assertEquals(listOf<String?>("fourth stays"), refused.suppressed.map { it.message })
+                assertEquals(listOf<Driver>(second, fourth, first, third), drivers, "those that did not go are in front, the others in their order")
+
+                refusing = false
+                StoppingDriver.replaceDrivers().use { assertTrue(drivers.single() is StoppingDriver) }
+                assertEquals(4, drivers.size)
+            } finally {
+                refusing = false
+                listOf(second, third, fourth).forEach { DriverManager.deregisterDriver(it) }
+            }
+        }
+    }
+
+    @Test
+    fun `closing puts the former drivers back also when a driver registered meanwhile cannot be taken out`() {
+        val before = drivers
+        val own = OwnDriver("jdbc:own:", DriverManager.getDriver(url))
+        var refusing = true
+        try {
+            val replaced = StoppingDriver.replaceDrivers()
+            DriverManager.registerDriver(own) { if (refusing) throw IllegalStateException("own stays") }
+
+            assertEquals("own stays", assertFailsWith<IllegalStateException> { replaced.close() }.message)
+            assertEquals(listOf(own) + before, drivers)
+
+            refusing = false
+            StoppingDriver.replaceDrivers().close()
+            replaced.close()
+            assertEquals(listOf(own) + before, drivers)
+        } finally {
+            refusing = false
+            DriverManager.deregisterDriver(own)
+        }
     }
 
     @Test

@@ -90,10 +90,9 @@ public class StoppingDriver : Driver {
     private class Replaced(private val former: List<Driver>, private val driver: Driver) : AutoCloseable {
         override fun close(): Unit = synchronized(lock) {
             if (current !== this) return
-            val since = DriverManager.getDrivers().toList() - driver
-            (since + driver).forEach { DriverManager.deregisterDriver(it) }
-            (former + since).forEach { DriverManager.registerDriver(it) }
+            val since = DriverManager.getDrivers().toList().filter { it !== driver }
             current = null
+            change(out = since + driver, back = former + since)?.let { throw it }
         }
     }
 
@@ -107,6 +106,26 @@ public class StoppingDriver : Driver {
         private fun onClassPath(): Sequence<Driver> =
             listOfNotNull(Thread.currentThread().contextClassLoader, StoppingDriver::class.java.classLoader).distinct().asSequence()
                 .flatMap { ServiceLoader.load(Driver::class.java, it).stream().toList() }.mapNotNull { runCatching(it::get).getOrNull() }
+
+        /**
+         * Takes [out] out of [DriverManager] and registers [back], in that order. What one step throws keeps no other from being done:
+         * a driver may refuse to be taken out. The first exception is returned, with the others suppressed in it.
+         */
+        private fun change(out: List<Driver>, back: List<Driver>): Throwable? {
+            var first: Throwable? = null
+            fun attempt(step: () -> Unit) {
+                try {
+                    step()
+                } catch (failure: Throwable) {
+                    first = first?.with(failure) ?: failure
+                }
+            }
+            out.forEach { attempt { DriverManager.deregisterDriver(it) } }
+            back.forEach { attempt { DriverManager.registerDriver(it) } }
+            return first
+        }
+
+        private fun Throwable.with(other: Throwable): Throwable = also { if (it !== other) it.addSuppressed(other) }
 
         /**
          * Puts one [StoppingDriver] in the place of every driver that is registered with [DriverManager], until the result is closed:
@@ -125,10 +144,14 @@ public class StoppingDriver : Driver {
          * The others have to go, as [DriverManager] asks its drivers in turn. One that comes first opens connections that the search does
          * not see. One that comes after gives a connection to a process that has stopped, because [DriverManager] goes on to the next
          * driver when one throws. So nothing may register a driver of the database while this is open. The search fails and says so when
-         * it meets one, and closing leaves that driver registered, behind the former ones.
+         * it meets one after this driver, and closing leaves that one registered.
          *
-         * All tests of a JVM share [DriverManager]: no other test may open connections in the meantime. A second call throws
-         * [IllegalStateException] until the first result is closed.
+         * Close the result only when the search has ended. After that the former drivers open the connections, and a search that still
+         * runs does not see them. All tests of a JVM share [DriverManager]: no other test may open connections in the meantime. A second
+         * call throws [IllegalStateException] until the first result is closed.
+         *
+         * A driver that throws while it is taken out or registered fails this call, or the closing, with its exception. The former
+         * drivers are registered after that all the same, but one that could not be taken out then stands in front.
          */
         @JvmStatic
         public fun replaceDrivers(): AutoCloseable = synchronized(lock) {
@@ -138,9 +161,11 @@ public class StoppingDriver : Driver {
             }
             onClassPath().toList() // Loads each class now, so that none registers its driver while this is open.
             val former = DriverManager.getDrivers().toList()
-            former.forEach { DriverManager.deregisterDriver(it) }
             val driver = StoppingDriver().also { it.former = former }
-            DriverManager.registerDriver(driver)
+            change(out = former, back = listOf(driver))?.let { failure ->
+                change(out = listOf(driver), back = former)?.let { failure.with(it) }
+                throw failure
+            }
             Replaced(former, driver).also { current = it }
         }
     }
