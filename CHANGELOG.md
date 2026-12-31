@@ -4,6 +4,25 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
+## [Unreleased]
+
+### Changed
+
+- `verifyWrites` and `verifyEffects` play every history that `keep(dir)`
+  kept, and the report names each that breaks a rule, with its file and
+  the command that runs it alone, and each that can no longer begin. The
+  run ended at the first of them, and the others were neither played nor
+  named. With one such history the report is as it was.
+
+### Documentation
+
+- The guides have a test for a service that opens its connections with
+  `DriverManager`: `StoppingDriver` is registered there in place of all
+  other drivers.
+- The LangChain4j guide says what a run reports when more than one history
+  is kept, and that a key of the booking and the amount also refuses an
+  intended second refund of the same amount.
+
 ## [0.4.0-alpha.2] - 2026-12-31
 
 This version fixes two defects of 0.4.0-alpha.1 in the run lease of
