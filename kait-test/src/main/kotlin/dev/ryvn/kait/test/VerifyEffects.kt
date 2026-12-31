@@ -130,7 +130,8 @@ public class EffectScenario<A> internal constructor(code: TestCode) {
     /**
      * Keeps the histories this test finds, and which rules and faults it searched, as text files in the folder [dir], such as
      * `Path.of("src/test/resources/kait/bookings")`. Commit the folder, and give each test one of its own. Every run plays the
-     * kept histories first and searches after them. It does what [WriteScenario.keep] does, without the settings of an agent.
+     * kept histories first, names each that breaks a rule, and searches once none does. It does what [WriteScenario.keep] does,
+     * without the settings of an agent.
      */
     public fun keep(dir: Path): Unit = parts.keep(dir)
 

@@ -234,8 +234,8 @@ public class WriteScenario<A> internal constructor() {
      * taken from the directory the test runs in, with Gradle the project's.
      *
      * **Histories.** The history that a report begins with is written to `histories`, a file for each. Every run plays these
-     * first and searches after them, so a repaired fault stays a test. One that cannot begin any more fails the test and
-     * names the event it misses.
+     * first and searches after them, so a repaired fault stays a test. While some of them break a rule nothing is searched, and
+     * the report names each with its file. One that cannot begin any more fails the test and names the event it misses.
      *
      * **Promises.** `promises.txt` has a line for each setting of the agent, such as an approval or a limit, and for each
      * rule and fault that was searched. The first search without a counterexample writes it. From then on the test fails

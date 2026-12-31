@@ -171,8 +171,9 @@ verifyWrites(
 
 The history that a report begins with is then written to a file of its own, and the report names it. The other histories of the
 report are not kept: once the first is repaired, the next run finds what is left and keeps that. Every run plays the kept
-files first and searches after them. While a kept history breaks a rule, the run ends there, and its report has that history
-alone. So the test fails until the application is repaired, and fails again when the fault comes back. Once it is repaired,
+files first and searches after them. While kept histories break a rule, the run ends after them and searches nothing. Its report
+begins with the first of them and names each other one under "Also broken", with its rule, its file and the command that runs
+it alone. So the test fails until the application is repaired, and fails again when the fault comes back. Once it is repaired,
 the pass names each kept file that was played, with what the callers are told now. A search compares answers, and does not
 know which one is right: a test of its own has to say that.
 

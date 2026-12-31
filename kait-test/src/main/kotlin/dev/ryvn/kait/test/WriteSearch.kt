@@ -30,7 +30,7 @@ internal class SearchReport(
  * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
  * [realTimeLimit], which its report says. With [alone] the histories of [replay] came from [REPLAY_VARIABLE]: only they
  * run, and the first line of the report says that nothing was searched. The histories kept in [folder] run before those of
- * [replay], unless [alone], and a counterexample is kept there.
+ * [replay], unless [alone]: all of them, and the report names each that breaks a rule. A counterexample is kept there.
  */
 internal class WriteSearch<A>(
     private val plan: WritePlan<A>,
@@ -63,6 +63,12 @@ internal class WriteSearch<A>(
     private var more: HistoryResult? = null
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
+
+    /** The kept histories that broke a rule, in the order they were played. */
+    private val keptThatBreak = mutableListOf<Pair<KeptHistory, HistoryResult>>()
+
+    /** Why nothing can be said of a kept history, for each that could not begin, or that was not usable once another had broken a rule. */
+    private val keptNotJudged = mutableListOf<String>()
 
     /** The kept histories that were played and broke no rule, each with what its callers were told at last. */
     private val keptThatHold = mutableListOf<String>()
@@ -126,14 +132,22 @@ internal class WriteSearch<A>(
         for ((faults, one) in keptFaults.zip(kept)) {
             val result = history(faults, clean)
             if (leavesLifetimeOpen(result)) continue
-            result.misuse?.let { return unusable(it, result) }
-            if (faults.first() !in result.fired) return unusable(cannotBegin(one, faults, clean))
-            if (result.broken.isNotEmpty()) return counterexample(listOf(result), "It was played first, as every kept history is; nothing else was searched.")
-            replayed += result
-            keptWasTold = keptWasTold || result.told.isNotEmpty()
-            keptThatHold += "${one.file.fileName} (${one.replay})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
-            faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
+            val misuse = result.misuse
+            when {
+                misuse != null && keptThatBreak.isEmpty() && keptNotJudged.isEmpty() -> return unusable(misuse, result)
+                misuse != null -> keptNotJudged += "the kept history ${one.file} was played and cannot be judged: $misuse"
+                faults.first() !in result.fired -> keptNotJudged += cannotBegin(one, faults, clean)
+                result.broken.isNotEmpty() -> keptThatBreak += one to result
+                else -> {
+                    replayed += result
+                    keptWasTold = keptWasTold || result.told.isNotEmpty()
+                    keptThatHold += "${one.file.fileName} (${one.replay})" + if (result.told.isEmpty()) "" else ": ${brief(result.told, LONGEST_TOLD)}"
+                    faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
+                }
+            }
         }
+        if (keptThatBreak.isNotEmpty()) return counterexample(listOf(keptThatBreak.first().second), playedKept())
+        if (keptNotJudged.isNotEmpty()) return unusable((keptNotJudged.take(1) + keptNotJudged.drop(1).map(::asSentence)).joinToString("\n"))
         for ((faults, text) in planned.zip(replay)) {
             val result = history(faults, clean)
             if (leavesLifetimeOpen(result)) continue
@@ -401,13 +415,11 @@ internal class WriteSearch<A>(
                     where?.says
                         ?: "${plan.code.addReplay(id(shortest), plan.entry)} and leave it there: it runs first, and the search goes on after it.",
                 )
-                appendLine("To run it alone, change no code: ${test.commandWith(REPLAY_VARIABLE, "\"${id(shortest)}\"")}")
+                appendLine(runAlone(shortest))
             } else {
                 appendLine("It needs no fault: every run of the scenario breaks this rule.")
             }
-            val here = shortest.broken.filter { it !== broken }
-            if (here.isNotEmpty()) appendLine("The same history breaks ${if (here.size == 1) "another rule" else "${here.size} other rules"}:")
-            here.forEach { appendLine("  - ${it.rule}. ${whose(it)} It broke after step ${it.after}. Found: ${it.found.trimEnd('.')}.") }
+            otherRules(shortest, broken).forEach { appendLine(it) }
             steps.forEach { appendLine(it) }
             broken.accept?.let { appendLine(it) }
             // The other ways of the rule that the report begins with come first; a way that the first history has too is above.
@@ -420,15 +432,15 @@ internal class WriteSearch<A>(
                 for ((at, way) in ways.take(WAYS_SHOWN - shownAbove).withIndex()) {
                     val (history, other) = way
                     appendLine("Broken rule: ${other.rule}. ${whose(other, inAnotherWay = shownAbove + at > 0)} Replay it with ${plan.code.replay(id(history))}")
-                    appendLine("Found: ${other.found.trimEnd('.')}.")
-                    told(history).forEach { appendLine(it) }
-                    appendLine("What to do: ${adviceBelow(above, history, other)}")
+                    foundBelow(above, history, other).forEach { appendLine(it) }
                     historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
                     other.accept?.let { appendLine(it) }
                     above += way
                 }
                 moreWays(ways.drop(WAYS_SHOWN - shownAbove))?.let { appendLine(it) }
             }
+            keptBelow(shortest to broken).forEach { appendLine(it) }
+            keptNotJudged.forEach { appendLine(asSentence(it)) }
             established(found.first()).forEach { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
             appendLine(searched)
@@ -437,9 +449,59 @@ internal class WriteSearch<A>(
         return SearchReport(true, text, histories, cause = broken.cause, rule = broken.rule)
     }
 
-    /** What to do about [other], which [history] broke, in a report with the findings [above] it: one cause has one repair. */
+    /**
+     * The kept histories that break a rule besides that of [first], which the report begins with: each with its rule, its file and
+     * the command that runs it, and no more than [WAYS_SHOWN] of one rule with their steps.
+     */
+    private fun keptBelow(first: Pair<HistoryResult, Broken>): List<String> = buildList {
+        val others = keptThatBreak.drop(1)
+        if (others.isNotEmpty()) add("Also broken, each in a kept history of its own:")
+        val above = mutableListOf(first)
+        for ((one, history) in others) {
+            val broken = history.broken.minWith(compareBy({ it.rank }, { it.after }))
+            add("Broken rule: ${broken.rule}. ${whose(broken)} Its history is in ${one.file}")
+            val inFull = above.count { (_, shown) -> shown.rule == broken.rule } < WAYS_SHOWN
+            if (inFull) addAll(foundBelow(above, history, broken))
+            add(runAlone(history))
+            if (!inFull) continue
+            addAll(otherRules(history, broken))
+            addAll(stepsUntilBroken(history))
+            broken.accept?.let(::add)
+            above += history to broken
+        }
+    }
+
+    /** What the report says last of the kept histories when one of them breaks a rule. */
+    private fun playedKept(): String =
+        if (keptThatBreak.size == 1 && keptNotJudged.isEmpty()) {
+            "It was played first, as every kept history is; nothing else was searched."
+        } else {
+            "Played first: ${kept.size} kept histories, of which ${keptThatBreak.size} ${if (keptThatBreak.size == 1) "breaks" else "break"} a rule. Nothing else was searched."
+        }
+
+    private fun asSentence(text: String): String = text.replaceFirstChar { it.uppercase() }
+
+    private fun runAlone(history: HistoryResult): String = "To run it alone, change no code: ${test.commandWith(REPLAY_VARIABLE, "\"${id(history)}\"")}"
+
+    /** The rules that [history] breaks besides [broken], a line each. */
+    private fun otherRules(history: HistoryResult, broken: Broken): List<String> {
+        val here = history.broken.filter { it !== broken }
+        if (here.isEmpty()) return emptyList()
+        return listOf("The same history breaks ${if (here.size == 1) "another rule" else "${here.size} other rules"}:") +
+            here.map { "  - ${it.rule}. ${whose(it)} It broke after step ${it.after}. Found: ${it.found.trimEnd('.')}." }
+    }
+
+    /** What was found of [other], which [history] broke, and what to do about it, in a report with the findings [above] it. */
+    private fun foundBelow(above: List<Pair<HistoryResult, Broken>>, history: HistoryResult, other: Broken): List<String> =
+        listOf("Found: ${other.found.trimEnd('.')}.") + told(history) + "What to do: ${adviceBelow(above, history, other)}"
+
+    /**
+     * What to do about [other], which [history] broke, in a report with the findings [above] it: one cause has one repair. The repair
+     * for a stop is also that for a commit that lost its answer, and not the other way: a `catch` that looks again runs in no stop.
+     */
     private fun adviceBelow(above: List<Pair<HistoryResult, Broken>>, history: HistoryResult, other: Broken): String {
-        val same = above.firstOrNull { (_, broken) -> broken.hidden != null && broken.hidden == other.hidden }
+        val stops = history.faults.none(::breaksCommit)
+        val same = above.firstOrNull { (one, broken) -> broken.hidden != null && broken.hidden == other.hidden && !(stops && one.faults.any(::breaksCommit)) }
         if (same != null) {
             return "Nothing besides the repair for ${id(same.first)} above. Both times ${other.hidden?.commit} was carried out, its answer did not get out, and the " +
                 "repeat was told the same, so the cause is one. Run the test again after it."

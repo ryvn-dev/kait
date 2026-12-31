@@ -325,7 +325,9 @@ src/test/resources/kait/refund-booking/
   promises.txt             the rules and faults that were searched, with your rule
 ```
 
-When the first tool comes back, the test fails on the refund made twice before it searches anything.
+When the first tool comes back, the test fails before it searches anything. Every kept history is played, and the report names
+each that breaks a rule. Here both do: the report begins with the refund made twice, and the failed commit stands below it under
+"Also broken", with its rule, its file and the command that runs it alone.
 
 ## A stop inside a tool
 

@@ -739,6 +739,8 @@ scenario closure.
       row, the first connection of a history and a definition of the service itself still count (`ConnectionSetUpTest`).
     - The file of a kept history that is not there is named first, and restoring it settles it. A pass says that the search does
       not know whether the answer it quotes for a kept history is right (`KeptHistoriesTest`).
+    - Every kept history is played. The report names each that breaks a rule, with its file and the command that runs it alone, and
+      each that cannot begin. One alone gives the report of a single kept history (`SeveralKeptHistoriesTest`, `DoubleRefundTest`).
     - A pass says first when no call changed a row. It shows two answers that differ, and names a change whose rows the driver
       did not count (`CarriedRowsTest`).
     - The connections that a framework opens with `StoppingDriver` are stopped at and broken as those of `stopping(...)`, and

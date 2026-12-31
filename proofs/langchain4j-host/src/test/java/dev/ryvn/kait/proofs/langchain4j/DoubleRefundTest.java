@@ -61,15 +61,18 @@ class DoubleRefundTest {
     }
 
     @Test
-    void theKeptHistoryFailsWhenTheFaultComesBack() throws IOException {
+    void eachKeptHistoryFailsWhenTheFaultsComeBack() throws IOException {
         var kept = Path.of("src/test/resources/kait/refund-booking");
         var copy = Files.createDirectories(folder.resolve("refund-booking/histories")).getParent(); // a folder belongs to one test
         for (var file : List.of("promises.txt", "histories/1faf4a1c.txt", "histories/685bcc6e.txt")) Files.copy(kept.resolve(file), copy.resolve(file));
         var report = reportOf(searchOf(RepeatingRefundTools.TABLE, RepeatingRefundTools::new)
             .invariant("a booking is refunded at most once", (process, desk) -> atMostOneRefund())
             .keep(copy));
-        assertTrue(report.contains("It was played first, as every kept history is"), report);
+        assertTrue(report.lines().findFirst().orElseThrow().endsWith("This is your rule. Its history is in " + copy.resolve("histories/1faf4a1c.txt")), report);
         assertTrue(report.contains(TWICE), report);
+        assertTrue(report.contains("Broken rule: A commit that reports a failure misleads no caller. This is a rule of Kait. Its history is in "
+            + copy.resolve("histories/685bcc6e.txt")), report);
+        assertTrue(report.contains("Played first: 2 kept histories, of which 2 break a rule. Nothing else was searched."), report);
     }
 
     @Test
