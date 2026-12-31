@@ -4,7 +4,7 @@ This page begins with a test for a service you already have. Then it goes from a
 Neither needs an account or an API key. After that come a real model, a first tool that reads, a streamed answer, and a test
 of a tool call. To build an agent, start at [your first agent](#your-first-agent).
 
-> **Note:** These pages describe `0.4.0-alpha.1`, which is on Maven Central. The API may change before 1.0. The
+> **Note:** These pages describe `0.4.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
 > [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Test the service you already have
@@ -74,7 +74,7 @@ This is the whole `build.gradle.kts`. In a project of your own, `kait-test` and 
 plugins { kotlin("jvm") version "2.5.0" }
 repositories { mavenCentral() }
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
     testImplementation(kotlin("test"))
@@ -241,8 +241,8 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(kotlin("test"))
 }

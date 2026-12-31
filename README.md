@@ -12,7 +12,7 @@
 
 AI agents in ordinary Kotlin.
 
-> Status: alpha. `0.4.0-alpha.1` is on Maven Central, and the API may change before 1.0.
+> Status: alpha. `0.4.0-alpha.2` is on Maven Central, and the API may change before 1.0.
 > This page describes that version. The [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
 Kait is a library for building AI agents, and a test kit that also works on a service without one.
@@ -82,7 +82,7 @@ class BookingDeskTest {
 plugins { kotlin("jvm") version "2.5.0" }
 repositories { mavenCentral() }
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
     testImplementation(kotlin("test"))
@@ -227,8 +227,8 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.1")
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait:0.4.0-alpha.2")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(kotlin("test"))
 }

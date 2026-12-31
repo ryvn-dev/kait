@@ -49,7 +49,7 @@ The whole program is in [Tools](tools.md#a-write-tool).
 | [Why Kait?](#why-kait) | AI features inside a Kotlin backend, without a whole new programming model. |
 | [How deep can I go?](#three-levels-one-capability-set) | Ready-to-use strategies, building blocks, or Kotlin execution primitives, in one runtime. |
 | [Should I use it?](#when-to-use-kait--and-when-not-to) | Kait is pre-release and not production-ready yet. |
-| [What is shipped?](#status) | `0.4.0-alpha.1` is on Maven Central. Its new features are experimental. |
+| [What is shipped?](#status) | `0.4.0-alpha.2` is on Maven Central. The features new in `0.4.0-alpha.1` are experimental. |
 | [What is planned?](#roadmap) | Do not generate code using what is listed there as not shipped. |
 
 ## What Kait is
@@ -272,7 +272,7 @@ dominates end-to-end time regardless of framework.
 
 ## Status
 
-> **Note:** Kait is in alpha. `0.4.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
+> **Note:** Kait is in alpha. `0.4.0-alpha.2` is on Maven Central. Kait is under active development, and the API might
 > change before 1.0.
 
 Feedback is welcome. Kait is an independent project.

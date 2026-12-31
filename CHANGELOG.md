@@ -4,7 +4,10 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
+## [0.4.0-alpha.2] - 2026-12-31
+
+This version fixes two defects of 0.4.0-alpha.1 in the run lease of
+`JdbcExecutionStore`. It changes no API.
 
 ### Fixed
 

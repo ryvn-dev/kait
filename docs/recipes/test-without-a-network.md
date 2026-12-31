@@ -44,7 +44,7 @@ The build needs three more lines:
 <!-- illustrative: Gradle build lines; the version is the release on Maven Central. -->
 ```kotlin
 dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.4.0-alpha.2")
     testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform() }
