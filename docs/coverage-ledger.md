@@ -222,7 +222,7 @@ scenario closure.
     - An agent with a write tool on a store without run leases logs one warning, and one on a store that forwards them none
       (`StoreWithoutLeasesTest`, `JdbcStoreLeaseWarningTest`).
     - A codec for stored content: where text and numbers end up, mixed rows, exact values, refusals, clean-up without the
-      codec, a failing codec, a worker of 0.3.0-alpha.1 and one of 0.4.0-alpha.1, and plain content that starts with the
+      codec, a failing codec, a worker of 0.3.0-alpha.1 and one of 0.4.0-alpha.2, and plain content that starts with the
       marker, compared byte for byte with what each of the two writes and read back exactly (`StoredContentTest`,
       `SqliteStoredContentTest`, `PostgresStoredContentTest`); `testWithCodec` repeats the store tests with one.
     - Two coroutines that call `ConversationStoreCheckpointer` directly after loading one version cannot both save
@@ -252,7 +252,7 @@ scenario closure.
       settled once, as done or not done, with who said so; a second, different answer is refused
       (`UnknownWritesOnAStore`, on the in-memory store, SQLite and PostgreSQL). 0.3.0-alpha.1 reads a step settled with
       `by` and `note`, and refuses it whole under a codec (`SqliteSettledStepsEarlierReleaseTest`,
-      `PostgresSettledStepsEarlierReleaseTest`). So does 0.4.0-alpha.1 without that codec
+      `PostgresSettledStepsEarlierReleaseTest`). So does 0.4.0-alpha.2 without that codec
       (`SqliteSettledStepsNewestReleaseTest`, `PostgresSettledStepsNewestReleaseTest`).
     - A turn does not send a write while an earlier request for it is open: the same tool and arguments at an earlier
       model step, or the same tool and declared key at an earlier model step or in another run. Another declared key, and
@@ -437,14 +437,14 @@ scenario closure.
       (`RecoverTurnsTest`).
     - A turn that 0.3.0-alpha.1 began without a lease ends on this build, and a leased turn of this build ends on
       0.3.0-alpha.1 once its lease is over and not before (`SqliteEarlierReleaseTurnsTest`,
-      `PostgresEarlierReleaseTurnsTest`). A turn that 0.4.0-alpha.1 or this build leased ends on the other once its lease
+      `PostgresEarlierReleaseTurnsTest`). A turn that 0.4.0-alpha.2 or this build leased ends on the other once its lease
       is over and not before (`SqliteNewestReleaseTurnsTest`, `PostgresNewestReleaseTurnsTest`).
     - 0.3.0-alpha.1 and this build on one database finish what the other left, in both directions: a turn with a child
       agent, a stop, calls counted against `limitTotal`, a file, a read step, an expired approval and a reconciled write.
       0.3.0-alpha.1 cannot reconcile or finish a turn of this build outside its lease, and a refused try changes
       nothing. This build reads the run record after every commit of 0.3.0-alpha.1
       (`SqliteEarlierReleaseOperationsTest`, `PostgresEarlierReleaseOperationsTest`).
-    - 0.4.0-alpha.1 and this build finish what the other left in the same cases, and each reconciles and finishes a turn
+    - 0.4.0-alpha.2 and this build finish what the other left in the same cases, and each reconciles and finishes a turn
       of the other without being given its lease. A write of a killed process whose own lease is not over is recorded as
       done by the other version and as not done by neither. A record whose last event was deleted is refused by both, and
       its turn goes on in the other (`SqliteNewestReleaseOperationsTest`, `PostgresNewestReleaseOperationsTest`).
@@ -512,7 +512,7 @@ scenario closure.
     - A change in the application's own database and the record of its step are one commit: a call that comes at the same
       time, comes back during a deletion, or follows a lost commit answer makes no second change, in a transaction of
       Kait's or of the caller's (`TransactionStepTest`, `TransactionStepWhileDeletedTest`). A process killed in the block,
-      before the commit or after it leaves both or neither, and a process of 0.3.0-alpha.1 or of 0.4.0-alpha.1 reads the
+      before the commit or after it leaves both or neither, and a process of 0.3.0-alpha.1 or of 0.4.0-alpha.2 reads the
       step as its own (`TransactionStepProcessesTest`). The guide's own transaction makes the same call again after a
       `commit()` that throws: it finds the change that was stored, makes the one that was not, and says "not known" when
       that fails too (`OwnTransactionTest`).
