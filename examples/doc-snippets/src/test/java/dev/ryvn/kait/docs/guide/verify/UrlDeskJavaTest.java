@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,7 +48,9 @@ class UrlDeskJavaTest {
 
         @Test
         void theNextTestReplacesThemAgain() {
-            assertEquals(1, Collections.list(DriverManager.getDrivers()).size());
+            var registered = Collections.list(DriverManager.getDrivers());
+            assertEquals(1, registered.size());
+            assertInstanceOf(StoppingDriver.class, registered.get(0));
         }
     }
 
