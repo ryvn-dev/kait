@@ -739,10 +739,11 @@ scenario closure.
       row, the first connection of a history and a definition of the service itself still count (`ConnectionSetUpTest`).
     - The file of a kept history that is not there is named first, and restoring it settles it. A pass says that the search does
       not know whether the answer it quotes for a kept history is right (`KeptHistoriesTest`).
-    - Every kept history is played. The report names each that breaks a rule, with its file and the command that runs it alone, and
-      each that cannot begin. One alone gives the report of a single kept history (`SeveralKeptHistoriesTest`, `DoubleRefundTest`).
-      So does every history of `replay` and of `KAIT_VERIFY_REPLAY`, and one that is also a kept file is played once
-      (`SeveralKeptHistoriesTest`).
+    - Every kept history is played, unless one of which nothing can be said ends the run before any had something to report. The
+      report names each that breaks a rule, with its file and the command that runs it alone, and each that cannot begin. When only
+      one breaks a rule, the report is that of this one alone, also when the others have a line of their own to say. The same holds
+      for the histories of `replay` and of `KAIT_VERIFY_REPLAY`, and one that is named twice is played and counted once
+      (`SeveralKeptHistoriesTest`, `DoubleRefundTest`, `VerifyWritesBaselineTest`).
     - A pass says first when no call changed a row. It shows two answers that differ, and names a change whose rows the driver
       did not count (`CarriedRowsTest`).
     - The connections that a framework opens with `StoppingDriver` are stopped at and broken as those of `stopping(...)`, and
@@ -750,8 +751,9 @@ scenario closure.
       searches at the same time are refused with what to do (`StoppingDriverTest`).
     - The connections of a service that calls `DriverManager` are stopped at and broken in the same way while
       `StoppingDriver.replaceDrivers()` is open. Closing it puts the former drivers back in their order, also after a test that
-      throws, and a second one at the same time is refused. A driver of the database that is registered beside `StoppingDriver` opens
-      nothing past the search: the search fails and names it (`StoppingDriverTest`, `UrlDeskTest`, and `UrlDeskJavaTest` in Java).
+      throws and when a driver cannot be taken out, and a second one at the same time is refused. A driver of the database that is
+      registered after it gives a stopped service a connection past the search, and the search fails and names it. A pool that names
+      `StoppingDriver` itself is searched whatever is registered (`StoppingDriverTest`, `UrlDeskTest`, and `UrlDeskJavaTest` in Java).
     - A Spring context that is closed and started again for each process, with `StoppingDriver` named by the argument of the
       start, is searched: the desk that deletes is found, the repaired one passes, and the driver of the database or the
       bean of the old context is refused with what to do (`BookingDeskTest`, 1 test, and `DeletedBookingTest`, 3 tests, in

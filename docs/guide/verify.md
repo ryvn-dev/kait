@@ -232,7 +232,8 @@ verifyWrites(
 }
 ```
 
-With several histories there, all are played, and the report names each that breaks a rule, as it does for the kept files.
+With several histories there, the report names each that breaks a rule, as it does for the kept files. All are played, unless one
+shows that [the test cannot search](#when-it-cannot-search) before any had something to report: that ends the run.
 
 A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
@@ -249,8 +250,8 @@ KAIT_VERIFY_REPLAY="late@act#1" ./mvnw test -Dtest="PayoutsTest"              # 
 The report prints this command with the name of the test, for the build it finds in the folder the test runs in.
 
 Only that history runs then, whatever `replay`, `budget` and the kept files say, and its steps are printed even when it
-passes. Several go with commas between them, and all of them are played. The report begins with "KAIT_VERIFY_REPLAY is set, so
-nothing was searched". Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the
+passes. Several go with commas between them, as in `replay`. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was
+searched". Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the
 variable changed: without `--rerun` it takes the result of the run before for this one, so pass `--rerun` also on the first run
 without the variable.
 
@@ -939,7 +940,9 @@ commits through it, and the connection breaks at them. What `kept { }` commits i
 - **No other driver of the database may be registered** while it is open, such as by a line `DriverManager.registerDriver(...)` in
   the service. `DriverManager` asks its drivers in turn. One that comes first opens connections that the search does not see. One
   that comes after gives a connection to a service that has stopped, as `DriverManager` goes on to the next driver when one throws.
-  The search fails and says so when it meets one.
+  The search fails and names one that comes after. With one in front it finds no commit to stop at.
+- **Close it only when the search has ended**, as both blocks above do. From then on the former drivers open the connections, and a
+  search that still runs does not see them.
 - **No other test may open connections meanwhile.** All tests of a JVM share one `DriverManager`. For the same reason a second
   `replaceDrivers()` is refused until the first is closed.
 - **A connection from before the search**, such as one in a static field, is not watched. Let the service open it inside `app { }`.
