@@ -16,15 +16,18 @@ pre-release: the API may change in any 0.x version.
 ### Changed
 
 - `verifyWrites` and `verifyEffects` play every history that `keep(dir)`
-  kept and every one of `replay` and `KAIT_VERIFY_REPLAY`. The report
-  names each that breaks a rule, with its file or its `replay` and the
-  command that runs it alone, and each that can no longer begin. The run
-  ended at the first of them, and the others were neither played nor
-  named. With one such history the report is as it was.
+  kept and every one of `replay` and `KAIT_VERIFY_REPLAY`, unless one
+  shows that the test cannot search before any had something to report.
+  The report names each that breaks a rule, with its file or its `replay`
+  and the command that runs it alone, and each that can no longer begin.
+  The run ended at the first of them, and the others were neither played
+  nor named. When only one has something to report, the report is that of
+  this one alone. A history that is named twice is played and counted once.
 - The search fails when a driver of the same database is registered with
-  `DriverManager` beside `StoppingDriver`, and names it. That driver gave
+  `DriverManager` after `StoppingDriver`, and names it. That driver gave
   a connection to a process that had stopped, and the search did not see
-  what was done there.
+  what was done there. A driver in front of `StoppingDriver` still gives
+  "there is nothing to stop at".
 - The message "there is nothing to stop at" also says what to do when the
   service calls `DriverManager` itself.
 
