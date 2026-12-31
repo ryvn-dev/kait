@@ -433,14 +433,15 @@ class VerifyEffectsTest {
     // ---- The first mistakes ----
 
     @Test
-    fun `a service with nothing to stop at is told both ways to give the search a point`() = runTest {
+    fun `a service with nothing to stop at is told the ways to give the search a point`() = runTest {
         val report = found({ BookingDesk(kept { newDatabase() }) }) { call("cancel") { it.cancel("b1") } }
         assertEquals(
             "verifyEffects cannot search: there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached " +
                 "an actBlocking(...). One of the two is enough. If it writes to its own database, hand it that through stopping: " +
                 "app = { BookingDesk(stopping(kept { newDatabase() })) }. If its write leaves the database, such as a payment or a mail, wrap that " +
                 "one call: system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }. Where a framework opens the connections, name " +
-                "dev.ryvn.kait.test.StoppingDriver as its JDBC driver in the configuration of the test.",
+                "dev.ryvn.kait.test.StoppingDriver as its JDBC driver in the configuration of the test. Where the service calls DriverManager itself, " +
+                "search while StoppingDriver.replaceDrivers() is open (docs/guide/verify.md, \"A service that calls DriverManager\").",
             report,
         )
     }

@@ -734,7 +734,7 @@ test/WriteSearch.sideBySide agent kait-test/src/main/kotlin/dev/ryvn/kait/test/W
 test/WriteSearch.told agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 2a1b7fb2a006 not measured
 test/WriteSearch.unusable agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 92402d609e97 not measured
 test/WriteSearch.unusableResult agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 35a06c6130b1 not measured
-test/WriteSearch.unusableScenario agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt e0197a1c572f not measured
+test/WriteSearch.unusableScenario agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt ba92efd7b850 not measured
 test/WriteSearch.waitedFor agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 7b3776b6e9e6 not measured
 test/WriteSearch.whose agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt e714a0ea8a2a not measured
 test/WriteSearch.without agent kait-test/src/main/kotlin/dev/ryvn/kait/test/WriteSearch.kt 77d2d9129bce not measured
