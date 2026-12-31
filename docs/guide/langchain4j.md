@@ -313,7 +313,8 @@ private boolean isRefunded(String booking) throws SQLException {
 ```
 
 A table that you have already gets a unique index on `booking`. Where a booking may be paid back in parts, the key is the id of
-the request, which has to be the same when the request comes again.
+the request, which has to be the same when the request comes again. A key of the booking and the amount is not enough there: it
+also refuses an intended second refund of the same amount.
 
 **Keep it.** A run keeps the history that its report begins with. So the first run keeps the failed commit. Repair that and run
 again: now the report begins with the refund, and that is kept too.
