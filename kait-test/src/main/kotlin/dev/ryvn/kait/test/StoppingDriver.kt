@@ -71,10 +71,13 @@ public class StoppingDriver : Driver {
             ?: throw SQLException("StoppingDriver passes the URL on to the driver of the database, and no driver on the class path takes it. Add that driver, or correct the URL.", "08001")
     }
 
-    /** The driver that [DriverManager] would ask for [url] after this class, where this class is registered; null when there is none. */
+    /**
+     * The driver that [DriverManager] goes on to for [url] when this one throws; null when there is none, or when this one is not registered,
+     * as that of a pool is not.
+     */
     private fun besideThis(url: String): Driver? {
         val registered = DriverManager.getDrivers().toList()
-        return if (registered.none { it is StoppingDriver }) null else registered.firstOrNull { it !is StoppingDriver && it.acceptsURL(url) }
+        return if (registered.none { it === this }) null else registered.firstOrNull { it !is StoppingDriver && it.acceptsURL(url) }
     }
 
     private fun passedBy(driver: Driver): String =

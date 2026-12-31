@@ -298,6 +298,17 @@ class StoppingDriverTest {
     }
 
     @Test
+    fun `a pool that names the driver is searched whatever is registered with DriverManager`() {
+        val own = DriverManager.getDriver(url)
+        val database = configured()
+        val report = withDrivers(StoppingDriver(), own) {
+            search({ kept { fill(database) }; BookingDesk(database) }) { call("cancel") { it.cancel("b1") } }
+        }
+        assertContains(report, "no counterexample found")
+        assertContains(report, "Stopped before and after each commit (1), and after each answer (1)")
+    }
+
+    @Test
     fun `a driver of the database beside one that a test registered by hand fails the search in either order`() {
         val own = DriverManager.getDriver(url)
         fun report(vararg drivers: Driver): String = withDrivers(*drivers) {
