@@ -68,8 +68,8 @@ import kotlin.time.Duration
  *
  * With `keep(dir)` in [scenario] a found history is written to a file, and every run plays the files before it searches;
  * see [WriteScenario.keep]. [replay] takes histories from a report, `replay = listOf("late@act#1")`, and runs them before the
- * search, which goes on after them. All of them are played, and when several break a rule the report names each. A kept or
- * replayed history that cannot begin any more fails the test.
+ * search, which goes on after them. The report names each of them that breaks a rule, unless one before it shows that the test
+ * cannot search at all, which ends the run. A kept or replayed history that cannot begin any more fails the test.
  *
  * To run one alone, change no code: set the environment variable `KAIT_VERIFY_REPLAY` to it, or to several with commas
  * between them, for one run of the test. Then only these run, whatever [replay] and [budget] say, what happened in them is

@@ -31,7 +31,8 @@ internal class SearchReport(
  * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
  * [realTimeLimit], which its report says. With [alone] the histories of [replay] came from [REPLAY_VARIABLE]: only they
  * run, and the first line of the report says that nothing was searched. The histories kept in [folder] run before those of
- * [replay], unless [alone]. All of these run, and the report names each that breaks a rule. A counterexample is kept in [folder].
+ * [replay], unless [alone], and the report names each that breaks a rule. The run ends early only at one of which nothing can be said,
+ * when none before it had anything to report. A counterexample is kept in [folder].
  */
 internal class WriteSearch<A>(
     private val plan: WritePlan<A>,
@@ -69,6 +70,9 @@ internal class WriteSearch<A>(
     private class Saved(val text: String, val faults: List<PlannedFault>, val file: Path?) {
         val named get() = if (file == null) "replayed history \"$text\"" else "kept history $file"
     }
+
+    /** The histories of [folder] and of [replay], each once. */
+    private var saved: List<Saved> = emptyList()
 
     /** The saved histories that broke a rule, in the order they were played. */
     private val savedThatBreak = mutableListOf<Pair<Saved, HistoryResult>>()
@@ -116,7 +120,7 @@ internal class WriteSearch<A>(
     suspend fun run(): SearchReport {
         val fromFiles = kept.map { Saved(it.replay, faultsOf(it), it.file) }
         val passedIn = replay.map { Saved(it, PlannedFault.parseAll(it, plan.entry), null) }.distinctBy { it.faults }
-        val saved = fromFiles + passedIn.filter { one -> fromFiles.none { it.faults == one.faults } }
+        saved = fromFiles + passedIn.filter { one -> fromFiles.none { it.faults == one.faults } }
         if (budget == 0 && saved.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
         virtualTime = delaysAreSkipped()
 
@@ -155,7 +159,11 @@ internal class WriteSearch<A>(
                 }
             }
         }
-        if (savedThatBreak.isNotEmpty()) return counterexample(listOf(savedThatBreak.first().second), playedSaved(saved))
+        if (savedThatBreak.isNotEmpty()) {
+            val told = savedThatBreak.map { (_, history) -> history }
+            noteOnly(listOf(clean, again) + told)
+            return counterexample(listOf(told.first()), playedSaved())
+        }
         if (notJudged.isNotEmpty()) return unusable((notJudged.take(1) + notJudged.drop(1).map(::asSentence)).joinToString("\n"))
         return search(clean)
     }
@@ -237,10 +245,22 @@ internal class WriteSearch<A>(
             lastApp = it.app
             builtNothingNew = builtNothingNew || it.builtNothingNew
             behindUnknown = behindUnknown || it.behindUnknown
-            setUps += it.setUps
             anyStop = anyStop || it.fired.keys.any { fault -> fault.kind in stops }
-            it.waitedInVain?.let { wait -> if (wait.time > (waitedInVain?.time ?: Duration.ZERO)) waitedInVain = wait }
+            note(it)
         }
+
+    /** Notes what a report says of all histories that it is about: the set-ups of connections and the longest wait in vain. */
+    private fun note(history: HistoryResult) {
+        setUps += history.setUps
+        history.waitedInVain?.let { wait -> if (wait.time > (waitedInVain?.time ?: Duration.ZERO)) waitedInVain = wait }
+    }
+
+    /** Forgets what [note] has from any history but [these]. */
+    private fun noteOnly(these: List<HistoryResult>) {
+        setUps.clear()
+        waitedInVain = null
+        these.forEach(::note)
+    }
 
     private suspend fun counted(faults: List<PlannedFault>, clean: HistoryResult): HistoryResult {
         val result = history(faults, clean)
@@ -472,7 +492,7 @@ internal class WriteSearch<A>(
     }
 
     /** What the report says last of [saved] when one of them breaks a rule. */
-    private fun playedSaved(saved: List<Saved>): String {
+    private fun playedSaved(): String {
         if (savedThatBreak.size == 1 && notJudged.isEmpty()) {
             val how = if (savedThatBreak.single().first.file == null) "replayed" else "played first, as every kept history is"
             return "It was $how; nothing else was searched."
@@ -543,14 +563,14 @@ internal class WriteSearch<A>(
             if (nothing == null) commitsNamed(clean)?.let { appendLine(it) }
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
-                val count = kept.size + replay.size
-                appendLine("${plan.entry}: no counterexample in the $count replayed ${if (count == 1) "history" else "histories"}. Nothing was searched ($nothing).")
+                appendLine("${plan.entry}: no counterexample in the ${saved.size} replayed ${if (saved.size == 1) "history" else "histories"}. Nothing was searched ($nothing).")
                 for (history in replayed) historyLines(history, history.steps).forEach { appendLine(it) }
             } else {
-                appendLine("${plan.entry}: no counterexample found in ${1 + kept.size + replay.size + singles + pairs} histories of these kinds:")
+                appendLine("${plan.entry}: no counterexample found in ${1 + saved.size + singles + pairs} histories of these kinds:")
+                val (files, others) = saved.partition { it.file != null }
                 appendLine(
-                    "  1 without a fault" + (if (kept.isEmpty()) "" else ", ${kept.size} kept in ${folder!!.historiesDir}") +
-                        if (replay.isEmpty()) "" else ", ${replay.size} replayed",
+                    "  1 without a fault" + (if (files.isEmpty()) "" else ", ${files.size} kept in ${folder!!.historiesDir}") +
+                        if (others.isEmpty()) "" else ", ${others.size} replayed",
                 )
                 appendLine("  $singles of $allSingles with one fault")
                 appendLine("  $pairs of $allPairs with two faults, seed $seed")
@@ -610,7 +630,7 @@ internal class WriteSearch<A>(
         val rules = if (nothing != null) emptyList() else checked + plan.invariants.map { it.rule }
         val covered = Searched(
             clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
-            1 + kept.size + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
+            1 + saved.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
             except = mapOf(
                 WriteRules.NOT_UNDER_TWO_KEYS to plan.repeatable,
                 WriteRules.STOP_CHANGES_NO_ANSWER to otherAnswers,
@@ -635,7 +655,7 @@ internal class WriteSearch<A>(
 
     /** The first line of a pass: what was played, and which search answers the question it leaves open. */
     private fun played(clean: HistoryResult, singles: Int): String {
-        if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it${test.again}."
+        if (alone) return "${first}Only these ran: ${saved.joinToString { it.text }}. To search, run the test without it${test.again}."
         if (nothing != null) {
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."

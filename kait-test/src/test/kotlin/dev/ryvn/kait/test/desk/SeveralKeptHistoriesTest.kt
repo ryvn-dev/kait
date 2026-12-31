@@ -11,9 +11,11 @@ import dev.ryvn.kait.test.verifyEffectsIn
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -65,12 +67,28 @@ class SeveralKeptHistoriesTest {
         }
     }.message.orEmpty()
 
+    /** How often the desk was built: once for each process, so twice for a history with a stop. Two histories without a fault come first. */
+    private var built = 0
+
+    private fun HostProcess.hasty(): HastyDesk = HastyDesk(database()).also { built++ }
+
     /** The report of the desk that refunds twice, with [histories] in `replay`. */
-    private suspend fun replayed(vararg histories: String): String = report({ HastyDesk(database()) }, histories.toList(), null, atMostOnce, keep = false)
+    private suspend fun replayed(vararg histories: String): String = report({ hasty() }, histories.toList(), null, atMostOnce, keep = false)
 
     /** The same with [histories] in the environment variable. */
     private suspend fun named(vararg histories: String): String =
-        report({ HastyDesk(database()) }, emptyList(), histories.joinToString(", "), atMostOnce, keep = false)
+        report({ hasty() }, emptyList(), histories.joinToString(", "), atMostOnce, keep = false)
+
+    /** What the search of a desk that is right prints, with [replay] in the test and [variable] in the environment, and with the kept files. */
+    private suspend fun pass(replay: List<String>, variable: String?): String {
+        var printed = ""
+        val keeping = Keeping(ci = false, reason = null, folders = UsedFolders())
+        verifyEffectsIn({ BookingDesk(database()) }, replay = replay, print = { printed += it }, replayVariable = variable, keeping = keeping) {
+            call("cancel") { it.cancel("b1") }
+            keep(folder)
+        }
+        return printed
+    }
 
     @Test
     fun `each kept history that breaks a rule is named with the rule, its file and the command that runs it alone`() = runTest {
@@ -120,6 +138,75 @@ class SeveralKeptHistoriesTest {
         assertEquals(alone, report({ HastyDesk(database()) }, atMostOnce))
         assertContains(alone, "\nIt was played first, as every kept history is; nothing else was searched.\n")
         assertFalse("Also broken" in alone, alone)
+    }
+
+    /** The end of each report that is here in full. */
+    private val notSearched =
+        "Not searched:\n" +
+            "  - three faults or more in one history\n" +
+            "  - a real kill of the process: here finally blocks still run\n" +
+            "  - two processes, or two calls, at the same time\n" +
+            "  - a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode\n" +
+            "  - a commit that the database refuses, and a database that is still away after a connection to it broke\n" +
+            "  - a write that leaves the database and is in no actBlocking(...)\n" +
+            "  - an outside call that never arrives, is never answered or takes effect late, an outside system that has forgotten a key, and a " +
+            "caller who has an answer and asks again"
+
+    @Test
+    fun `the report of one kept history that breaks a rule reads like this`() = runTest {
+        val twice = kept("a", "stop-after@commit#1")
+        assertEquals(
+            "verifyEffects found a counterexample. Broken rule: an order is refunded at most once. This is your rule. Its history is in FILE\n" +
+                "Found: The process stopped right after commit#1 (INSERT INTO requests). 2 refunds.\n" +
+                "Told at last: \"refund\" was told \"refunded\".\n" +
+                "What the repeat of \"refund\" changed: commit#2 (INSERT INTO requests: 1 row). Committed before the repeat too: INSERT INTO requests.\n" +
+                "What to do: This is a rule of your own test. What the call did was committed before its answer got out, and the repeat does not " +
+                "know that it was done. The row it wrote is the record: look for it before writing again, by the values that each repeat sends, and " +
+                "answer from it. When the call takes no id of the request, these are the values of the row itself: a unique constraint on them " +
+                "refuses a second row, and also a second request that is meant, so decide whether there can be one. When that row does not show that " +
+                "the work was done, store that in the same transaction. Read in the history what the fault changed. Correct the application, or the " +
+                "rule if it may break then.\n" +
+                "It is kept as FILE.\n" +
+                "To run it alone, change no code: KAIT_VERIFY_REPLAY=\"stop-after@commit#1\" ./gradlew -p kait-test test --rerun --tests " +
+                "\"SeveralKeptHistoriesTest.the report of one kept history that breaks a rule reads like this\"\n" +
+                "The history, stop-after@commit#1:\n" +
+                "  1. The caller calls \"refund\".\n" +
+                "  2. The database carries out commit#1 (INSERT INTO requests).\n" +
+                "  3. The process stops right after commit#1 [stop-after@commit#1].\n" +
+                "  4. A new process starts.\n" +
+                "  5. The caller calls \"refund\" again.\n" +
+                "  6. The database carries out commit#2 (INSERT INTO requests).\n" +
+                "  7. \"refund\" returns \"refunded\".\n" +
+                "It was played first, as every kept history is; nothing else was searched.\n" +
+                notSearched,
+            report({ HastyDesk(database()) }, atMostOnce).replace("$twice", "FILE"),
+        )
+    }
+
+    /** A database whose connections define a table before the service gets them, as those of a framework do. */
+    private class Defining(private val source: DataSource) : DataSource by source {
+        override fun getConnection(): Connection = source.connection.also { connection ->
+            connection.createStatement().use { it.execute("CREATE TABLE IF NOT EXISTS vectors (id TEXT)") }
+        }
+    }
+
+    @Test
+    fun `what only a kept history that breaks no rule has to say stays out of the report of one that breaks one`() = runTest {
+        /** The report when the connections of the processes [defining] set themselves up. */
+        suspend fun report(vararg defining: Int): String {
+            built = 0
+            return report({ HastyDesk(database().let { if (++built in defining) Defining(it) else it }) }, atMostOnce)
+        }
+        val lost = kept("b", "lost@commit#1")
+        val alone = report()
+        val before = kept("a", "stop-before@commit#1")
+        assertEquals(alone, report(3, 4), "played before it")
+        before.deleteExisting()
+        kept("c", "stop-before@commit#1")
+        assertEquals(alone, report(4, 5), "played after it")
+
+        lost.deleteExisting()
+        assertContains(report(3, 4), "\n  - a fault while a new connection sets itself up as the ones before it did", message = "the passing history says it")
     }
 
     private val cancelled: EffectScenario<DeletingDesk>.() -> Unit = { call("cancel") { it.cancel("b1") } }
@@ -226,11 +313,35 @@ class SeveralKeptHistoriesTest {
     @Test
     fun `one replayed history that breaks a rule alone leaves the report as it is with one`() = runTest {
         val alone = replayed("lost@commit#1")
-        assertContains(alone, "\nIt was replayed; nothing else was searched.\n")
-        assertFalse("Also broken" in alone, alone)
+        assertEquals(
+            "verifyEffects found a counterexample. Broken rule: A commit that reports a failure misleads no caller. This is a rule of Kait. " +
+                "Replay it with replay = listOf(\"lost@commit#1\")\n" +
+                "Found: The answer to commit#1 (INSERT INTO requests) was lost. After that \"refund\" was told \"The refund did not work.\". Without a " +
+                "fault it is told \"refunded\".\n" +
+                "Told at last: \"refund\" was told \"The refund did not work.\".\n" +
+                "What to do: A commit that fails may have been carried out all the same, and the driver does not say which. Read your own row, or " +
+                "the mark that the work was done, again on a new connection before anyone is told that it failed, and before anything is taken back " +
+                "or made again.\n" +
+                "Add  replay = listOf(\"lost@commit#1\")  to verifyEffects(...) and leave it there: it runs first, and the search goes on after it.\n" +
+                "To run it alone, change no code: KAIT_VERIFY_REPLAY=\"lost@commit#1\" ./gradlew -p kait-test test --rerun --tests " +
+                "\"SeveralKeptHistoriesTest.one replayed history that breaks a rule alone leaves the report as it is with one\"\n" +
+                "The history, lost@commit#1:\n" +
+                "  1. The caller calls \"refund\".\n" +
+                "  2. The database carries out commit#1 (INSERT INTO requests).\n" +
+                "  3. The answer to commit#1 is lost: the application sees an SQLException, and the process goes on [lost@commit#1].\n" +
+                "  4. \"refund\" returns \"The refund did not work.\".\n" +
+                "Only if that answer is true although the change was stored, because it says no more than that the outcome is not known, or because " +
+                "the service took the change back, say so in the scenario: sameAnswer(\"refund\") { _, repeat -> repeat == \"The refund did not work.\" }\n" +
+                "It was replayed; nothing else was searched.\n" +
+                notSearched,
+            alone,
+        )
+        assertEquals(3, built)
 
         assertEquals(alone, replayed("unsent@commit#1", "lost@commit#1"))
-        assertEquals(alone, replayed("lost@commit#1", "lost@commit#1"), "the same history twice is one")
+        built = 0
+        assertEquals(alone, replayed("lost@commit#1", "lost@commit#1"))
+        assertEquals(3, built, "the same history twice is played once")
         assertEquals(nothingSearched + alone, named("lost@commit#1", "unsent@commit#1"))
     }
 
@@ -254,11 +365,25 @@ class SeveralKeptHistoriesTest {
     fun `kept and replayed histories are played together, and one that is both is played once`() = runTest {
         val twice = kept("a", "stop-after@commit#1")
 
-        val report = report({ HastyDesk(database()) }, listOf("stop-after@commit#1", "lost@commit#1"), null, atMostOnce)
+        val report = report({ hasty() }, listOf("stop-after@commit#1", "lost@commit#1"), null, atMostOnce)
 
         assertContains(report.lines().first(), "Its history is in $twice")
         assertContains(report, "\nAlso broken, each in a history of its own:\nBroken rule: A commit that reports a failure misleads no caller. ")
         assertContains(report, "\nPlayed first: 1 kept history and 1 of replay, of which 2 break a rule. Nothing else was searched.\n")
-        assertEquals(1, Regex("The history, stop-after@commit#1:").findAll(report).count(), report)
+        assertEquals(2 + 2 + 1, built, "two without a fault, the stop with its two processes, and the lost answer")
+    }
+
+    @Test
+    fun `a pass counts a history once that is named more than once`() = runTest {
+        kept("a", "unsent@commit#1")
+        val searched = pass(listOf("unsent@commit#1", "lost@commit#1", "lost@commit#1"), null)
+        val faults = Regex("  ([0-9]+) of [0-9]+ with (?:one fault|two faults)").findAll(searched).sumOf { it.groupValues[1].toInt() }
+        assertContains(searched, "\nverifyEffects: no counterexample found in ${1 + 1 + 1 + faults} histories of these kinds:\n  1 without a fault, 1 kept in ")
+        assertContains(searched, "/histories, 1 replayed\n")
+        assertFalse(" replayed\n" in pass(listOf("unsent@commit#1"), null), "it is the kept one")
+
+        val alone = pass(emptyList(), "lost@commit#1, lost@commit#1")
+        assertTrue(alone.startsWith("${nothingSearched}Only these ran: lost@commit#1. To search, "), alone)
+        assertContains(alone, "\nverifyEffects: no counterexample in the 1 replayed history. ")
     }
 }

@@ -220,6 +220,14 @@ class VerifyWritesBaselineTest {
     }
 
     @Test
+    fun `a baseline counts a replayed history once that is named twice`() = runTest {
+        search(mode = BaselineMode.Write, replay = listOf("late@act#1"))
+        val once = file.readText()
+        search(mode = BaselineMode.Write, replay = listOf("late@act#1", "late@act#1"))
+        assertEquals(once, file.readText())
+    }
+
+    @Test
     fun `a baseline written twice is the same bytes`() = runTest {
         search(mode = BaselineMode.Write)
         val first = file.readBytes()
