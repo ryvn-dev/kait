@@ -88,9 +88,10 @@ class OpenAiRequestOptionsTest {
 
     @Test
     fun retryAfterHttpDateParses() = runTest {
+        // The IMF-fixdate of RFC 9110, with its two-digit day: RFC_1123_DATE_TIME writes "1 Jan", which the reader refuses.
         val date = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
             .plusSeconds(90)
-            .format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US))
         val engine = MockEngine {
             respond(
                 ByteReadChannel("""{"error":{"message":"slow down"}}"""),
